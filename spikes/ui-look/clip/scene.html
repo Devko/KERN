@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 2b. A scene launch: DROP plays, LAUNCH 6 (DROP 2) pressed, 2 beats to the line.
+//     DROP 2's clips are queued; CHORDS has no clip in DROP 2, so its clip stops at the line.
+cheader({mode: "CLIP", pads: "LAUNCH CLIPS", bar: "040.3", beat: 2, qCount: 8, qFill: .55});
+const POS = 39.55;
+const prog = len => (POS % len) / len;
+const cells = {};
+for (let t = 0; t < 8; ++t) { const c = clipOf(t, 4); if (c) cells[`${t},4`] = {play: prog(c.len), lineAt: (Math.ceil(POS) % c.len) / c.len}; }
+for (let t = 0; t < 8; ++t) if (clipOf(t, 5)) cells[`${t},5`] = {queued: {n: 2, ring: false}};
+cells["5,4"].stopping = {n: 2}; delete cells["5,4"].lineAt;
+cells["4,4"].sel = true;
+matrix({cells, scenePlay: 4, scenePend: 5, scenePendN: 2, scenePendOf: 4, scenePendFrac: .6, scenePendText: "AT BAR 41",
+        selTrack: 4, armed: [], assign: "CLIP STOP", stopN: 2, levels: [.86, .7, .52, .74, .8, .6, .68, .62]});
+cstrip({title: "BASS · WOBBLE · SOUND", col: PAL[4], banks: ["CLIP", "SOUND", "FX / SENDS"], bankOn: 1, cells: [
+  {n: "CUTOFF", v: .64, val: "1.9k"}, {n: "RESO", v: .52, val: "52"}, {n: "ENV AMT", v: .58, val: "+18", bip: true},
+  {n: "DECAY", v: .42, val: "180ms"}, {n: "DRIVE", v: .55, val: "55"}, {n: "SUB", v: .46, val: "46"},
+  {n: "GLIDE", v: .2, val: "20"}, {n: "LEVEL", v: .8, val: "-1.2"}]});
+</script></body></html>

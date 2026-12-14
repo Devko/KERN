@@ -1,0 +1,12 @@
+build/
+spikes/*/build/
+*.o
+*.a
+__pycache__/
+
+# kern.einblick.dev: the release files publish.sh assembles (binary builds, not source)
+kern/update/site/public/stable/
+kern/update/site/public/dev/
+kern/update/site/public/release.pub
+kern/update/site/.wrangler/
+kern/update/site/.cloudflare/

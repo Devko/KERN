@@ -1,0 +1,1026 @@
+#include "storage.hpp"
+#include "../core/scales.hpp"
+#include "../core/settings.hpp"
+#include "../platform/platform.hpp"
+#include "../platform/posix/sysinfo.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+#include "../core/factory.hpp"
+#include "../core/projfile.hpp"
+#include "../core/setlist.hpp"
+#include "engine.hpp"
+#include "../core/scales.hpp"
+
+namespace kern {
+
+namespace {
+
+static_assert(Storage::kRigs == Engine::kRigCount, "session.cfg keeps every rig setting");
+
+// SETTINGS (23): session.cfg's key of each Engine::kRig* setting; -1 for another key.
+int rig_key(const char* k) {
+    static constexpr const char* keys[Engine::kRigCount] = {"audio_input", "buffer", "brightness", "theme",
+                                                            "pad_curve", "pad_floor", "midi_in", "midi_thru", "midi_chan", "xf_curve", "cue_out",
+                                                            "midi_delay", "midi_offset", "resume_restart", "saver", "saver_time", "render_cores", "preset_audition", "keep_inserts", "update_channel"};
+    for (int i = 0; i < Engine::kRigCount; ++i)
+        if (!std::strcmp(k, keys[i])) return i;
+    return -1;
+}
+
+bool stat_file(const char* path, int64_t* mtime_ns, int64_t* size) {
+    struct stat st;
+    if (::stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    if (mtime_ns) *mtime_ns = int64_t(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec;
+    if (size) *size = st.st_size;
+    return true;
+}
+
+void copy_name(char* dst, const char* src) {   // bounded, always terminated (src may alias dst)
+    int i = 0;
+    for (; i < kProjectNameLen - 1 && src[i]; i++) dst[i] = src[i];
+    for (; i < kProjectNameLen; i++) dst[i] = 0;
+}
+
+uint32_t now_s() { return uint32_t(std::time(nullptr)); }
+
+}  // namespace
+
+bool Storage::init(const char* data_dir) {
+    std::snprintf(dir_, sizeof dir_, "%s", data_dir != nullptr && data_dir[0] ? data_dir : ".");
+    char p[512];
+    ::mkdir(dir_, 0755);   // fine if it exists
+    for (const char* sub : {"Projects", "autosave", "Trash", "Samples"}) {   // Samples: 15 SP5
+        std::snprintf(p, sizeof p, "%s/%s", dir_, sub);
+        ::mkdir(p, 0755);
+    }
+    buf_ = new uint8_t[kProjectFileMax];
+    scratch_ = new Project;
+    cache_ = new Cached[kScanMax]();
+    list_ = new ProjectListData();
+    fxu_store_ = new FxUserStore();
+    fxu_store_->init(dir_);
+    presets_ = new PresetStore();
+    slist_ = new SampleListData();
+    presets_->init(dir_);
+    set_ = new SetList();
+    set_text_ = new char[kSetListTextMax];
+    fav_ = new Favourites();
+    favourites_clear(*fav_);
+    fav_text_ = new char[kFavTextMax];
+    map_ = new midi_learn::Map();
+    map_text_ = new char[midi_learn::kTextMax];
+    read_session();
+    return true;
+}
+
+Storage::~Storage() {
+    export_reap(true);
+    delete[] buf_;
+    delete scratch_;
+    delete[] cache_;
+    delete list_;
+    delete presets_;
+    delete fxu_store_;
+    delete slist_;
+    delete set_;
+    delete[] set_text_;
+    delete fav_;
+    delete[] fav_text_;
+    delete map_;
+    delete[] map_text_;
+}
+
+bool Storage::slot_path(int slot, char* out, size_t n) const {
+    const int k = std::snprintf(out, n, "%s/slot-%d.kern", dir_, slot + 1);
+    return k > 0 && size_t(k) < n;
+}
+
+bool Storage::project_path(const char* name, char* out, size_t n) const {
+    const int k = std::snprintf(out, n, "%s/Projects/%.23s/project.kern", dir_, name);
+    return k > 0 && size_t(k) < n;
+}
+
+bool Storage::template_path(const char* name, char* out, size_t n) const {
+    const int k = std::snprintf(out, n, "%s/Templates/%.23s/project.kern", dir_, name);
+    return k > 0 && size_t(k) < n;
+}
+
+bool Storage::autosave_path(int k, char* out, size_t n) const {
+    const int m = std::snprintf(out, n, "%s/autosave/auto-%d.kern", dir_, k + 1);
+    return m > 0 && size_t(m) < n;
+}
+
+// ---------------------------------------------------------------- session.cfg
+
+void Storage::read_session() {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/session.cfg", dir_);
+    const size_t n = file_read(path, buf_, 4096);
+    have_session_ = n > 0;
+    clean_ = true;
+    if (!have_session_) return;
+    buf_[n] = 0;
+    char* save = nullptr;
+    for (char* line = strtok_r(reinterpret_cast<char*>(buf_), "\n", &save); line; line = strtok_r(nullptr, "\n", &save)) {
+        char* eq = std::strchr(line, '=');
+        if (eq == nullptr) continue;
+        *eq = 0;
+        const char* v = eq + 1;
+        if (!std::strcmp(line, "project")) {
+            if (project_name_valid(v)) copy_name(cur_, v);
+        } else if (!std::strcmp(line, "dirty")) {
+            dirty_ = std::atoi(v) != 0;
+        } else if (!std::strcmp(line, "clean")) {
+            clean_ = std::atoi(v) != 0;
+        } else if (!std::strcmp(line, "autosaves")) {
+            auto_seq_ = uint32_t(std::strtoul(v, nullptr, 10));
+        } else if (!std::strcmp(line, "recover")) {
+            recovery_ = std::atoi(v) != 0;
+        } else if (!std::strcmp(line, "recover_time")) {
+            recovery_time_ = uint32_t(std::strtoul(v, nullptr, 10));
+        } else if (!std::strcmp(line, "clock")) {
+            const int m = std::atoi(v);
+            clock_ = uint8_t(m >= 0 && m < kClockModes ? m : kClockInternal);
+        } else if (!std::strcmp(line, "click_out")) {
+            const int m = std::atoi(v);
+            click_out_ = uint8_t(m >= 0 && m < kClickOuts ? m : kClickOutDefault);
+        } else if (!std::strcmp(line, "start_clip")) {
+            start_clip_ = std::atoi(v) == 1 ? 1 : 0;
+        } else if (!std::strcmp(line, "tempo_glide")) {
+            const int m = std::atoi(v);
+            glide_ = uint8_t(m >= 0 && m < kTempoGlides ? m : kTempoGlideOff);
+        } else if (rig_key(line) >= 0) {
+            // SETTINGS (23): an index into the row's values; out of range: the default
+            const int w = rig_key(line);
+            const settings::Row& r = settings::row(settings::Id(Engine::rig_setting(w)));
+            const int m = std::atoi(v);
+            rig_[w] = uint8_t(m >= 0 && m < r.count ? m : r.def);
+        } else if (!std::strcmp(line, "setpos")) {
+            const int m = std::atoi(v);
+            set_pos_ = set_pos_written_ = m >= 0 && m < kSetListMax ? m : -1;
+        }
+    }
+}
+
+void Storage::write_session() {
+    char path[512], text[1024];
+    std::snprintf(path, sizeof path, "%s/session.cfg", dir_);
+    const int n = std::snprintf(text, sizeof text, "project=%s\ndirty=%d\nclean=%d\nautosaves=%u\nrecover=%d\nrecover_time=%u\nclock=%u\nclick_out=%u\nstart_clip=%u\ntempo_glide=%u\nsetpos=%d\n"
+                                "audio_input=%u\nbuffer=%u\nbrightness=%u\ntheme=%u\npad_curve=%u\npad_floor=%u\nmidi_in=%u\nmidi_thru=%u\nmidi_chan=%u\nxf_curve=%u\ncue_out=%u\nmidi_delay=%u\nmidi_offset=%u\nresume_restart=%u\nsaver=%u\nsaver_time=%u\nrender_cores=%u\npreset_audition=%u\nkeep_inserts=%u\nupdate_channel=%u\n",
+                                cur_, dirty_ ? 1 : 0, clean_ ? 1 : 0, auto_seq_, recovery_ ? 1 : 0, recovery_time_,
+                                unsigned(clock_), unsigned(click_out_), unsigned(start_clip_), unsigned(glide_), set_pos_,
+                                unsigned(rig_[0]), unsigned(rig_[1]), unsigned(rig_[2]), unsigned(rig_[3]),
+                                unsigned(rig_[4]), unsigned(rig_[5]), unsigned(rig_[6]), unsigned(rig_[7]), unsigned(rig_[8]), unsigned(rig_[9]), unsigned(rig_[10]), unsigned(rig_[11]), unsigned(rig_[12]), unsigned(rig_[13]), unsigned(rig_[14]), unsigned(rig_[15]), unsigned(rig_[16]), unsigned(rig_[17]), unsigned(rig_[18]), unsigned(rig_[19]));
+    set_pos_written_ = set_pos_;
+    if (n > 0 && !file_write_atomic(path, reinterpret_cast<const uint8_t*>(text), size_t(n), false))
+        std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+}
+
+// ---------------------------------------------------------------- SETTINGS (23)
+
+// The system readings for SETTINGS every 2 s, and the backlight when BRIGHTNESS changed. connman is
+// asked (one busctl, about 10 ms) only while the panel shows SETTINGS: Cmd::Setting kWantReadings
+// arrives every second from the control map then, and keeps the asking on for 5 s.
+void Storage::sys_poll(Engine& e) {
+    const int b = e.rig(Engine::kRigBrightness);
+    if (b != backlight_set_) {
+        sys::set_backlight(settings::brightness_percent(b));
+        backlight_set_ = b;
+    }
+    const uint64_t now = sys::now_ns();
+    const uint32_t w = e.readings_wanted();
+    const bool fresh_want = w != want_seen_;
+    if (fresh_want) {
+        want_seen_ = w;
+        want_until_ns_ = now + 5000000000ull;
+    }
+    if (e.rig(Engine::kRigUpdChannel) != sys_.upd_channel) sys_next_ns_ = 0;   // UPDATES changed: show it now
+    if (now < sys_next_ns_ && !(fresh_want && !sys_.have_name)) return;   // SETTINGS just opened: now
+    sys_next_ns_ = now + 2000000000ull;
+    if (!kern_id_read_) {
+        sys::read_kern_id(kern_id_, sizeof kern_id_);
+        sys::read_release_version(rel_ver_, sizeof rel_ver_);
+        kern_id_read_ = true;
+    }
+    sys::read_sysinfo(sys_, dir_, now < want_until_ns_);
+    sys::read_update(sys_, dir_);
+    sys_.upd_busy = upd_.busy() ? 1 : 0;
+    sys_.upd_channel = uint8_t(e.rig(Engine::kRigUpdChannel));
+    std::memcpy(sys_.kern_id, kern_id_, sizeof sys_.kern_id);
+    std::memcpy(sys_.rel_ver, rel_ver_, sizeof sys_.rel_ver);
+    sys_.seq++;
+    if (sys_.seq == 0) sys_.seq = 1;
+    e.publish_sysinfo(sys_);
+}
+
+// The card updater (SE7/SE10, docs/concept/54-online-update.md): what the audio thread accepted
+// (Engine::take_update_request) becomes one kern-update child process; its end is read at once, and an agreed
+// INSTALL or PREVIOUS ends the engine with status 11 (main.cpp), so kern-launch swaps.
+void Storage::upd_poll(Engine& e) {
+    sys::UpdateRun::Command c;
+    int status = 0;
+    if (upd_.poll(c, status)) {
+        sys_next_ns_ = 0;   // the state file is new: show it now
+        if (status != 0) std::fprintf(stderr, "kern-engine: kern-update %d failed (status %d)\n", int(c), status);
+        if ((c == sys::UpdateRun::kApply || c == sys::UpdateRun::kRollback) && status == 0) e.request_update_restart();
+    }
+    if (upd_.busy()) return;
+    const int req = e.take_update_request();
+    if (req < settings::kUpdReqCheck || req > settings::kUpdReqRollback) return;
+    if (upd_.start(sys::UpdateRun::Command(req - 1), dir_, e.rig(Engine::kRigUpdChannel))) {
+        sys_.upd_busy = 1;
+        sys_next_ns_ = 0;
+    } else {
+        std::fprintf(stderr, "kern-engine: kern-update did not start\n");
+    }
+}
+
+// ---------------------------------------------------------------- autosave
+
+bool Storage::write_autosave(const Project& p) {
+    char path[512];
+    if (!autosave_path(int(auto_seq_ % kAutosaves), path, sizeof path)) return false;
+    if (!project_save_file(p, path, buf_, kProjectFileMax)) return false;
+    char bak[520];
+    std::snprintf(bak, sizeof bak, "%s.bak", path);
+    ::unlink(bak);   // the rotation is the history: no .bak per autosave
+    auto_seq_++;
+    return true;
+}
+
+bool Storage::recover_path(char* out, size_t n) const {
+    const int k = std::snprintf(out, n, "%s/autosave/recover.kern", dir_);
+    return k > 0 && size_t(k) < n;
+}
+
+bool Storage::load_newest_autosave(Project& p, uint32_t& time, int64_t not_before_ns) {
+    // Newest first by file time, not by the count in session.cfg: after a cut between an autosave
+    // and its session write the count is one behind, and the slot it names newest is the oldest
+    // (review IO-6). Ties keep the order the count gives.
+    int64_t mt[kAutosaves];
+    int order[kAutosaves], n = 0;
+    for (int back = 1; back <= kAutosaves; back++) {
+        // back 1..count: the autosaves session.cfg counts. Back 3 is slot count % 3 also when the
+        // count is below 3: the one a cut kept out of session.cfg, if any.
+        if (uint32_t(back) > auto_seq_ && back != kAutosaves) continue;
+        const int k = int((auto_seq_ + uint32_t(kAutosaves) - uint32_t(back)) % kAutosaves);
+        char path[512];
+        autosave_path(k, path, sizeof path);
+        int64_t t = 0;
+        if (!stat_file(path, &t, nullptr) || t < not_before_ns) continue;
+        int at = n++;
+        for (; at > 0 && mt[at - 1] < t; at--) {
+            mt[at] = mt[at - 1];
+            order[at] = order[at - 1];
+        }
+        mt[at] = t;
+        order[at] = k;
+    }
+    for (int i = 0; i < n; i++) {
+        char path[512];
+        autosave_path(order[i], path, sizeof path);
+        if (project_load_file(p, path, buf_, kProjectFileMax, nullptr, &notes_)) {
+            time = uint32_t(mt[i] / 1000000000);
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- start and exit
+
+void Storage::startup(Engine& e, bool factory, bool restarted) {
+    notes_ = ProjectReadNotes{};
+    e.set_clock_mode(clock_);   // the rig's MIDI clock mode (engine/midiclock.cpp)
+    e.set_click_out(click_out_);   // the rig's CLICK OUT (LV26): 3/4 unless session.cfg says
+    e.set_start_clip(start_clip_ != 0);   // start in CLIP (LV28): STEP SEQ unless session.cfg says
+    e.set_tempo_glide(glide_);     // the rig's TEMPO GLIDE (LV29): OFF unless session.cfg says
+    for (int i = 0; i < Engine::kRigCount; ++i) e.set_rig(i, rig_[i]);   // SETTINGS (23)
+    Project& p = *scratch_;
+    bool loaded = false, dirty = false;
+    uint32_t t = 0;
+    char path[512];
+    if (!have_session_) {
+        // No session yet: a pre-project autosave.kern carries on, untitled and unsaved.
+        std::snprintf(path, sizeof path, "%s/autosave.kern", dir_);
+        if (!factory && project_load_file(p, path, buf_, kProjectFileMax, nullptr, &notes_)) {
+            loaded = dirty = true;
+            std::fprintf(stderr, "kern-engine: loaded %s (untitled)\n", path);
+        }
+        cur_[0] = 0;
+    } else {
+        if (cur_[0]) project_path(cur_, path, sizeof path);
+        int64_t proj_mt = -1;
+        const bool proj_exists = cur_[0] && (stat_file(path, &proj_mt, nullptr) || ([&] {
+                                     char bak[520];
+                                     std::snprintf(bak, sizeof bak, "%s.bak", path);
+                                     return stat_file(bak, &proj_mt, nullptr);
+                                 })());
+        if (clean_ && dirty_ && !factory) {
+            // A clean exit with unsaved edits: the exit autosave carries on, still unsaved.
+            loaded = dirty = load_newest_autosave(p, t, proj_exists ? proj_mt : -1);
+        }
+        bool autosave_newer = false;   // an unclean end with unsaved edits in the newest autosave
+        uint32_t auto_time = 0;
+        if (!clean_ && dirty_ && auto_seq_ > 0) {
+            char ap[512];
+            autosave_path(int((auto_seq_ - 1) % kAutosaves), ap, sizeof ap);
+            int64_t auto_mt = 0;
+            if (stat_file(ap, &auto_mt, nullptr) && (!proj_exists || auto_mt >= proj_mt)) {
+                autosave_newer = true;
+                auto_time = uint32_t(auto_mt / 1000000000);
+            }
+        }
+        if (autosave_newer && restarted && !factory) {   // D7: a crash in this session: no question
+            loaded = dirty = restart_autosave_ = load_newest_autosave(p, t, proj_exists ? proj_mt : -1);
+            if (loaded) std::fprintf(stderr, "kern-engine: restarted after a crash; the newest autosave reopened\n");
+        }
+        if (!loaded && !factory && proj_exists) loaded = load_project(p, cur_, t);
+        if (!loaded && !proj_exists && !restart_autosave_) cur_[0] = 0;   // its folder is gone: untitled
+        // The offer: this cut's own unsaved autosave, copied out of the rotation, else an offer
+        // still unanswered from before (IO-3). A restart that opened the autosave offers nothing new.
+        char rp[512];
+        const bool have_rp = recover_path(rp, sizeof rp);
+        if (autosave_newer && !restart_autosave_ && have_rp) {
+            char ap[512];
+            autosave_path(int((auto_seq_ - 1) % kAutosaves), ap, sizeof ap);
+            const size_t n = file_read(ap, buf_, kProjectFileMax);
+            if (n > 0 && file_write_atomic(rp, buf_, n, false)) {
+                recovery_ = true;
+                recovery_time_ = auto_time;
+                std::fprintf(stderr, "kern-engine: the last session did not end cleanly; autosave on offer\n");
+            }
+        } else if (recovery_) {
+            recovery_ = have_rp && stat_file(rp, nullptr, nullptr) && !factory;
+            if (recovery_) std::fprintf(stderr, "kern-engine: the autosave from before is still on offer\n");
+        }
+    }
+    if (!loaded) {
+        factory_project(p);
+        name_factory_patterns(p);
+        if (cur_[0] && !factory) std::fprintf(stderr, "kern-engine: %s did not open, factory project\n", cur_);
+        if (factory || !cur_[0]) cur_[0] = 0;
+        std::fprintf(stderr, "kern-engine: factory project\n");
+    } else if (cur_[0]) {
+        std::fprintf(stderr, "kern-engine: project %s\n", cur_);
+    }
+    missing_samples_ = 0;
+    if (loaded) resolve_samples(e, p);
+    e.set_project(p);
+    e.set_project_name(cur_, dirty);
+    if (loaded) e.missing_samples_toast(missing_samples_, missing_sample_);
+    if (loaded && notes_.missing_tracks > 0) e.missing_machines_toast(notes_.missing_tracks, notes_.missing_key);
+    dirty_ = dirty;
+    clean_ = false;   // running: a cut from here on is not a clean exit
+    read_setlist();   // the set list and its position (setpos=, kept from the last session)
+    setlist_follow(-1);
+    read_favourites(e);   // FAV and RECENT (14 §7)
+    read_midimap(e);      // the learned MIDI controllers (SM20)
+    write_session();
+    scan(e);          // publishes the set list too
+}
+
+void Storage::shutdown(Engine& e) {
+    export_reap(true);   // an export still running is cancelled and joined: its files are removed
+    jam_.shutdown(e.jam(), dir_, uint32_t(e.rate() + 0.5f));   // a running jam: written out, closed
+    take_.shutdown(e, dir_);                                    // likewise a running take
+    const bool dirty = e.project_dirty();
+    copy_name(cur_, e.project_name());
+    if (dirty && !write_autosave(e.project())) std::fprintf(stderr, "kern-engine: exit autosave failed\n");
+    dirty_ = dirty;
+    clean_ = true;
+    write_session();
+}
+
+// ---------------------------------------------------------------- names
+
+bool Storage::name_taken(const char* name) const {
+    for (int i = 0; i < nnames_; i++)
+        if (strcasecmp(names_[i], name) == 0) return true;
+    char p[512];
+    std::snprintf(p, sizeof p, "%s/Projects/%.23s", dir_, name);
+    struct stat st;
+    return ::stat(p, &st) == 0;
+}
+
+void Storage::next_default_name(char* out) const {
+    for (int n = 1; n < 1000; n++) {
+        char cand[kProjectNameLen];
+        std::snprintf(cand, sizeof cand, "PROJECT %02d", n);
+        if (!name_taken(cand)) {
+            copy_name(out, cand);
+            return;
+        }
+    }
+    copy_name(out, "PROJECT X");
+}
+
+bool Storage::index_name(int index, uint32_t gen, char* out) const {
+    if (gen != list_->gen || index < 0 || index >= list_->count) return false;
+    copy_name(out, list_->e[index].name);
+    return true;
+}
+
+// ---------------------------------------------------------------- projects
+
+bool Storage::load_project(Project& p, const char* name, uint32_t& time) {
+    char path[512];
+    if (!project_path(name, path, sizeof path)) return false;
+    bool from_bak = false;
+    if (!project_load_file(p, path, buf_, kProjectFileMax, &from_bak, &notes_)) return false;
+    if (from_bak) std::fprintf(stderr, "kern-engine: %s opened from its .bak\n", name);
+    int64_t mt = 0;
+    stat_file(path, &mt, nullptr);
+    time = uint32_t(mt / 1000000000);
+    return true;
+}
+
+bool Storage::save_project(Engine& e, const char* name_in, bool as_new, uint8_t& err, uint32_t& time) {
+    char name[kProjectNameLen];
+    if (name_in[0] == 0) next_default_name(name);
+    else copy_name(name, name_in);
+    if (!project_name_valid(name)) { err = uint8_t(StorageErr::Name); return false; }
+    // Save as onto another project's name is refused; onto the current one it is a save.
+    if (as_new && name_taken(name) && strcasecmp(name, cur_) != 0) {
+        err = uint8_t(StorageErr::Exists);
+        return false;
+    }
+    char folder[512], path[512];
+    std::snprintf(folder, sizeof folder, "%s/Projects/%.23s", dir_, name);
+    ::mkdir(folder, 0755);
+    if (!project_path(name, path, sizeof path) || !project_save_file(e.storage_project(), path, buf_, kProjectFileMax)) {
+        err = uint8_t(StorageErr::Io);
+        return false;
+    }
+    copy_name(cur_, name);
+    forget(name);
+    time = now_s();
+    err = 0;
+    return true;
+}
+
+// The cache compares mtime and size, but a save within the card's timestamp resolution (exFAT:
+// 10 ms, FAT-style 2 s) with the same size would look unchanged: what we write we forget.
+void Storage::forget(const char* name) {
+    for (Cached* c = cache_; c < cache_ + ncache_; c++)
+        if (strcasecmp(c->name, name) == 0) c->mtime_ns = -1;
+}
+
+void Storage::fill_entry(const char* name, const char* path, ProjectEntry& out) {
+    std::memset(&out, 0, sizeof out);
+    copy_name(out.name, name);
+    Project& p = *scratch_;
+    bool from_bak = false;
+    if (!project_load_file(p, path, buf_, kProjectFileMax, &from_bak)) {
+        out.flags = kProjBroken;
+        return;
+    }
+    if (from_bak) out.flags |= kProjBroken;
+    out.bpm = p.bpm;
+    out.track_count = p.track_count;
+    for (int pat = 0; pat < kPatterns; pat++) {
+        out.colour[pat] = p.pattern_colour[pat];
+        if (pattern_used(p, pat)) out.used_mask = uint16_t(out.used_mask | (1u << pat));
+    }
+}
+
+// Lists Projects/, newest first. Unchanged files (same mtime and size) keep their cached entry,
+// so a rescan after a save reads one file, not all of them.
+void Storage::scan(Engine& e) {
+    char base[512];
+    std::snprintf(base, sizeof base, "%s/Projects", dir_);
+    struct Found {
+        char name[kProjectNameLen];
+        int64_t mt, size;
+        bool bak;
+    };
+    static Found found[kScanMax];   // storage thread only
+    int nf = 0;
+    if (DIR* d = ::opendir(base)) {
+        while (dirent* de = ::readdir(d)) {
+            if (nf >= kScanMax) break;
+            if (!project_name_valid(de->d_name)) continue;
+            char path[512], bak[520];
+            if (!project_path(de->d_name, path, sizeof path)) continue;
+            std::snprintf(bak, sizeof bak, "%s.bak", path);
+            Found& f = found[nf];
+            f.bak = stat_file(bak, nullptr, nullptr);
+            if (!stat_file(path, &f.mt, &f.size)) {
+                if (!f.bak || !stat_file(bak, &f.mt, &f.size)) continue;   // an empty folder
+            }
+            copy_name(f.name, de->d_name);
+            nf++;
+        }
+        ::closedir(d);
+    }
+    std::sort(found, found + nf, [](const Found& a, const Found& b) {
+        return a.mt != b.mt ? a.mt > b.mt : std::strcmp(a.name, b.name) < 0;
+    });
+    for (Cached* c = cache_; c < cache_ + ncache_; c++) c->used = false;
+    ProjectListData& L = *list_;
+    L.gen++;
+    L.total = uint16_t(nf);
+    L.count = uint8_t(std::min(nf, kProjectListMax));
+    nnames_ = nf;
+    for (int i = 0; i < nf; i++) copy_name(names_[i], found[i].name);
+    for (int i = 0; i < L.count; i++) {
+        const Found& f = found[i];
+        Cached* hit = nullptr;
+        for (Cached* c = cache_; c < cache_ + ncache_; c++)
+            if (std::strcmp(c->name, f.name) == 0) { hit = c; break; }
+        if (hit == nullptr || hit->mtime_ns != f.mt || hit->size != f.size) {
+            if (hit == nullptr) {
+                if (ncache_ < kScanMax) hit = &cache_[ncache_++];
+                else hit = &cache_[i];   // full: reuse (rare; the list shows 48)
+            }
+            char path[512];
+            project_path(f.name, path, sizeof path);
+            copy_name(hit->name, f.name);
+            hit->mtime_ns = f.mt;
+            hit->size = f.size;
+            fill_entry(f.name, path, hit->e);
+        }
+        hit->used = true;
+        L.e[i] = hit->e;
+        L.e[i].modified = uint32_t(f.mt / 1000000000);
+        if (f.bak) L.e[i].flags |= kProjHasBak;
+    }
+    L.recovery = recovery_;
+    L.recovery_time = recovery_time_;
+    scan_templates(L);
+    e.project_list.write(L);
+    setlist_publish(e);   // missing entries follow the folders
+}
+
+// Templates/ (WM12): the folders holding a project.kern (or its .bak), by name, the first kTemplatesMax.
+void Storage::scan_templates(ProjectListData& L) {
+    char base[512];
+    std::snprintf(base, sizeof base, "%s/Templates", dir_);
+    struct Name { char s[kProjectNameLen]; };
+    static Name names[kScanMax];   // storage thread only
+    int n = 0;
+    if (DIR* d = ::opendir(base)) {
+        while (dirent* de = ::readdir(d)) {
+            if (n >= kScanMax) break;
+            if (!project_name_valid(de->d_name)) continue;
+            char path[512], bak[520];
+            if (!template_path(de->d_name, path, sizeof path)) continue;
+            std::snprintf(bak, sizeof bak, "%s.bak", path);
+            if (!stat_file(path, nullptr, nullptr) && !stat_file(bak, nullptr, nullptr)) continue;
+            copy_name(names[n++].s, de->d_name);
+        }
+        ::closedir(d);
+    }
+    std::sort(names, names + n, [](const Name& a, const Name& b) { return std::strcmp(a.s, b.s) < 0; });
+    L.tmpl_count = uint8_t(std::min(n, kTemplatesMax));
+    std::memset(L.tmpl_name, 0, sizeof L.tmpl_name);
+    for (int i = 0; i < L.tmpl_count; i++) copy_name(L.tmpl_name[i], names[i].s);
+}
+
+// ---------------------------------------------------------------- FAV and RECENT (14 §7)
+
+void Storage::read_favourites(Engine& e) {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/Favourites.txt", dir_);
+    const size_t n = file_read(path, buf_, size_t(kFavTextMax));
+    favourites_parse(*fav_, reinterpret_cast<const char*>(buf_), n);
+    e.set_favourites(*fav_);
+    fav_seen_ = e.favourites.version();   // as the file has it: nothing to write
+}
+
+void Storage::write_favourites() {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/Favourites.txt", dir_);
+    const size_t n = favourites_write(*fav_, fav_text_, size_t(kFavTextMax));
+    if (n > 0 && file_write_atomic(path, reinterpret_cast<const uint8_t*>(fav_text_), n, false)) return;
+    std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+}
+
+// ---------------------------------------------------------------- the learned MIDI controllers (SM20)
+
+void Storage::read_midimap(Engine& e) {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/MidiMap.txt", dir_);
+    const size_t n = file_read(path, buf_, size_t(midi_learn::kTextMax));
+    midi_learn::parse(*map_, reinterpret_cast<const char*>(buf_), n);
+    e.set_midi_map(*map_);
+    map_seen_ = e.midi_map.version();   // as the file has it: nothing to write
+}
+
+void Storage::write_midimap() {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/MidiMap.txt", dir_);
+    const size_t n = midi_learn::write(*map_, map_text_, size_t(midi_learn::kTextMax));
+    if (n > 0 && file_write_atomic(path, reinterpret_cast<const uint8_t*>(map_text_), n, false)) return;
+    std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+}
+
+// ---------------------------------------------------------------- the set list (LV23)
+
+void Storage::read_setlist() {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/setlist.txt", dir_);
+    constexpr size_t kCap = 1u << 20;   // far more than 64 names and their comments
+    const size_t n = file_read(path, buf_, kCap);
+    int dropped = 0;
+    setlist_parse(reinterpret_cast<const char*>(buf_), n, *set_, &dropped);
+    if (n == 0 && stat_file(path, nullptr, nullptr))
+        std::fprintf(stderr, "kern-engine: %s is empty, unreadable or over 1 MiB\n", path);
+    if (dropped > 0)
+        std::fprintf(stderr, "kern-engine: set list: %d names past the first %d left out\n", dropped, kSetListMax);
+}
+
+bool Storage::write_setlist() {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/setlist.txt", dir_);
+    const size_t n = setlist_write(*set_, set_text_, kSetListTextMax);
+    if (n > 0 && file_write_atomic(path, reinterpret_cast<const uint8_t*>(set_text_), n, false)) return true;
+    std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+    return false;
+}
+
+// The entry that opened when the engine knows it (and it still names the project), else the open
+// project's first entry after the position (wrapping); a project outside the set keeps it.
+void Storage::setlist_follow(int entry) {
+    const SetList& S = *set_;
+    if (entry >= 0 && entry < S.count && cur_[0] && strcasecmp(S.name[entry], cur_) == 0) {
+        set_pos_ = entry;
+    } else if (cur_[0] && !(set_pos_ >= 0 && set_pos_ < S.count && strcasecmp(S.name[set_pos_], cur_) == 0)) {
+        const int f = setlist_find(S, cur_, set_pos_ + 1);
+        if (f >= 0) set_pos_ = f;
+    }
+    if (set_pos_ >= S.count) set_pos_ = S.count - 1;
+    if (set_pos_ < -1) set_pos_ = -1;
+}
+
+void Storage::setlist_publish(Engine& e) {
+    static SetListData d;   // storage thread only
+    d = SetListData{};
+    SetList& S = *set_;
+    for (int i = 0; i < S.count; i++) {
+        bool found = false;
+        for (int k = 0; k < nnames_ && !found; k++)
+            if (strcasecmp(names_[k], S.name[i]) == 0) {
+                copy_name(S.name[i], names_[k]);   // the folder's spelling: the engine compares exactly
+                found = true;
+            }
+        if (!found) d.missing |= uint64_t(1) << i;
+    }
+    if (set_pos_ != set_pos_written_) write_session();
+    d.gen = ++set_gen_;
+    d.opened = opened_;
+    d.pos = int16_t(set_pos_);
+    d.list = S;
+    e.setlist.write(d);
+}
+
+bool Storage::setlist_edit(const StorageRequest& req, uint8_t& err, char* name, uint8_t& number) {
+    SetList& S = *set_;
+    const int i = req.index;
+    switch (req.flag) {
+    case kSetAppend:
+        if (!project_name_valid(name)) { err = uint8_t(StorageErr::Name); return false; }
+        if (S.count >= kSetListMax) { err = uint8_t(StorageErr::Full); return false; }
+        setlist_append(S, name);
+        number = S.count;
+        break;
+    case kSetRemove:
+    case kSetMove:
+        // The engine's copy may be older than the list: the entry must still be the one it named.
+        if (i < 0 || i >= S.count || strcasecmp(S.name[i], name) != 0) { err = uint8_t(StorageErr::Stale); return false; }
+        if (req.flag == kSetRemove) {
+            setlist_remove(S, i, &set_pos_);
+        } else {
+            const int to = int(req.gen) < S.count ? int(req.gen) : S.count - 1;
+            setlist_move(S, i, to, &set_pos_);
+            number = uint8_t(to + 1);
+        }
+        break;
+    case kSetClear: setlist_clear(S, &set_pos_); break;
+    default: return false;
+    }
+    if (req.flag != kSetClear) setlist_follow(-1);   // an append of the open project: the set is there
+    if (!write_setlist()) err = uint8_t(StorageErr::Io);   // in effect for the session all the same
+    return true;
+}
+
+// ---------------------------------------------------------------- requests
+
+bool Storage::poll(Engine& e) {
+    // JAM REC first: a save or a list scan must not hold the ring up for long.
+    export_reap(false);   // a worker that has ended
+    const bool jam_busy = jam_.service(e.jam(), dir_, uint32_t(e.rate() + 0.5f));
+    const bool take_busy = take_.service(e, dir_);   // both serviced every poll
+    const bool jammed = jam_busy || take_busy;
+    if (e.clock_mode() != clock_) {   // MIDI CLOCK changed on the panel: the rig keeps it
+        clock_ = uint8_t(e.clock_mode());
+        write_session();
+    }
+    if (e.click_out() != click_out_) {   // CLICK OUT changed on the panel: likewise
+        click_out_ = uint8_t(e.click_out());
+        write_session();
+    }
+    if (e.start_clip() != (start_clip_ != 0)) {   // start in CLIP changed on the panel: likewise
+        start_clip_ = e.start_clip() ? 1 : 0;
+        write_session();
+    }
+    if (e.tempo_glide() != glide_) {   // TEMPO GLIDE likewise (LV29)
+        glide_ = uint8_t(e.tempo_glide());
+        write_session();
+    }
+    {   // SETTINGS (23): the rig's other settings likewise
+        bool changed = false;
+        for (int i = 0; i < Engine::kRigCount; ++i)
+            if (e.rig(i) != rig_[i]) {
+                rig_[i] = uint8_t(e.rig(i));
+                changed = true;
+            }
+        if (changed) write_session();
+    }
+    upd_poll(e);   // the card updater: a request in, a finished run out
+    sys_poll(e);   // SETTINGS' readings and the backlight (every 2 s, sysinfo.cpp)
+    // FAV and RECENT changed (a star, a machine picked): the card keeps them.
+    if (const uint32_t fv = e.favourites.version(); fv != fav_seen_ && (fv & 1u) == 0 && e.favourites.read(*fav_, 4)) {
+        fav_seen_ = fv;
+        write_favourites();
+    }
+    // A controller learned or forgotten: the card keeps the map.
+    if (const uint32_t mv = e.midi_map.version(); mv != map_seen_ && (mv & 1u) == 0 && e.midi_map.read(*map_, 4)) {
+        map_seen_ = mv;
+        write_midimap();
+    }
+    StorageRequest req;
+    bool opened = false;
+    for (;;) {
+        if (!e.to_storage.pop(req)) return jammed || opened;
+        if (req.op != StorageOp::Opened) break;
+        // The engine swapped a loaded project in (IO-4): a note, not a request; the next one is
+        // served in the same call.
+        copy_name(cur_, req.name);
+        dirty_ = req.dirty != 0;
+        recovery_ = false;   // recovered, or another project: the offer is answered (the file stays)
+        setlist_follow(req.index);   // the set's position (LV23)
+        opened_++;
+        write_session();
+        scan(e);
+        opened = true;
+    }
+    StorageResult res{};
+    res.op = req.op;
+    res.flag = req.flag;
+    res.slot = req.slot;
+    char path[512];
+    bool ok = false, rescan = false;
+    uint8_t err = 0;
+    char name[kProjectNameLen];
+    copy_name(name, req.name);
+    notes_ = ProjectReadNotes{};
+    switch (req.op) {
+    case StorageOp::SampleScan:
+    case StorageOp::SampleAssign:
+    case StorageOp::SampleAudition:
+    case StorageOp::SampleAssignPath:
+    case StorageOp::SampleEdit:
+        break;   // on Engine::to_samples (storage_samples.cpp), never here
+    case StorageOp::Save:
+    case StorageOp::Load:
+        ok = slot_path(req.slot, path, sizeof path);
+        if (ok) {
+            if (req.op == StorageOp::Load) ok = project_load_file(e.storage_project(), path, buf_, kProjectFileMax, nullptr, &notes_);
+            else ok = project_save_file(e.storage_project(), path, buf_, kProjectFileMax);
+        }
+        if (!ok && req.op == StorageOp::Save) std::fprintf(stderr, "kern-engine: saving %s failed\n", path);
+        break;
+    case StorageOp::Autosave:
+        if (strcasecmp(cur_, name) != 0) {   // UNDO's swap back or a cancel: another project is open
+            copy_name(cur_, name);
+            setlist_follow(-1);
+            setlist_publish(e);
+        }
+        copy_name(cur_, name);
+        ok = write_autosave(e.storage_project());
+        if (ok) {
+            dirty_ = req.dirty != 0;
+            write_session();
+        } else {
+            std::fprintf(stderr, "kern-engine: autosave failed\n");
+        }
+        break;
+    case StorageOp::ProjSave: {
+        uint32_t t = 0;
+        ok = save_project(e, name, req.flag != 0, err, t);
+        res.time = t;
+        if (ok) {
+            copy_name(name, cur_);
+            dirty_ = false;
+            write_session();
+            rescan = true;
+        } else if (name[0] == 0) {
+            next_default_name(name);
+        }
+        break;
+    }
+    case StorageOp::ProjLoad: {
+        uint32_t t = 0;
+        if (req.index < 0) {   // by name: the set list's entry, not read ahead (LV23)
+            if (!project_name_valid(name)) { err = uint8_t(StorageErr::Stale); break; }
+        } else if (!index_name(req.index, req.gen, name)) {
+            err = uint8_t(StorageErr::Stale);
+            break;
+        }
+        ok = load_project(e.storage_project(), name, t);
+        res.time = t;   // session.cfg names it at StorageOp::Opened, once it plays (IO-4)
+        break;
+    }
+    case StorageOp::ProjNew: {
+        Project& p = e.storage_project();
+        if (req.flag == 2) {   // WM12: a template, read as a project is (its .bak if the file is cut)
+            char tname[kProjectNameLen];
+            copy_name(tname, req.name);
+            copy_name(res.tmpl, tname);
+            char path[512];
+            if (!project_name_valid(tname) || !template_path(tname, path, sizeof path) ||
+                !project_load_file(p, path, buf_, kProjectFileMax, nullptr, &notes_)) {
+                err = uint8_t(StorageErr::Io);
+                break;
+            }
+        } else if (req.flag == 1) {   // the demo
+            factory_project(p);
+            name_factory_patterns(p);
+        } else {
+            project_init(p);   // empty: the 8 default machines at their defaults, no steps
+            const uint32_t key = e.key_last();   // WM1: in the key of the project open now
+            p.key_root = uint8_t((key & 0xffu) % 12);
+            p.key_scale = uint8_t(((key >> 8) & 0xffu) < uint32_t(kScaleCount) ? (key >> 8) & 0xffu : 0);
+        }
+        next_default_name(name);
+        char was[kProjectNameLen];
+        copy_name(was, cur_);
+        uint32_t t = 0;
+        ok = save_project(e, name, true, err, t);
+        copy_name(cur_, was);   // still the open one until the engine has swapped (Opened, IO-4)
+        res.time = t;
+        if (ok) rescan = true;   // the new folder is in the list
+        break;
+    }
+    case StorageOp::ProjDuplicate: {
+        if (!index_name(req.index, req.gen, name)) { err = uint8_t(StorageErr::Stale); break; }
+        // The bytes of whichever file opens: project.kern, or its .bak if that one is cut or broken
+        // (review IO-9: a broken file was copied as it was, the good .bak ignored). Copied, not
+        // re-encoded, so chunks this build does not know stay.
+        char src[512], bak[520];
+        project_path(name, src, sizeof src);
+        std::snprintf(bak, sizeof bak, "%s.bak", src);
+        bool from_bak = false;
+        size_t n = 0;
+        if (project_load_file(*scratch_, src, buf_, kProjectFileMax, &from_bak))
+            n = file_read(from_bak ? bak : src, buf_, kProjectFileMax);
+        if (n == 0) { err = uint8_t(StorageErr::Io); break; }
+        // "<name> 2", "<name> 3", ...: the base shortened so the number fits.
+        char cand[kProjectNameLen] = {};
+        for (int k = 2; k < 1000; k++) {
+            char num[8];
+            const int nl = std::snprintf(num, sizeof num, " %d", k);
+            int bl = int(std::strlen(name));
+            if (bl + nl > kProjectNameLen - 1) bl = kProjectNameLen - 1 - nl;
+            while (bl > 0 && name[bl - 1] == ' ') bl--;
+            std::snprintf(cand, sizeof cand, "%.*s%s", bl, name, num);
+            if (!name_taken(cand)) break;
+        }
+        char folder[512], dst[512];
+        std::snprintf(folder, sizeof folder, "%s/Projects/%.23s", dir_, cand);
+        ::mkdir(folder, 0755);
+        forget(cand);
+        ok = project_path(cand, dst, sizeof dst) && file_write_atomic(dst, buf_, n, false);
+        if (!ok) err = uint8_t(StorageErr::Io);
+        copy_name(name, cand);
+        rescan = true;
+        break;
+    }
+    case StorageOp::ProjDelete: {
+        char open_name[kProjectNameLen];
+        copy_name(open_name, req.name);
+        if (!index_name(req.index, req.gen, name)) { err = uint8_t(StorageErr::Stale); break; }
+        if (open_name[0] && strcasecmp(open_name, name) == 0) { err = uint8_t(StorageErr::Current); break; }
+        // Moved, never erased: Trash/<name> <yyyymmdd-hhmmss>[ k].
+        char from[512], to[600], stamp[32];
+        std::snprintf(from, sizeof from, "%s/Projects/%.23s", dir_, name);
+        const time_t now = std::time(nullptr);
+        struct tm tmv;
+        localtime_r(&now, &tmv);
+        std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tmv);
+        for (int k = 1; k < 100; k++) {
+            if (k == 1) std::snprintf(to, sizeof to, "%s/Trash/%s %s", dir_, name, stamp);
+            else std::snprintf(to, sizeof to, "%s/Trash/%s %s %d", dir_, name, stamp, k);
+            struct stat st;
+            if (::stat(to, &st) != 0) break;
+        }
+        ok = ::rename(from, to) == 0;
+        if (!ok) err = uint8_t(StorageErr::Io);
+        rescan = true;
+        break;
+    }
+    case StorageOp::Recover: {
+        uint32_t t = 0;
+        // Exactly the autosave that was offered (IO-3), not the newest, which may be this session's.
+        char rp[512];
+        ok = recovery_ && recover_path(rp, sizeof rp) && project_load_file(e.storage_project(), rp, buf_, kProjectFileMax, nullptr, &notes_);
+        if (ok) t = recovery_time_;
+        res.time = t;
+        copy_name(name, cur_);
+        recovery_ = false;   // session.cfg says so at Opened, once it plays
+        if (!ok) write_session();   // a broken offer is not offered again
+        rescan = true;
+        break;
+    }
+    case StorageOp::Dismiss:
+        recovery_ = false;
+        write_session();   // else the next start offers it again
+        ok = true;
+        rescan = true;
+        break;
+    case StorageOp::Opened:
+        break;   // answered above, without a result
+    case StorageOp::Rescan:
+        read_setlist();   // a set list written on a PC since (LV23)
+        setlist_follow(-1);
+        ok = true;
+        rescan = true;
+        break;
+    case StorageOp::Preload: {   // the set list's next entry, read ahead into its own buffer (LV23)
+        uint32_t t = 0;
+        ok = project_name_valid(name) && load_project(e.preload_project(), name, t);
+        res.time = t;
+        if (!ok) std::fprintf(stderr, "kern-engine: set list: %s did not open\n", name);
+        // Its samples into RAM now too, the point of reading ahead (15 SP5). Never at the cost of
+        // the song playing: a sample with no room left without retiring others fails the preload,
+        // and NEXT reads the project at the press as MENU's load does, which makes the room then.
+        if (ok) {
+            resolve_samples(e, e.preload_project(), false);
+            if (lacked_room_) {
+                ok = false;
+                std::fprintf(stderr, "kern-engine: set list: no room for %s's samples while a song plays\n", name);
+            }
+        }
+        break;
+    }
+    case StorageOp::Export: {
+        uint8_t why = 0;
+        ok = export_start(e, req, why);
+        res.slot = why;
+        break;
+    }
+    case StorageOp::SetListEdit: {
+        uint8_t number = 0;
+        ok = setlist_edit(req, err, name, number);
+        res.slot = number;
+        if (ok) setlist_publish(e);
+        break;
+    }
+    case StorageOp::PresetScan:
+    case StorageOp::PresetSave:
+    case StorageOp::PresetRename:
+    case StorageOp::PresetDelete:
+    case StorageOp::FxUserScan:
+    case StorageOp::FxUserSave:
+    case StorageOp::FxUserDelete:
+        ok = preset_op(e, req, err, name);
+        break;
+    }
+    if (rescan) scan(e);
+    res.ok = uint8_t(ok);
+    res.err = StorageErr(err);
+    copy_name(res.name, name);
+    if (ok && (req.op == StorageOp::Load || req.op == StorageOp::ProjLoad || req.op == StorageOp::Recover ||
+               req.op == StorageOp::Preload || (req.op == StorageOp::ProjNew && req.flag == 2))) {   // a template's samples
+        if (req.op != StorageOp::Preload) resolve_samples(e, e.storage_project());   // Preload: above
+        res.missing_samples = uint8_t(missing_samples_ < 255 ? missing_samples_ : 255);
+        std::memcpy(res.missing_sample, missing_sample_, sizeof res.missing_sample);
+        res.missing_tracks = notes_.missing_tracks;
+        std::memcpy(res.missing_key, notes_.missing_key, sizeof res.missing_key);
+    }
+    while (!e.from_storage.push(res)) {
+        const timespec ts{0, 1000000};
+        nanosleep(&ts, nullptr);
+    }
+    return true;
+}
+
+void Storage::run(Engine& e, const std::atomic<bool>& quit) {
+    while (!quit.load(std::memory_order_acquire)) {
+        if (!poll(e) && !preset_poll(e) && !sample_poll(e)) {   // presets, then samples, wait behind projects
+            const timespec ts{0, 5000000};
+            nanosleep(&ts, nullptr);
+        }
+    }
+}
+
+}  // namespace kern

@@ -1,0 +1,56 @@
+== 2581.63 start, mode info; MPC pid 11444
+== 2581.64 /dev/dri holders while MPC runs:
+  pid 11444 MPC 3 Main: /dev/dri/card0 
+== 2582.61 kern-drm info (read-only)
+[2582.615632] kern-drm info, pid 13045
+[2582.615782] mode info: read-only; no master request, no mode set, no Mesa
+[2582.615847] /dev/dri/card0: driver "rockchip" 1.0.0 (0) "RockChip Soc DRM"
+[2582.615859] /dev/dri/card0: this process is master: no
+[2582.615882] /dev/dri/card0: caps DUMB_BUFFER=1 VBLANK_HIGH_CRTC=1 DUMB_PREFERRED_DEPTH=0 DUMB_PREFER_SHADOW=0 PRIME=3 TIMESTAMP_MONOTONIC=1 ASYNC_PAGE_FLIP=0 CURSOR_WIDTH=64 CURSOR_HEIGHT=64 ADDFB2_MODIFIERS=1 PAGE_FLIP_TARGET=0 CRTC_IN_VBLANK_EVENT=1 SYNCOBJ=0
+[2582.615896] /dev/dri/card0: KMS 1 crtcs, 1 connectors, 1 encoders; fb size 0x0..4096x4096
+[2582.615912]   connector 43 DSI-1: connected, 94 x 151 mm, encoder 42, 1 modes, subpixel 0
+[2582.615919]      mode "800x1280" 800x1280 vrefresh 60 (60.060 Hz exact) clock 73000 kHz h 800 877 901 925 v 1280 1292 1296 1314 flags 0x0 type 0x48 (preferred)
+[2582.615943]     connector 43 prop 1 "EDID" = 0 immutable (blob id)
+[2582.615957]     connector 43 prop 2 "DPMS" = 0 (On) of {On,Standby,Suspend,Off}
+[2582.615969]     connector 43 prop 5 "link-status" = 0 (Good) of {Good,Bad}
+[2582.615978]     connector 43 prop 6 "non-desktop" = 0 immutable range 0..1
+[2582.615987]     connector 43 prop 4 "TILE" = 0 immutable (blob id)
+[2582.615998]     connector 43 prop 44 "panel orientation" = 2 immutable (Left Side Up) of {Normal,Upside Down,Left Side Up,Right Side Up}
+[2582.616052]   encoder 42 DSI: crtc 37 possible_crtcs 0x1 possible_clones 0x1
+[2582.616063]   crtc 37 (index 0): fb 49 at 0,0, gamma 1024, mode valid
+[2582.616069]      mode "800x1280" 800x1280 vrefresh 60 (60.060 Hz exact) clock 73000 kHz h 800 877 901 925 v 1280 1292 1296 1314 flags 0x0 type 0x48 (preferred)
+[2582.616090]     crtc 37 prop 24 "VRR_ENABLED" = 0 range 0..1
+[2582.616099]     crtc 37 prop 28 "GAMMA_LUT" = 0 (blob id)
+[2582.616108]     crtc 37 prop 29 "GAMMA_LUT_SIZE" = 1024 immutable range 0..4294967295
+[2582.616118]   4 planes (universal planes on)
+[2582.616139]   plane 33: type primary, crtc 37, fb 49, possible_crtcs 0x1, 17 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16,NV12,NV21,NV16,NV61,NV24,NV42,NV15,NV20,NV30
+[2582.616157]     plane 33 prop 8 "type" = 1 immutable (Primary) of {Overlay,Primary,Cursor}
+[2582.616166]     plane 33 prop 30 "IN_FORMATS" = 34 immutable (blob id)
+[2582.616184]   plane 35: type cursor, crtc 0, fb 0, possible_crtcs 0x1, 8 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16
+[2582.616202]     plane 35 prop 8 "type" = 2 immutable (Cursor) of {Overlay,Primary,Cursor}
+[2582.616210]     plane 35 prop 30 "IN_FORMATS" = 36 immutable (blob id)
+[2582.616230]   plane 38: type overlay, crtc 0, fb 0, possible_crtcs 0x1, 17 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16,NV12,NV21,NV16,NV61,NV24,NV42,NV15,NV20,NV30
+[2582.616247]     plane 38 prop 8 "type" = 0 immutable (Overlay) of {Overlay,Primary,Cursor}
+[2582.616256]     plane 38 prop 30 "IN_FORMATS" = 39 immutable (blob id)
+[2582.616274]   plane 40: type overlay, crtc 0, fb 0, possible_crtcs 0x1, 8 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16
+[2582.616294]     plane 40 prop 8 "type" = 0 immutable (Overlay) of {Overlay,Primary,Cursor}
+[2582.616304]     plane 40 prop 30 "IN_FORMATS" = 41 immutable (blob id)
+[2582.616427] /dev/dri/card1: driver "panfrost" 1.4.0 (0) "panfrost DRM"
+[2582.616444] /dev/dri/card1: this process is master: yes
+[2582.616465] /dev/dri/card1: caps DUMB_BUFFER=n/a VBLANK_HIGH_CRTC=n/a DUMB_PREFERRED_DEPTH=n/a DUMB_PREFER_SHADOW=n/a PRIME=3 TIMESTAMP_MONOTONIC=1 ASYNC_PAGE_FLIP=n/a CURSOR_WIDTH=n/a CURSOR_HEIGHT=n/a ADDFB2_MODIFIERS=n/a PAGE_FLIP_TARGET=n/a CRTC_IN_VBLANK_EVENT=n/a SYNCOBJ=1
+[2582.616475] /dev/dri/card1: universal planes: Operation not supported
+[2582.616482] /dev/dri/card1: no KMS resources (Operation not supported): render-only node
+[2582.616731] /dev/dri/renderD128: driver "panfrost" 1.4.0 (0) "panfrost DRM"
+[2582.616896] input /dev/input/event0: "ILI2117 Touchscreen" (absolute axes)
+[2582.616919] input /dev/input/event1: "gpio-keys"
+[2582.624250] touch /dev/input/event0 "ILI2117 Touchscreen": bus 0x0018 vendor 0x0000 product 0x0000 version 0x0000
+[2582.624277] touch props: DIRECT 0 POINTER 0; BTN_TOUCH 1 BTN_TOOL_FINGER 0
+[2582.624285] touch ABS_X: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 282
+[2582.624291] touch ABS_Y: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 1133
+[2582.624297] touch ABS_MT_SLOT: min 0 max 9 fuzz 0 flat 0 resolution 0 value 0
+[2582.624304] touch ABS_MT_POSITION_X: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 0
+[2582.624310] touch ABS_MT_POSITION_Y: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 0
+[2582.624315] touch ABS_MT_TRACKING_ID: min 0 max 65535 fuzz 0 flat 0 resolution 0 value 0
+[2582.633038] RESULT info done
+exit 0
+== 2582.63 done

@@ -1,0 +1,280 @@
+// KERN: the storage thread's side of the SAMPLER's samples (docs/concept/15-sampler.md SP5, SP6): a
+// project's samples are loaded into the bank before the project plays; the folder list of
+// KERN-DATA/Samples/ and the files an assign loads (Engine::to_samples / from_samples).
+#include <cstdio>
+#include <cstring>
+
+#include <ctime>
+#include <sys/stat.h>
+
+#include "../core/project_samples.hpp"
+#include "../core/sample_zones.hpp"
+#include "engine.hpp"
+#include "factory_samples.hpp"
+#include "machine_bank.hpp"
+#include "storage.hpp"
+
+namespace kern {
+
+void Storage::resolve_samples(Engine& e, Project& p, bool may_evict) {
+    SampleStore& st = e.machine_bank().samples();
+    char dir[512];
+    std::snprintf(dir, sizeof dir, "%s/Samples", dir_);
+    missing_samples_ = 0;
+    lacked_room_ = false;
+    missing_sample_[0] = 0;
+    for (int i = 0; i < kProjectSamples; i++) {
+        p.sample_slot[i] = 0;
+        p.sample_serial[i] = 0;
+    }
+    bool made_room = false;
+    for (int i = 0; i < kProjectSamples; i++) {
+        const char* path = p.sample_path[i];
+        if (path[0] == 0 || !project_sample_used(p, i)) continue;
+        SampleLoad why = SampleLoad::Ok;
+        int s = st.acquire(dir, path, why);
+        const bool room = why == SampleLoad::OverBudget || why == SampleLoad::NoSlot;
+        if (s < 0 && room && !may_evict) lacked_room_ = true;
+        if (s < 0 && !made_room && may_evict && room) {
+            // Room for this project: every sample it does not name goes (voices playing one keep it
+            // until they end; the project playing now loses those samples for new notes).
+            bool keep[kSampleSlots] = {};
+            for (int k = 0; k < kProjectSamples; k++)
+                if (p.sample_serial[k] != 0) keep[p.sample_slot[k]] = true;
+            for (int k = i; k < kProjectSamples; k++) {
+                const int have = p.sample_path[k][0] ? st.find(p.sample_path[k]) : -1;
+                if (have >= 0) keep[have] = true;
+            }
+            st.retire_unused(keep);
+            st.collect();
+            made_room = true;
+            s = st.acquire(dir, path, why);
+        }
+        if (s >= 0) {
+            p.sample_slot[i] = uint8_t(s);
+            p.sample_serial[i] = st.serial(s);
+            continue;
+        }
+        if (missing_samples_++ == 0) {
+            const char* base = std::strrchr(path, '/');
+            std::snprintf(missing_sample_, sizeof missing_sample_, "%s", base ? base + 1 : path);
+        }
+        std::fprintf(stderr, "kern-engine: sample %s: %s\n", path, sample_load_text(why));
+    }
+}
+
+namespace {
+
+// dir/name into kSamplePathLen bytes, cut to fit (the list leaves out names that would not fit).
+void join(char* out, const char* dir, const char* name) {
+    size_t k = 0;
+    for (const char* s = dir; *s && k + 1 < size_t(kSamplePathLen); s++) out[k++] = *s;
+    if (dir[0] && k + 1 < size_t(kSamplePathLen)) out[k++] = '/';
+    for (const char* s = name; *s && k + 1 < size_t(kSamplePathLen); s++) out[k++] = *s;
+    out[k] = 0;
+}
+
+void push_result(Engine& e, const SampleResult& r) {
+    while (!e.from_samples.push(r)) {
+        const timespec ts{0, 1000000};
+        nanosleep(&ts, nullptr);
+    }
+}
+
+}  // namespace
+
+bool Storage::sample_poll(Engine& e) {
+    StorageRequest req;
+    if (!e.to_samples.pop(req)) return false;
+    char root[512];
+    std::snprintf(root, sizeof root, "%s/Samples", dir_);
+    if (factory_samples_) {   // the first request (the engine's first scan): KERN Factory/ before the list
+        factory_samples_ = false;
+        const int n = factory_samples_install(root);
+        if (n > 0) std::fprintf(stderr, "kern-engine: wrote %d factory samples to %s/%s\n", n, root, kFactorySampleDir);
+        if (n < 0) std::fprintf(stderr, "kern-engine: factory samples: could not write %s/%s\n", root, kFactorySampleDir);
+    }
+    SampleListData& L = *slist_;
+    if (req.op == StorageOp::SampleScan) {
+        char rel[kSamplePathLen];
+        std::snprintf(rel, sizeof rel, "%s", L.dir);
+        if (req.flag == 1 && req.gen == L.gen && req.index >= 0 && req.index < L.count &&
+            (L.e[req.index].flags & kSampleEntryDir)) {
+            join(rel, L.dir, L.e[req.index].name);
+        } else if (req.flag == 2) {
+            char* slash = std::strrchr(rel, '/');
+            if (slash) *slash = 0;
+            else rel[0] = 0;
+        } else if (req.flag == 3) {
+            rel[0] = 0;
+        }
+        if (!sample_list_read(root, rel, L) && !sample_list_read(root, "", L)) {   // gone: the top
+            L.count = 0;
+            L.dir[0] = 0;
+        }
+        L.gen++;
+        if (L.gen == 0) L.gen = 1;
+        e.sample_list.write(L);
+        return true;
+    }
+    if (req.op == StorageOp::SampleAudition) {
+        SampleStore& st = e.machine_bank().samples();
+        if (req.flag == 0) {   // the audition ended: its own file goes
+            st.audition_end();
+            return true;
+        }
+        SampleResult* res = new SampleResult();
+        res->audition = 1;
+        res->track = req.slot;
+        SampleLoad why = SampleLoad::Ok;
+        if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & kSampleEntryDir)) {
+            res->err = 255;
+        } else {
+            const SampleEntry& en = L.e[req.index];
+            std::snprintf(res->what, sizeof res->what, "%s", en.name);
+            char path[kSamplePathLen];
+            join(path, L.dir, en.name);
+            const int s = st.audition(root, path, why);
+            if (s >= 0) {
+                res->z[0].slot = uint8_t(s);
+                res->z[0].serial = st.serial(s);
+                res->n = 1;
+                res->ok = 1;
+            }
+            res->err = uint8_t(why);
+        }
+        push_result(e, *res);
+        delete res;
+        return true;
+    }
+    if (req.op == StorageOp::SampleEdit) {   // SAMPLE EDIT (storage_sample_edit.cpp)
+        sample_edit(e, root, req);
+        return true;
+    }
+    if (req.op == StorageOp::SampleAssignPath) {
+        // A preset's samples (13 §3): a factory file the card lacks is written again first.
+        char path[kSamplePathLen];
+        std::snprintf(path, sizeof path, "%s", req.preset.sample);
+        SampleResult* res = new SampleResult();
+        res->track = req.slot;
+        res->zone = -1;
+        res->preset = 1;
+        const char* base = std::strrchr(path, '/');
+        std::snprintf(res->what, sizeof res->what, "%.*s", int(sizeof res->what - 1), base ? base + 1 : path);
+        char full[640];
+        std::snprintf(full, sizeof full, "%s/%s", root, path);
+        struct stat stt;
+        bool exists = ::stat(full, &stt) == 0;
+        if (!exists) {
+            for (int i = 0; i < factory_sample_count(); i++) {   // a factory folder: its files
+                const char* f = factory_sample_path(i);
+                const size_t n = std::strlen(path);
+                if (std::strcmp(f, path) == 0 || (std::strncmp(f, path, n) == 0 && f[n] == '/'))
+                    factory_sample_write(root, i);
+            }
+            exists = ::stat(full, &stt) == 0;
+        }
+        SampleLoad why = SampleLoad::Ok;
+        if (!exists || !sample_name_ok(path)) why = SampleLoad::NoFile;
+        else assign_into(e, root, path, S_ISDIR(stt.st_mode), *res, why);
+        res->ok = res->n > 0 ? 1 : 0;
+        res->err = uint8_t(why);
+        push_result(e, *res);
+        delete res;
+        return true;
+    }
+    if (req.op != StorageOp::SampleAssign) return true;
+
+    SampleResult* res = new SampleResult();
+    res->track = req.slot;
+    res->zone = int8_t(int(req.flag) - 1);
+    if (req.gen != L.gen || req.index < 0 || req.index >= L.count) {
+        res->err = 255;
+        push_result(e, *res);
+        delete res;
+        return true;
+    }
+    const SampleEntry& en = L.e[req.index];
+    std::snprintf(res->what, sizeof res->what, "%s", en.name);
+    char path[kSamplePathLen];
+    join(path, L.dir, en.name);
+    SampleLoad why = SampleLoad::Ok;
+    const bool dir = (en.flags & kSampleEntryDir) != 0;
+    if (dir) res->zone = -1;
+    assign_into(e, root, path, dir, *res, why);
+    res->ok = res->n > 0 ? 1 : 0;
+    res->err = uint8_t(why);
+    push_result(e, *res);
+    delete res;
+    return true;
+}
+
+// A file as one zone (all keys, all velocities, its own root), or a folder's files as zones (15 §2,
+// at most 32 files read) into `res`.
+void Storage::assign_into(Engine& e, const char* root, const char* path, bool dir, SampleResult& res,
+                          SampleLoad& why) {
+    SampleStore& st = e.machine_bank().samples();
+    if (!dir) {
+        const int s = st.acquire(root, path, why);
+        if (s >= 0) {
+            SampleResultZone& z = res.z[0];
+            std::snprintf(z.path, sizeof z.path, "%s", path);
+            z.slot = uint8_t(s);
+            z.root = kZoneFileRoot;
+            z.key_lo = 0;
+            z.key_hi = 127;
+            z.vel_lo = 1;
+            z.vel_hi = 127;
+            z.serial = st.serial(s);
+            res.n = 1;
+        }
+        return;
+    }
+    constexpr int kMax = 2 * kSampleZones;
+    char (*names)[kSamplePathLen] = new char[kMax][kSamplePathLen];
+    char (*full)[kSamplePathLen] = new char[kMax][kSamplePathLen];
+    ZoneFile files[kMax];
+    bool fresh[kMax] = {};
+    const int k = sample_folder_wavs(root, path, names, kMax);
+    int m = 0;
+    for (int i = 0; i < k; i++) {
+        join(full[m], path, names[i]);
+        const bool had = st.find(full[m]) >= 0;
+        SampleLoad w = SampleLoad::Ok;
+        const int s = st.acquire(root, full[m], w);
+        if (s < 0) {
+            why = w;
+            continue;
+        }
+        const SampleData* d = st.table().get(s);
+        files[m] = ZoneFile{uint8_t(s), d ? d->root : -1, names[i]};
+        fresh[m] = !had;
+        m++;
+    }
+    SampleMap map{};
+    res.left = uint8_t(sample_zones_from_files(files, m, map));
+    bool used[kMax] = {};
+    for (int z = 0; z < map.nzones; z++) {
+        const SampleZone& zone = map.zones[z];
+        int f = 0;
+        while (f < m && files[f].slot != zone.slot) f++;
+        if (f == m) continue;
+        used[f] = true;
+        SampleResultZone& out = res.z[res.n++];
+        std::snprintf(out.path, sizeof out.path, "%s", full[f]);
+        out.slot = zone.slot;
+        out.root = zone.root;
+        out.key_lo = zone.key_lo;
+        out.key_hi = zone.key_hi;
+        out.vel_lo = zone.vel_lo;
+        out.vel_hi = zone.vel_hi;
+        out.serial = st.serial(zone.slot);
+    }
+    for (int f = 0; f < m; f++)
+        if (fresh[f] && !used[f]) st.retire(files[f].slot);   // read for its root, not a zone
+    if (res.n == 0 && why == SampleLoad::Ok) why = SampleLoad::NoFile;
+    delete[] names;
+    delete[] full;
+}
+
+}  // namespace kern

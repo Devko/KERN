@@ -1,0 +1,6 @@
+# Cloudflare Pages project for kern.einblick.dev, read by `wrangler pages deploy` run from kern/update/site/.
+# Deploys are by hand from the owner's PC, like the STRATA card builder (strata.einblick.dev): the repository
+# is NOT connected to Cloudflare, and no merge deploys anything. Static files only: no Functions, no secrets.
+name = "kern-update"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"

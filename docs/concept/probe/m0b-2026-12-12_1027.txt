@@ -1,0 +1,242 @@
+M0b run, 2026-12-12, MPC OS 3.10.1: spikes/tone/m0b.sh with kern-tone spike 1, run from /tmp.
+Times are seconds since boot. Redacted on the PC: filesystem UUIDs (none of the other patterns occurred).
+
+== 1936.18 start; MPC pid 335
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 1936.18 stop acvs
+systemctl stop: exit 0
+== 1936.48 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 1938.49 meminfo, MPC stopped
+MemTotal:        2065132 kB
+MemFree:         1281128 kB
+MemAvailable:    1900660 kB
+Cached:           614492 kB
+Unevictable:          52 kB
+Mlocked:              52 kB
+AnonPages:         14540 kB
+Shmem:             10232 kB
+CmaFree:               0 kB
+== 1938.49 info
+kern-tone spike 1; card 'ADA2' is card 1
+playback, pcmC1D0p:
+  id 'ADA2 PCM inmusic,ada2-audio-codec-0', name 'ADA2 PCM inmusic,ada2-audio-codec-0', subdevices 1
+  access       MMAP_INTERLEAVED RW_INTERLEAVED
+  formats      S16_LE S24_LE S32_LE
+  channels     2..4
+  rate         44100..44100
+  sample bits  16..32
+  period size  1..65536
+  periods      2..131072
+  buffer size  2..131072
+  rates tried: 8000 no, 11025 no, 16000 no, 22050 no, 32000 no, 44100 yes, 48000 no, 88200 no, 96000 no, 176400 no, 192000 no
+capture, pcmC1D0c:
+  id 'ADA2 PCM inmusic,ada2-audio-codec-0', name 'ADA2 PCM inmusic,ada2-audio-codec-0', subdevices 1
+  access       MMAP_INTERLEAVED RW_INTERLEAVED
+  formats      S16_LE S24_LE S32_LE
+  channels     2..2
+  rate         44100..44100
+  sample bits  16..32
+  period size  1..65536
+  periods      2..131072
+  buffer size  2..131072
+  rates tried: 8000 no, 11025 no, 16000 no, 22050 no, 32000 no, 44100 yes, 48000 no, 88200 no, 96000 no, 176400 no, 192000 no
+exit 0
+== 1938.50 capture 44100
+kern-tone spike 1; card 'ADA2' is card 1
+capture: 44100 Hz, 2 channels, S32_LE, period 1024, buffer 4096 frames, msbits 32; recording 3 s
+  input 1: peak -96.4 dBFS, RMS -107.9 dBFS, exact zeros 8 of 132300, raw -32561..28010
+  input 2: peak -99.0 dBFS, RMS -111.4 dBFS, exact zeros 11 of 132300, raw -24135..23255
+0 xruns
+exit 0
+== 1941.52 play 44100
+kern-tone spike 1; card 'ADA2' is card 1
+playback: 44100 Hz, 4 channels, S32_LE, period 1024, buffer 4096 frames, msbits 32
+  440 Hz on outputs 1-2, 2.0 s
+  silence, 0.5 s
+  660 Hz on outputs 3-4, 2.0 s
+  silence, 0.5 s
+  880 Hz on all outputs, 1.5 s
+played 6.50 s of audio in 6.50 s (ratio 1.000), 0 xruns
+exit 0
+== 1949.02 play 48000
+kern-tone spike 1; card 'ADA2' is card 1
+48000 Hz, S32_LE, read/write interleaved: not accepted (Invalid argument)
+exit 1
+== 1949.03 capture 48000
+kern-tone spike 1; card 'ADA2' is card 1
+48000 Hz, S32_LE, read/write interleaved: not accepted (Invalid argument)
+exit 1
+== 1949.03 kernel messages since the stop
+Bluetooth: hci0: BCM4345C5 (003.006.006) build 0000
+Bluetooth: hci0: BCM4345C5 'brcm/BCM4345C5.hcd' Patch
+brcmfmac: brcmf_c_process_clm_blob: no clm_blob available (err=-2), device may have limited channels available
+brcmfmac: brcmf_c_process_txcap_blob: no txcap_blob available (err=-2)
+brcmfmac: brcmf_c_preinit_dcmds: Firmware: BCM4345/9 wl0: Oct 31 2024 03:00:50 version 7.45.96.217 (gadbea8c5) FWID 01-dde3796b
+EXT4-fs (mmcblk0p8): mounted filesystem <uuid> r/w with ordered data mode. Quota mode: disabled.
+EXT4-fs (mmcblk0p7): mounted filesystem <uuid> ro with ordered data mode. Quota mode: disabled.
+systemd-journald[141]: Received client request to flush runtime journal.
+EXT4-fs (mmcblk1p1): mounted filesystem <uuid> r/w with ordered data mode. Quota mode: disabled.
+Bluetooth: hci0: BCM: features 0x0f
+Bluetooth: hci0: BCM4345C5 Ampak_CL1 UART 37.4 MHz BT 5.2 [Version: 1021.1043]
+Bluetooth: hci0: BCM4345C5 (003.006.006) build 1043
+Bluetooth: MGMT ver 1.23
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+exFAT-fs (sdb1): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+systemd-journald[141]: Time jumped backwards, rotating.
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 1949.04 restart acvs
+systemctl start: exit 0
+== 1956.09 after restart (7 s)
+active
+3985
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 1956.13 done
+
+== follow-up, read-only, after the restart; uptime 2071.02
+== codec kernel lines since boot (MPC first opened ADA2 at about 23.9 s)
+jp07-audio sound: jp07_get_dai_fmt: gpio_val=-1, fmt=0x00001001
+jp07-codec sound-codec: jp07_codec_set_bias_level: 0 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== codec device
+DRIVER=jp07-codec
+OF_NAME=sound-codec
+OF_FULLNAME=/sound-codec
+OF_COMPATIBLE_0=inmusic,ada2-audio-codec
+OF_COMPATIBLE_N=1
+MODALIAS=of:Nsound-codecT(null)Cinmusic,ada2-audio-codec
+supplier:platform:ff790000.gpio
+supplier:platform:pinctrl
+== video4linux
+video0: rockchip-rga
+== device handles MPC holds
+      1 /dev/dri/card0
+      1 /dev/input/event0
+      1 /dev/input/event1
+      1 /dev/null
+      1 /dev/snd/controlC1
+      3 /dev/snd/midiC0D0
+      1 /dev/snd/pcmC1D0c
+      1 /dev/snd/pcmC1D0p
+      1 /dev/snd/seq
+      1 /dev/tty0
+      1 /dev/video0
+
+== kernel journal with monotonic times: codec power (bias 0 off, 1 standby, 2 prepare, 3 on), RGA
+[    4.040799] kernel: jp07-audio sound: jp07_get_dai_fmt: gpio_val=-1, fmt=0x00001001
+[    4.041455] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 0 -> 1; mute=1
+[    4.163531] kernel: rockchip-rga ff920000.rga: HW Version: 0x03.00
+[    4.163887] kernel: rockchip-rga ff920000.rga: Registered rockchip-rga as /dev/video0
+[    7.957187] kernel: rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+[    7.957232] kernel: rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+[    7.957246] kernel: rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+[    7.957253] kernel: rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+[   23.850110] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+[   23.851150] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+[ 1941.630743] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+[ 1941.630791] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+[ 1941.634204] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+[ 1941.634837] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+[ 1949.345065] kernel: rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+[ 1949.345109] kernel: rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+[ 1949.345124] kernel: rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+[ 1949.345131] kernel: rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+[ 1953.357890] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+[ 1953.358901] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+[ 1956.102666] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+[ 1956.102722] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+
+== second run, mode listen (kern-tone spike 2), about 10:50; the owner listened at the Force and heard it
+== 3282.93 start, mode listen; MPC pid 3985
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 3282.94 stop acvs
+systemctl stop: exit 0
+== 3283.22 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 3283.22 waiting 8 s; the codec drops to standby 5 s after its last stream closes
+== 3291.22 codec power changes so far
+[ 1956.102666] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+[ 1956.102722] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+[ 3288.754425] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+[ 3288.754475] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+== 3291.26 ident
+kern-tone spike 2; card 'ADA2' is card 1
+playback: 44100 Hz, 4 channels, S32_LE, period 1024, buffer 4096 frames, msbits 32
+  0.00 s: round 1: output 1, 1 beep
+  1.51 s: round 1: output 2, 2 beeps
+  3.81 s: round 1: output 3, 3 beeps
+  6.83 s: round 1: output 4, 4 beeps
+  10.52 s: round 1: all outputs, 2 s
+  14.51 s: round 2: output 1, 1 beep
+  16.11 s: round 2: output 2, 2 beeps
+  18.41 s: round 2: output 3, 3 beeps
+  21.41 s: round 2: output 4, 4 beeps
+  25.12 s: round 2: all outputs, 2 s
+  29.12 s: round 3: output 1, 1 beep
+  30.72 s: round 3: output 2, 2 beeps
+  33.02 s: round 3: output 3, 3 beeps
+  36.01 s: round 3: output 4, 4 beeps
+  39.73 s: round 3: all outputs, 2 s
+played 43.80 s of audio in 43.82 s (ratio 1.000), 0 xruns
+exit 0
+== 3335.08 codec power changes
+[ 3288.754425] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+[ 3288.754475] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+[ 3291.482002] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+[ 3291.482068] kernel: jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 3335.12 restart acvs
+systemctl start: exit 0
+== 3342.17 after restart (7 s)
+active
+4391
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 3342.21 done
+
+== safety check, read-only, as run before the first stop (repeated after both runs for the record); uptime 3524.08
+== watchdog devices
+crw-------    1 root     root       10, 130 Dec 12 09:54 /dev/watchdog
+crw-------    1 root     root      248,   0 Dec 12 09:54 /dev/watchdog0
+== processes holding a watchdog open:
+(end of list)
+== watchdog kernel thread
+/proc/67/comm
+== systemd watchdog
+RuntimeWatchdogUSec=0
+RebootWatchdogUSec=1min
+== acvs
+Restart=always
+RestartUSec=100ms
+WatchdogUSec=0
+KillMode=control-group
+BindsTo=
+PartOf=
+RequiredBy=
+OnFailure=
+== units that need acvs
+acvs.service
+  multi-user.target
+== /tmp
+tmpfs /tmp tmpfs rw,nosuid,nodev,size=1032568k,nr_inodes=1048576 0 0

@@ -1,0 +1,224 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<script src="common.js"></script></head><body><script>
+header("STEP", {mode: "NOTE"});
+const B = document.body;
+const T = TRACKS[6], COL = PAL[T.c];          // BASS, green
+const PH = 26, FLASH = 24, HELD = 8;           // playhead, just played, held by the hand
+// per-step data (BASS steps from common.js)
+const NOTES = {0:"C2",3:"C2",6:"D#2",8:"C2",11:"G1",14:"A#1",16:"C2",19:"G2",22:"F2",24:"D#2",27:"C2",30:"A#1"};
+const VEL   = {0:118,3:72,6:100,8:96,11:88,14:80,16:122,19:92,22:84,24:106,27:76,30:90};
+const PROB  = {8:75,22:50,30:60};
+const COND  = {8:"1:2",30:"3:4"};
+// locks: value (display) and normalised position
+const cutN = f => Math.log10(f / 20) / 3;
+const LANES = [
+  {n:"CUTOFF", base:800, baseS:"800", fmt:f => f >= 1000 ? (f/1000).toFixed(1).replace(/\.0$/,"") + "k" : "" + f, nrm:cutN, lo:.37, hi:.78,
+   locks:{3:2400, 8:1200, 19:3800, 27:450, 30:300}},
+  {n:"RESO", base:22, baseS:"22", fmt:v => "" + v, nrm:v => v / 100, lo:.14, hi:.70,
+   locks:{8:38, 11:55, 19:64, 24:30}},
+];
+const locked = i => LANES.some(l => l.locks[i] !== undefined);
+
+// ---------- track title bar ----------
+add(B, "div", "", `position:absolute;left:16px;top:62px;width:5px;height:40px;border-radius:3px;background:${COL};box-shadow:0 0 10px ${hex2rgba(COL,.7)}`);
+add(B, "div", "", `position:absolute;left:32px;top:58px;font-size:28px;font-weight:700;letter-spacing:.01em;color:#fff`, T.n);
+add(B, "div", "lbl", `position:absolute;left:34px;top:92px;font-size:11px;color:#7D8691`,
+  `${T.m} <span style="color:#3A414A">·</span> <span class="mono" style="letter-spacing:0;color:#9AA3AE">32</span> STEPS <span style="color:#3A414A">·</span> <span class="mono" style="letter-spacing:0;color:#9AA3AE">1/16</span>`);
+const chip = (x, lab, val, opt = {}) => {
+  const c = add(B, "div", "", `position:absolute;left:${x}px;top:68px;height:30px;border-radius:9px;padding:0 12px;display:flex;align-items:center;gap:8px;` +
+    (opt.col ? `background:linear-gradient(180deg, ${hex2rgba(opt.col,.16)}, ${hex2rgba(opt.col,.08)});box-shadow:inset 0 0 0 1px ${hex2rgba(opt.col,.28)}`
+             : `background:linear-gradient(#181C21,#131619);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.4)`));
+  if (opt.col) add(c, "i", "", `width:3px;height:14px;border-radius:2px;background:${opt.col}`);
+  add(c, "span", "lbl", `font-size:10px;color:${opt.col ? hex2rgba(opt.col,.75) : '#5E6772'}`, lab);
+  add(c, "span", opt.mono ? "mono" : "", `font-size:13px;font-weight:700;letter-spacing:.04em;color:${opt.col || '#C9CED5'}`, val);
+  return c;
+};
+chip(234, "SCALE", "C MINOR");
+chip(382, "SWING", "54%", {mono: 1});
+chip(504, "A1", "GROOVE", {col: PAL[PATTERNS[0].c]});
+// legend
+add(B, "div", "lbl", `position:absolute;left:668px;top:78px;font-size:10px;color:#4C545E;display:flex;gap:16px;align-items:center`,
+  `<span style="display:flex;align-items:center;gap:6px"><i style="width:7px;height:7px;border-radius:1px;transform:rotate(45deg);background:#9AA3AE;display:inline-block"></i>LOCK</span>` +
+  `<span style="display:flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:3px;border:1.5px dotted #9AA3AE;display:inline-block"></i>PROB</span>` +
+  `<span style="display:flex;align-items:center;gap:6px"><b class="mono" style="color:#9AA3AE;font-size:10px;letter-spacing:0">1:2</b>COND</span>`);
+// selected track in the bank (context)
+(() => {
+  const r = add(B, "div", "", `position:absolute;right:16px;top:68px;height:30px;display:flex;gap:4px;align-items:center`);
+  add(r, "span", "lbl", "font-size:10px;margin-right:8px", "TRACK <span class='mono' style='color:#C9CED5;font-size:12px;letter-spacing:0'>7</span>");
+  TRACKS.forEach((t, i) => add(r, "div", "", `width:${i===6?16:10}px;height:${i===6?22:16}px;border-radius:3px;background:${PAL[t.c]};` +
+    (i === 6 ? `box-shadow:0 0 0 2px #0C0E11, 0 0 0 3.5px rgba(255,255,255,.5)` : `opacity:.32`)));
+})();
+
+// ---------- step grid ----------
+const GX = 16, GY = 116, GW = 1248, GH = 296;
+const grid = add(B, "div", "slab", `left:${GX}px;top:${GY}px;width:${GW}px;height:${GH}px;border-radius:16px`);
+const CX0 = 46, CW = 66, CG = 6, BG = 20, CH = 104, RY = [30, 178];
+const cx = i => CX0 + (i % 16) * (CW + CG) + Math.floor((i % 16) / 4) * (BG - CG);
+const cy = i => RY[i >> 4];
+// bar labels in the gutter
+[0, 1].forEach(r => {
+  add(grid, "div", "lbl", `position:absolute;left:0;width:${CX0}px;top:${RY[r]+34}px;text-align:center;font-size:9px;color:#3A414A`, "BAR");
+  add(grid, "div", "mono", `position:absolute;left:0;width:${CX0}px;top:${RY[r]+46}px;text-align:center;font-size:18px;font-weight:700;color:${r === 1 ? '#C9CED5' : '#5E6772'}`, r + 1);
+});
+
+function noteCell(i) {
+  const x = cx(i), y = cy(i), on = T.steps.includes(i);
+  const flash = i === FLASH, held = i === HELD, beat = i % 4 === 0;
+  // step number
+  const numCol = i === PH || held ? "#FFFFFF" : beat ? "#69727D" : "#3A414A";
+  add(grid, "div", "mono", `position:absolute;left:${x}px;top:${y-(held?25:19)}px;width:${CW}px;text-align:center;font-size:11px;font-weight:700;color:${numCol}` +
+    (i === PH ? ";text-shadow:0 0 8px rgba(255,255,255,.8)" : ""), String(i + 1).padStart(2, "0"));
+  const c = add(grid, "div", "", `position:absolute;left:${x}px;top:${y}px;width:${CW}px;height:${CH}px;border-radius:9px;overflow:hidden`);
+  if (!on) {
+    c.style.background = beat ? "#0E1114" : "#0B0D10";
+    c.style.boxShadow = "inset 0 2px 5px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.045)";
+    return c;
+  }
+  const p = PROB[i], vel = VEL[i] / 127;
+  const VH = CH - 46, vh = Math.round(VH * vel);
+  if (flash) {
+    c.style.background = `linear-gradient(180deg, #FFFFFF 0%, #E6FFEF 22%, ${COL} 78%)`;
+    c.style.boxShadow = `0 0 18px ${hex2rgba(COL,.9)}, 0 0 40px ${hex2rgba(COL,.45)}, inset 0 1px 0 rgba(255,255,255,.8)`;
+  } else {
+    const a = p ? .62 : 1;
+    c.style.background = `linear-gradient(180deg, ${hex2rgba(COL,.34*a)} 0%, ${hex2rgba(COL,.20*a)} 100%), #10161A`;
+    c.style.boxShadow = `inset 0 1px 0 ${hex2rgba(COL,.45*a)}, 0 6px 14px rgba(0,0,0,.45)`;
+  }
+  if (held) {
+    c.style.overflow = "visible";
+    c.style.transform = "translateY(-3px) scale(1.06)";
+    c.style.boxShadow = `0 0 0 2px #FFFFFF, 0 0 16px rgba(255,255,255,.55), 0 0 34px rgba(255,255,255,.18), 0 18px 30px rgba(0,0,0,.8), inset 0 1px 0 ${hex2rgba(COL,.5)}`;
+    c.style.zIndex = 3;
+  }
+  // velocity: track under, brighter fill from the bottom
+  add(c, "div", "", `position:absolute;left:6px;right:6px;bottom:6px;height:${VH}px;border-radius:5px;background:${flash ? 'rgba(0,0,0,.10)' : 'rgba(0,0,0,.28)'}`);
+  add(c, "div", "", `position:absolute;left:6px;right:6px;bottom:6px;height:${vh}px;border-radius:5px;` +
+    (flash ? `background:linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.55))`
+           : `background:linear-gradient(180deg, ${hex2rgba(COL, p ? .78 : 1)} 0%, ${hex2rgba(COL, p ? .5 : .72)} 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)`));
+  // note name
+  const ink = flash ? "#062012" : "#FFFFFF";
+  add(c, "div", "mono", `position:absolute;left:8px;top:7px;font-size:17px;font-weight:700;letter-spacing:-.02em;color:${ink}`, NOTES[i]);
+  // tags: condition, probability
+  let tx = 8;
+  if (COND[i]) { add(c, "div", "mono", `position:absolute;left:${tx}px;top:32px;height:16px;padding:0 4px;border-radius:4px;font-size:10px;line-height:16px;font-weight:700;` +
+      (flash ? `background:rgba(0,0,0,.18);color:#062012` : `background:rgba(0,0,0,.4);color:#E3E6EA`), COND[i]); tx += 30; }
+  if (p) add(c, "div", "mono", `position:absolute;left:${tx}px;top:32px;height:16px;padding:0 4px;border-radius:4px;font-size:10px;line-height:16px;font-weight:700;` +
+      (flash ? `background:rgba(0,0,0,.18);color:#062012` : `background:rgba(0,0,0,.4);color:${COL}`), p + "%");
+  // dotted outline: probability under 100 %
+  if (p) add(c, "div", "", `position:absolute;left:0;top:0;right:0;bottom:0;border-radius:9px;border:2px dotted ${held ? 'rgba(255,255,255,.0)' : hex2rgba(COL,.95)}`);
+  // lock marker
+  if (locked(i)) add(c, "div", "", `position:absolute;right:9px;top:12px;width:8px;height:8px;transform:rotate(45deg);border-radius:1.5px;background:${flash ? '#062012' : '#FFFFFF'}`);
+  return c;
+}
+// playhead beam (drawn under the cells' contents)
+(() => {
+  const x = cx(PH) + CW / 2, y = cy(PH);
+  add(grid, "div", "", `position:absolute;left:${x-48}px;top:${y-26}px;width:96px;height:${CH+52}px;background:radial-gradient(48px ${CH/2+26}px at 50% 50%, rgba(255,255,255,.17), rgba(255,255,255,0))`);
+})();
+for (let i = 0; i < 32; ++i) noteCell(i);
+(() => {
+  const x = cx(PH) + CW / 2, y = cy(PH);
+  add(grid, "div", "", `position:absolute;left:${x-1}px;top:${y-4}px;width:2px;height:${CH+8}px;border-radius:1px;background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.92) 22%, rgba(255,255,255,.92) 78%, rgba(255,255,255,0));box-shadow:0 0 8px rgba(255,255,255,.5)`);
+})();
+// hand label under the held step
+add(grid, "div", "lbl", `position:absolute;left:${cx(HELD)-10}px;width:${CW+20}px;top:${cy(HELD)+CH+9}px;text-align:center;font-size:9px;color:#EEF0F3;z-index:4`, "HOLD");
+
+// ---------- lock lanes ----------
+const LX = 16, LY = 424, LW = 912, LH = 256;
+const ln = add(B, "div", "slab", `left:${LX}px;top:${LY}px;width:${LW}px;height:${LH}px;border-radius:16px`);
+add(ln, "div", "lbl", "position:absolute;left:20px;top:15px", "LOCK LANES <span style='color:#3A414A'>·</span> <span class='mono' style='color:#9AA3AE;letter-spacing:0'>2</span>");
+const PX0 = 148, PP = 22, PE = 7, PCW = 20;
+const px = i => PX0 + i * PP + Math.floor(i / 4) * PE;
+for (let i = 0; i < 32; i += 4) add(ln, "div", "mono", `position:absolute;left:${px(i)}px;top:14px;font-size:11px;font-weight:700;color:${i % 16 === 0 ? '#69727D' : '#3A414A'}`, i + 1);
+const LANE_H = 100, LANE_Y = [38, 146];
+LANES.forEach((L, k) => {
+  const y0 = LANE_Y[k], nlocks = Object.keys(L.locks).length;
+  add(ln, "div", "", `position:absolute;left:20px;top:${y0+18}px;display:flex;align-items:center;gap:8px`,
+    `<i style="width:7px;height:7px;border-radius:1px;transform:rotate(45deg);background:#fff;display:inline-block"></i><span style="font-size:15px;font-weight:700;letter-spacing:.04em;color:#E3E6EA">${L.n}</span>`);
+  add(ln, "div", "lbl", `position:absolute;left:20px;top:${y0+44}px;font-size:11px`, `BASE <span class="mono" style="font-size:13px;color:#9AA3AE;letter-spacing:0">${L.baseS}</span>`);
+  add(ln, "div", "lbl", `position:absolute;left:20px;top:${y0+63}px;font-size:11px`, `<span class="mono" style="font-size:13px;color:#9AA3AE;letter-spacing:0">${nlocks}</span> LOCKS`);
+  const R = add(ln, "div", "recess", `left:${PX0-8}px;top:${y0}px;width:${px(31)+PCW-PX0+16}px;height:${LANE_H}px;border-radius:10px`);
+  const ox = PX0 - 8, pad = 17;
+  const Y = v => y0 + pad + (1 - (L.nrm(v) - L.lo) / (L.hi - L.lo)) * (LANE_H - 2 * pad) - y0;
+  const by = Y(L.base);
+  // base value: faint line
+  add(R, "div", "", `position:absolute;left:6px;right:6px;top:${by-.5}px;height:1px;background:rgba(255,255,255,.14)`);
+  for (let i = 0; i < 32; ++i) {
+    const x = px(i) - ox, on = T.steps.includes(i), v = L.locks[i];
+    // column guide
+    add(R, "div", "", `position:absolute;left:${x}px;top:6px;width:${PCW}px;height:${LANE_H-12}px;border-radius:3px;background:${i === HELD ? 'rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)' : `rgba(255,255,255,${on ? .028 : .0})`}`);
+    if (on && v === undefined) add(R, "div", "", `position:absolute;left:${x+PCW/2-2}px;top:${by-2}px;width:4px;height:4px;border-radius:2px;background:${hex2rgba(COL,.55)}`);
+    if (v === undefined) continue;
+    const vy = Y(v), top = Math.min(vy, by), h = Math.max(2, Math.abs(vy - by));
+    const held = i === HELD, hot = i === FLASH;
+    const bw = 12, bx = x + PCW / 2 - bw / 2;
+    const fill = held ? `linear-gradient(${vy < by ? '180deg' : '0deg'}, #FFFFFF, rgba(255,255,255,.55))`
+                      : `linear-gradient(${vy < by ? '180deg' : '0deg'}, ${COL}, ${hex2rgba(COL,.45)})`;
+    add(R, "div", "", `position:absolute;left:${bx}px;top:${top}px;width:${bw}px;height:${h}px;border-radius:3px;background:${fill};` +
+      (hot ? `box-shadow:0 0 10px ${hex2rgba(COL,.9)}, 0 0 22px ${hex2rgba(COL,.45)}` : held ? `box-shadow:0 0 10px rgba(255,255,255,.45)` : ""));
+    // value cap
+    add(R, "div", "", `position:absolute;left:${bx-3}px;top:${vy-1}px;width:${bw+6}px;height:2px;border-radius:1px;background:${held ? '#fff' : '#E3E6EA'}`);
+    const ly = vy < by ? vy - 16 : vy + 4;
+    add(R, "div", "mono", `position:absolute;left:${x-8}px;width:${PCW+16}px;top:${ly}px;text-align:center;font-size:11px;font-weight:700;color:${held ? '#fff' : hot ? '#fff' : '#9AA3AE'}`, L.fmt(v));
+  }
+  add(R, "div", "mono", `position:absolute;right:8px;top:${by-14}px;font-size:9px;font-weight:700;color:#4C545E`, L.baseS);
+  // playhead in the lane
+  const phx = px(PH) - ox + PCW / 2;
+  add(R, "div", "", `position:absolute;left:${phx-.5}px;top:4px;width:1px;height:${LANE_H-8}px;background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.55) 30%, rgba(255,255,255,.55) 70%, rgba(255,255,255,0))`);
+});
+
+// ---------- held step detail card ----------
+const KX = 940, KY = 424, KW = 324, KH = 256;
+const k = add(B, "div", "float", `left:${KX}px;top:${KY}px;width:${KW}px;height:${KH}px;border-radius:16px`);
+k.style.boxShadow += ", 0 0 0 1px rgba(255,255,255,.10)";
+add(k, "div", "", "position:absolute;left:20px;top:17px;display:flex;align-items:center;gap:8px",
+  `<i style="width:8px;height:8px;border-radius:4px;background:#fff;box-shadow:0 0 8px #fff;display:inline-block"></i><span class="lbl" style="color:#C9CED5">HELD STEP</span><span class="mono" style="font-size:13px;font-weight:700;color:#fff">09</span>`);
+add(k, "div", "", `position:absolute;right:18px;top:13px;height:22px;padding:0 9px;border-radius:7px;display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:.1em;color:${COL};background:${hex2rgba(COL,.12)};box-shadow:inset 0 0 0 1px ${hex2rgba(COL,.35)}`,
+  `TRIG <span style="color:#C9CED5">ON</span>`);
+add(k, "div", "lbl", "position:absolute;left:20px;top:48px;font-size:10px", "NOTE");
+add(k, "div", "mono", `position:absolute;left:17px;top:56px;font-size:54px;font-weight:700;letter-spacing:-.04em;color:#fff`, "C2");
+[["VEL", "96", ""], ["PROB", "75", "%"], ["COND", "1:2", ""], ["MICRO", "+4", ""]].forEach(([n, v, u], i) => {
+  const x = 124 + (i % 2) * 96, y = 46 + Math.floor(i / 2) * 40;
+  add(k, "div", "lbl", `position:absolute;left:${x}px;top:${y}px;font-size:10px`, n);
+  add(k, "div", "mono", `position:absolute;left:${x}px;top:${y+13}px;font-size:19px;font-weight:700;color:#E3E6EA`,
+    v + (u ? `<span style="font-size:12px;color:#69727D;margin-left:2px">${u}</span>` : ""));
+});
+// velocity micro-bar under VEL
+add(k, "div", "", `position:absolute;left:20px;top:126px;width:284px;height:1px;background:rgba(255,255,255,.06)`);
+add(k, "div", "lbl", "position:absolute;left:20px;top:140px;font-size:10px", "LOCKS <span class='mono' style='color:#9AA3AE;letter-spacing:0'>2</span>");
+LANES.forEach((L, j) => {
+  const y = 164 + j * 40, v = L.locks[HELD];
+  add(k, "div", "", `position:absolute;left:21px;top:${y+5}px;width:7px;height:7px;border-radius:1px;transform:rotate(45deg);background:#fff`);
+  add(k, "div", "", `position:absolute;left:38px;top:${y}px;font-size:13px;font-weight:700;letter-spacing:.05em;color:#E3E6EA`, L.n);
+  // bar: recess, base tick, deviation from base
+  const bx = 120, bw = 112, n = (L.nrm(v) - L.lo) / (L.hi - L.lo), nb = (L.nrm(L.base) - L.lo) / (L.hi - L.lo);
+  add(k, "div", "", `position:absolute;left:${bx}px;top:${y+4}px;width:${bw}px;height:8px;border-radius:4px;background:#0A0C0F;box-shadow:inset 0 1px 2px rgba(0,0,0,.7)`);
+  const a = Math.min(n, nb) * bw, b = Math.max(n, nb) * bw;
+  add(k, "div", "", `position:absolute;left:${bx+a}px;top:${y+4}px;width:${b-a}px;height:8px;border-radius:4px;background:linear-gradient(90deg, ${hex2rgba(COL,.5)}, ${COL})`);
+  add(k, "div", "", `position:absolute;left:${bx+nb*bw-1}px;top:${y+1}px;width:2px;height:14px;border-radius:1px;background:#5E6772`);
+  add(k, "div", "", `position:absolute;left:${bx+n*bw-5}px;top:${y+3}px;width:10px;height:10px;border-radius:5px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.7)`);
+  add(k, "div", "mono", `position:absolute;right:20px;top:${y-3}px;font-size:19px;font-weight:700;color:#fff`, L.fmt(v));
+  add(k, "div", "lbl", `position:absolute;left:38px;top:${y+18}px;font-size:9px;color:#4C545E`, `BASE <span class="mono" style="letter-spacing:0">${L.baseS}</span>`);
+});
+
+// ---------- Q-Link strip: inverted lock band ----------
+const s = strip("LOCK · STEP 09", "#FFFFFF", ["TRIG","FILTER","AMP","FX"], 0, [
+  {n:"NOTE",   v:.42, val:"C2"},
+  {n:"VELO",   v:96/127, val:"96"},
+  {n:"LENGTH", v:.30, val:"1/16"},
+  {n:"MICRO",  v:.5 + 4/46, val:"+4", bip:true},
+  {n:"COND",   v:.32, val:"1:2"},
+  {n:"PROB",   v:.75, val:"75%"},
+  {n:"CUTOFF", v:(cutN(1200)-.0)/1, val:"1.2k", marks:[[cutN(800), COL]]},
+  {n:"RESO",   v:.38, val:"38", marks:[[.22, COL]]},
+]);
+(() => {
+  const band = s.querySelector(".band"), t = band.children[1];
+  band.firstElementChild.style.display = "none";
+  t.style.cssText += ";background:#EEF0F3;color:#0A0C0F;padding:0 10px;height:20px;line-height:20px;border-radius:6px;box-shadow:0 0 14px rgba(255,255,255,.3)";
+  s.querySelectorAll(".qcell .n").forEach(n => n.style.cssText += ";background:#E3E6EA;color:#0A0C0F;padding:1px 5px;margin-left:-5px;border-radius:4px;top:13px");
+  // locked cells carry the lock diamond
+  s.querySelectorAll(".qcell .q").forEach(q => q.style.cssText += ";top:auto;bottom:9px");
+  [6, 7].forEach(i => add(s.querySelectorAll(".qcell")[i], "div", "", "position:absolute;right:30px;bottom:12px;width:7px;height:7px;border-radius:1px;transform:rotate(45deg);background:#fff"));
+})();
+</script></body></html>

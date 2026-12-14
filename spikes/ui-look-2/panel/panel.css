@@ -1,0 +1,32 @@
+/* KERN direction A, "Instrument panel".
+   Flat: no gradients, no shadows, no glow, no radii above 2 px. Hairline rules on an 8 px base unit and an
+   80 px module (the strip's 160 px Q-Link cells are two modules; every header cell is one or more modules).
+   Every mark maps to NanoVG: nvgRect fill, 1 px lines, nvgText; the hatch is a 4x4 image pattern. */
+@font-face { font-family: "BC"; font-weight: 500; src: url(fonts/BarlowCondensedTF-Medium.ttf); }
+@font-face { font-family: "BC"; font-weight: 600; src: url(fonts/BarlowCondensedTF-SemiBold.ttf); }
+@font-face { font-family: "BC"; font-weight: 700; src: url(fonts/BarlowCondensedTF-Bold.ttf); }
+@font-face { font-family: "B612"; font-weight: 400; src: url(fonts/B612Mono-Regular.ttf); }
+@font-face { font-family: "B612"; font-weight: 700; src: url(fonts/B612Mono-Bold.ttf); }
+
+:root {
+  --ground: #12110F;   /* warm near-black: the panel */
+  --field:  #1D1B18;   /* printed field: an empty step, a meter well */
+  --rule:   #3B3731;   /* 1 px hairline: section rules, cell dividers */
+  --faint:  #26231F;   /* 1 px hairline inside a section (lane separators) */
+  --ink:    #ECE6D8;   /* the one ink */
+  --ink2:   #A59E90;   /* ink at reading strength for secondary text */
+  --ink3:   #6C665C;   /* legends, scales */
+  --ink4:   #48443D;   /* fine print, inactive */
+  --sig:    #FF4F1A;   /* signal vermilion: armed and queued only */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 800px; overflow: hidden; }
+body { background: var(--ground); color: var(--ink); font-family: "BC"; font-weight: 600;
+  -webkit-font-smoothing: antialiased; position: relative; }
+div, span { position: absolute; white-space: nowrap; line-height: 1; }
+span.in { position: static; }
+.m { font-family: "B612"; font-weight: 400; }
+/* legend: engraved label, condensed medium, normal tracking, never more than one per reading */
+.lg { font-family: "BC"; font-weight: 500; font-size: 13px; letter-spacing: .03em; color: var(--ink3); text-transform: uppercase; }
+.hl { background: var(--rule); }
+.hf { background: var(--faint); }

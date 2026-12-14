@@ -1,0 +1,190 @@
+# spikes/latency soak on the owner's Force, 2026-12-12 16:08-16:19 UTC, owner's go 16:08 ("lets only do 10 min"): 600 s at 64x2 with load on cores 0-2 and 60% simulated work in the audio thread. The RESULT line's "linked NO" is a reporting bug (the link flag was read after close; no LINK failure was printed); fixed in lat.c afterwards.
+
+== 2906.32 start, mode soak 600 64 2 70 60; limit 720 s; MPC pid 5392
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 2906.81 stop acvs
+systemctl stop: exit 0
+== 2907.06 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 2907.08 context (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 71666
+  gpu-thermal: 70000
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0     473457 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 2910.40 kern-lat soak 600 64 2 70 60  (limit 720 s)
+kern-lat spike 1; card 'ADA2' is card 1
+memory locked (mlockall current+future)
+== feedback guard: 93 ms burst at -20 dBFS on each output in turn, 128x3
+  output 1 -> input 1: not found, lag  3839.96 frames, pnr      3.4, ncc 0.044, gain  -87.2 dB, capture peak  -97.9 dBFS
+  output 1 -> input 2: FOUND    , lag    40.79 frames, pnr     67.1, ncc 0.776, gain  -63.7 dB, capture peak  -74.0 dBFS
+  output 2 -> input 1: not found, lag  3457.02 frames, pnr      3.1, ncc 0.041, gain  -87.2 dB, capture peak  -96.8 dBFS
+  output 2 -> input 2: FOUND    , lag    40.70 frames, pnr     67.1, ncc 0.770, gain  -15.2 dB, capture peak  -28.0 dBFS
+  output 3 -> input 1: not found, lag   959.92 frames, pnr      3.3, ncc 0.044, gain  -87.3 dB, capture peak  -97.7 dBFS
+  output 3 -> input 2: FOUND    , lag    42.15 frames, pnr     37.0, ncc 0.499, gain  -86.0 dB, capture peak  -95.7 dBFS
+  output 4 -> input 1: not found, lag  1066.84 frames, pnr      3.1, ncc 0.041, gain  -87.2 dB, capture peak  -96.7 dBFS
+  output 4 -> input 2: FOUND    , lag    41.14 frames, pnr     37.6, ncc 0.516, gain  -85.9 dB, capture peak  -95.3 dBFS
+route: input 1 -> output 3, input 2 -> output 4; outputs 1-2 silent
+== soak 64x2: buffer 128 frames (2.90 ms), round trip by the buffer N x P 2.90 ms, 600 s, playback msbits 32, capture msbits 32
+load: 3 threads at 70% duty of 1 ms on cores 0 (SCHED_OTHER), 1 and 2 (SCHED_FIFO 70); 512 KiB each; audio thread spins 60% of each period
+audio: SCHED_FIFO 80, pinned to core 3
+t=0 s: cpu-thermal 74.2 C  gpu-thermal 69.6 C  | MHz 1800 1800 1800 1800
+t=10 s: periods 4091, xruns 1228, interval max 1620 us, backlog max 11, playback queue min 35 frames, drift 0..0 | cpu-thermal 74.2 C  gpu-thermal 71.2 C  | MHz 1800 1800 1800 1800
+t=20 s: periods 9899, xruns 1709, interval max 1626 us, backlog max 11, playback queue min 35 frames, drift -1..5 | cpu-thermal 74.6 C  gpu-thermal 71.7 C  | MHz 1800 1800 1800 1800
+t=30 s: periods 16817, xruns 1709, interval max 1626 us, backlog max 12, playback queue min 35 frames, drift -1..8 | cpu-thermal 75.4 C  gpu-thermal 70.4 C  | MHz 1800 1800 1800 1800
+t=40 s: periods 23732, xruns 1709, interval max 1662 us, backlog max 12, playback queue min 35 frames, drift -1..12 | cpu-thermal 75.4 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=50 s: periods 30643, xruns 1709, interval max 1662 us, backlog max 12, playback queue min 35 frames, drift -1..12 | cpu-thermal 74.6 C  gpu-thermal 72.1 C  | MHz 1800 1800 1800 1800
+t=60 s: periods 37552, xruns 1709, interval max 1662 us, backlog max 13, playback queue min 35 frames, drift -1..12 | cpu-thermal 76.2 C  gpu-thermal 71.2 C  | MHz 1800 1800 1800 1800
+t=70 s: periods 44329, xruns 1709, interval max 1662 us, backlog max 13, playback queue min 35 frames, drift -1..12 | cpu-thermal 75.8 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=80 s: periods 51245, xruns 1709, interval max 1677 us, backlog max 13, playback queue min 35 frames, drift -1..13 | cpu-thermal 75.4 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=90 s: periods 58162, xruns 1709, interval max 1677 us, backlog max 13, playback queue min 35 frames, drift -1..13 | cpu-thermal 75.8 C  gpu-thermal 71.2 C  | MHz 1800 1800 1800 1800
+t=100 s: periods 65075, xruns 1709, interval max 1701 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 76.2 C  gpu-thermal 72.1 C  | MHz 1800 1800 1800 1800
+t=110 s: periods 71993, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 76.9 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=120 s: periods 78772, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 76.2 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=130 s: periods 85686, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 77.3 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=140 s: periods 92606, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 75.4 C  gpu-thermal 71.7 C  | MHz 1800 1800 1800 1800
+t=150 s: periods 99523, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..13 | cpu-thermal 75.8 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=160 s: periods 106437, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=170 s: periods 113350, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=180 s: periods 120123, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 75.8 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=190 s: periods 127033, xruns 1709, interval max 1709 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=200 s: periods 133944, xruns 1709, interval max 1727 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.2 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=210 s: periods 140854, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.2 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=220 s: periods 147765, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=230 s: periods 154682, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=240 s: periods 161456, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.9 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=250 s: periods 168377, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=260 s: periods 175294, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=270 s: periods 182207, xruns 1709, interval max 1747 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.9 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=280 s: periods 189121, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=290 s: periods 196029, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.3 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=300 s: periods 202810, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=310 s: periods 209723, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=320 s: periods 216642, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=330 s: periods 223563, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.3 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=340 s: periods 230475, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=350 s: periods 237384, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.5 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=360 s: periods 244165, xruns 1709, interval max 1774 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 76.9 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=370 s: periods 251090, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=380 s: periods 258007, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.3 C  gpu-thermal 74.6 C  | MHz 1800 1800 1800 1800
+t=390 s: periods 264922, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=400 s: periods 271705, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=410 s: periods 278618, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.3 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=420 s: periods 285531, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 75.4 C  | MHz 1800 1800 1800 1800
+t=430 s: periods 292443, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.8 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=440 s: periods 299364, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 74.6 C  | MHz 1800 1800 1800 1800
+t=450 s: periods 306284, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 75.0 C  | MHz 1800 1800 1800 1800
+t=460 s: periods 313057, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 79.2 C  gpu-thermal 75.8 C  | MHz 1800 1800 1800 1800
+t=470 s: periods 319975, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=480 s: periods 326894, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.3 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=490 s: periods 333812, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 74.6 C  | MHz 1800 1800 1800 1800
+t=500 s: periods 340720, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 75.4 C  | MHz 1800 1800 1800 1800
+t=510 s: periods 347637, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 76.5 C  | MHz 1800 1800 1800 1800
+t=520 s: periods 354416, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 74.6 C  | MHz 1800 1800 1800 1800
+t=530 s: periods 361336, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 79.2 C  gpu-thermal 74.6 C  | MHz 1800 1800 1800 1800
+t=540 s: periods 368246, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.1 C  gpu-thermal 75.0 C  | MHz 1800 1800 1800 1800
+t=550 s: periods 375158, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 79.6 C  gpu-thermal 75.4 C  | MHz 1800 1800 1800 1800
+t=560 s: periods 382076, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 77.7 C  gpu-thermal 75.4 C  | MHz 1800 1800 1800 1800
+t=570 s: periods 388853, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 79.2 C  gpu-thermal 75.0 C  | MHz 1800 1800 1800 1800
+t=580 s: periods 395765, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 79.2 C  gpu-thermal 76.5 C  | MHz 1800 1800 1800 1800
+t=590 s: periods 402684, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 80.0 C  gpu-thermal 75.0 C  | MHz 1800 1800 1800 1800
+t=600 s: periods 409514, xruns 1709, interval max 1817 us, backlog max 14, playback queue min 35 frames, drift -1..14 | cpu-thermal 78.5 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+RESULT soak 64x2: 600.1 s, 409514 periods, xruns 1709, linked NO, SCHED_FIFO 80 core 3, mlockall
+RESULT soak xrun 1 at 0.009 s
+RESULT soak xrun 2 at 0.040 s
+RESULT soak xrun 3 at 0.046 s
+RESULT soak xrun 4 at 0.058 s
+RESULT soak xrun 5 at 0.066 s
+RESULT soak xrun 6 at 0.069 s
+RESULT soak xrun 7 at 0.074 s
+RESULT soak xrun 8 at 0.077 s
+RESULT soak xrun 9 at 0.082 s
+RESULT soak xrun 10 at 0.091 s
+RESULT soak xrun 11 at 0.109 s
+RESULT soak xrun 12 at 0.115 s
+RESULT soak xrun 13 at 0.120 s
+RESULT soak xrun 14 at 0.126 s
+RESULT soak xrun 15 at 0.131 s
+RESULT soak xrun 16 at 0.137 s
+RESULT soak xrun 17 at 0.142 s
+RESULT soak xrun 18 at 0.151 s
+RESULT soak xrun 19 at 0.156 s
+RESULT soak xrun 20 at 0.178 s
+RESULT soak xrun 21 at 0.190 s
+RESULT soak xrun 22 at 0.199 s
+RESULT soak xrun 23 at 0.204 s
+RESULT soak xrun 24 at 0.229 s
+RESULT soak xrun 25 at 0.235 s
+RESULT soak xrun 26 at 0.240 s
+RESULT soak xrun 27 at 0.246 s
+RESULT soak xrun 28 at 0.251 s
+RESULT soak xrun 29 at 0.257 s
+RESULT soak xrun 30 at 0.262 s
+RESULT soak xrun 31 at 0.271 s
+RESULT soak xrun 32 at 0.283 s
+RESULT soak period interval us (nominal 1451.2): min 1177 p50 1460 p99 1610 p99.9 1630 p99.99 1640 max 1817; mean 1451.64
+RESULT soak capture backlog at wake-up frames (0 = woken on time): p50 7 p99 10 p99.9 11 max 14
+RESULT soak playback queue at wake-up frames (nominal 64; 0 = underrun): min 35 p0.1 37 p1 40 p50 55
+RESULT soak loop body us (wake-up to write done): p50 910 p99 930 p99.9 940 max 958
+RESULT soak drift (capture minus playback hardware position, from its value after 1 s): -1..14 frames (re-based after each xrun)
+RESULT soak load core 0: busy 71.5% of 600 s
+RESULT soak load core 1: busy 73.2% of 600 s
+RESULT soak load core 2: busy 72.9% of 600 s
+RESULT soak thermal: highest 80.0 C, lowest core frequency 1800 MHz (1800 expected); end: cpu-thermal 78.5 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+RESULT soak verdict: XRUNS
+kern-lat exit 1 after 604 s
+== 3514.46 context after the run (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 77307
+  gpu-thermal: 74166
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0    1108205 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 3514.76 kernel messages since the stop
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 3514.77 restart acvs
+systemctl start: exit 0
+== 3524.84 after restart (7 s)
+active
+6347
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 3524.88 done

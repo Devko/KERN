@@ -1,0 +1,67 @@
+#!/bin/sh
+# kern-devssh: SSH into the Force while KERN runs (KERN mode), for development only.
+#
+#   sh kern-devssh start    start a second sshd on port 2222 if the card has KERN-DATA/ssh/
+#   sh kern-devssh stop     stop it
+#
+# Why: in KERN mode Akai's sshd runs but accepts keys only; the passwordless root login exists only
+# once MPC has run (S20). This sshd is the root filesystem's own /usr/sbin/sshd binary, started with a
+# configuration, host key and authorized_keys that live in /run (tmpfs), copied from the card. Nothing
+# is written to the eMMC; Akai's sshd, its configuration and its keys are not touched.
+#
+# Opt-in: without KERN-DATA/ssh/authorized_keys and KERN-DATA/ssh/ssh_host_ed25519_key on the card it
+# does nothing. Key-only, root only by key. Started by kern-launch (force mode); it dies with the boot
+# (no unit of its own; KillMode of the transient unit `kern` takes it down when KERN stops).
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+CARD_ROOT=$(cd "$HERE/../.." && pwd)
+SRC=$CARD_ROOT/KERN-DATA/ssh
+RUN=${KERN_RUN_DIR:-/run/kern}/ssh
+PORT=${KERN_DEVSSH_PORT:-2222}
+# KERN_DEVSSH_STRICT=no only for a test from /tmp, which is world-writable and fails StrictModes;
+# /run/kern is root-owned 0755, so the real run keeps StrictModes yes.
+SSHD=/usr/sbin/sshd
+
+log() { echo "kern-devssh: $*"; }
+
+case ${1:-start} in
+stop)
+	[ -f "$RUN/sshd.pid" ] && kill "$(cat "$RUN/sshd.pid")" 2>/dev/null && log "stopped"
+	exit 0
+	;;
+start) ;;
+*) echo "usage: $0 start|stop" >&2; exit 2 ;;
+esac
+
+[ -f "$SRC/authorized_keys" ] && [ -f "$SRC/ssh_host_ed25519_key" ] || { log "no $SRC/{authorized_keys,ssh_host_ed25519_key}: off"; exit 0; }
+[ -x "$SSHD" ] || { log "no $SSHD: off"; exit 0; }
+if [ -f "$RUN/sshd.pid" ] && kill -0 "$(cat "$RUN/sshd.pid")" 2>/dev/null; then log "already running"; exit 0; fi
+
+# exFAT shows every file as 0755 (fmask 0022): sshd refuses a world-readable host key, and
+# StrictModes checks authorized_keys. Copies in tmpfs with tight modes fix both.
+umask 077
+mkdir -p "$RUN" || exit 1
+cp "$SRC/ssh_host_ed25519_key" "$RUN/ssh_host_ed25519_key" &&
+	cp "$SRC/authorized_keys" "$RUN/authorized_keys" || { log "copy failed: off"; exit 0; }
+chmod 600 "$RUN/ssh_host_ed25519_key" "$RUN/authorized_keys"
+chmod 700 "$RUN"
+cat > "$RUN/sshd_config" << EOF
+Port $PORT
+HostKey $RUN/ssh_host_ed25519_key
+AuthorizedKeysFile $RUN/authorized_keys
+PidFile $RUN/sshd.pid
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+StrictModes ${KERN_DEVSSH_STRICT:-yes}
+Subsystem sftp internal-sftp
+EOF
+# sshd needs its privilege separation directory. Akai's sshd.service makes it in ExecStartPre at about 7 s,
+# the same moment kern-launch starts; on the first cold boot KERN came first and sshd -t failed (S21 follow-up).
+# /run is a tmpfs: the same directory sshd.service makes, gone at power-off.
+mkdir -p -m 0755 /run/sshd
+"$SSHD" -t -f "$RUN/sshd_config" || { log "sshd -t rejected the configuration; dev SSH stays off"; exit 0; }
+"$SSHD" -f "$RUN/sshd_config" -E "$RUN/sshd.log" && log "listening on port $PORT (key only)" || log "sshd did not start"
+exit 0

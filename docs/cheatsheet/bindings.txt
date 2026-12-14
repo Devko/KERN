@@ -1,0 +1,199 @@
+# KERN STEP control map, written by tests/test_surface_binding_dump.cpp --write. Do not edit.
+# controls | trigger | modifier | modes | action | label
+PLAY | press | - | all | play | play / continue
+PLAY | press | SHIFT | all | play from top | play from top
+STOP | press | - | all | stop | stop; again while stopped: panic
+STOP | press | SHIFT | all | stop and reset | stop, notes off, to top
+REC | press | - | all | record | REC: replace a cycle, then add; again: out
+REC | press | SHIFT | all | record settings | record settings: quantize, count-in, overdub, record to, length
+REC | press | DELETE | all | clear recorded moves | clear recorded moves: track locks, or MASTER / PERFORM lanes
+REC | press | COPY | all | capture what was played | CAPTURE: the notes just played (REC off) into the pattern
+REC | press | SELECT | all | quantize the track | QUANTIZE the selected track onto the step lines (UNDO restores)
+REC | press | EDIT | all | humanize the track | HUMANIZE the selected track: timing and velocity a little loose
+TAPTEMPO | press | - | all | tap tempo | tap; hold + jog/Q-Link 1 = tempo
+TAPTEMPO | press | SHIFT | all | tempo and click settings | tempo page: click, level, sound, count-in, tempo
+SCREENSTEP | press | - | all | screen step | screen step: tap = trig, hold = target
+UNDO | press | - | all | undo | undo
+UNDO | press | SHIFT | all | redo | redo
+STOPALL | press | - | all | stop all tracks | stop every track at the launch line
+STOPALL | press | SHIFT | all | panic, playing on | panic, playing on: notes off, tails cleared
+SHIFT | press | - | all | SHIFT | shift
+DELETE | press | - | all | DELETE | hold + target: clear
+COPY | press | - | all | COPY | hold + source + dests: copy
+SELECT | press | - | all | SELECT | hold + target: select silently
+EDIT | press | - | all | editor | tap: editor on screen; hold + target: its settings
+KNOBS | press | - | all | Q-Link bank next | next Q-Link bank (PERFORM: back); hold + touch n: bank n, 8: PERFORM
+KNOBS | press | SHIFT | all | macro learn | PERFORM macro learns the next 4 knobs turned; again: done
+KNOBS | press | COPY | all | auto macros | AUTO MACROS: fill empty macros from the tracks' roles
+MENU | press | - | all | mode MENU | menu: projects (jog, push = load)
+MENU | press | SHIFT | all | next song in the set list | next song in the set list at the line; again: cancel
+LOAD | press | - | all | mode MENU | project list
+SAVE | press | - | all | save project | save project
+SAVE | press | SHIFT | all | save project as | save as PROJECT nn
+MASTER | press | - | all | mode MASTER | master page
+MASTER | press | SHIFT | all | resample settings | resample settings: source, length, start
+MASTER | press | DELETE | all | reset perform | reset perform at the launch line (SHIFT: now; again: cancel)
+MIXER | press | - | all | mode MIXER | mixer
+MIXER | press | SHIFT | all | MOD page | MOD page: two LFOs on the Q-Links (latched)
+MUTE..CLIPSTOP | press | - | all | assign function | assign row function
+MUTE..SOLO | press | DELETE | all | clear all mutes / solos | clear every mute / solo at the line
+SOLO | press | SHIFT | all | solo sets the cue | SOLO sets the cue (outputs 3/4), not the solo; again: back
+TRACK1..TRACK8 | press | - | all | select track | select track; hold + Q-Link
+TRACK1..TRACK8 | press | SHIFT | all | launch quantize | launch quantize: none 8 4 2 1 bars 1/4 1/8 1/16
+TRACK1..TRACK8 | press | hold scene | all | track on crossfader side | hold ASSIGN A / B: the track on that crossfader side (again: off)
+TRACK1..TRACK8 | press | EDIT | all | track settings | that track's settings
+TRACK1..TRACK8 | press | SELECT | all | select track | select track
+TRACK1..TRACK8 | press | DELETE | all | clear track | clear track
+TRACK1..TRACK8 | press | COPY | all | copy track | copy track
+ASSIGNROW1..ASSIGNROW8 | press | - | all | mute/solo/arm/stop track | mute / solo / arm / clip stop
+UP..RIGHT | press | - | all | arrows | track bank, step window; keys: octave; CLIP: pattern bank; NAVIGATE: chain page, pattern bank
+UP..RIGHT | press | SHIFT | all | jump / add bank | first / last bank, window or page; add bank; keys: root
+JOG | turn | - | all | jog | select track; after a touch on the screen: that value
+JOG | turn | hold TAP | all | tempo (jog) | tempo
+JOG | turn | hold step | all | micro-timing (jog) | micro-timing of the held steps
+JOG | turn | hold pattern | CLIP,NAVIGATE | pattern colour | colour of the held pattern
+Q1 | turn | hold pattern | CLIP,NAVIGATE | kit of the held pattern's bank | kit of the held pattern's bank
+Q2..Q3 | turn | hold pattern | CLIP,NAVIGATE | follow action of a clip | follow action / bars of the held pattern's clip on the selected track
+Q1..Q8 | turn | hold chain slot | NAVIGATE | song section field | section of the held chain slot
+ARP | press | - | all | arp | arp on/off; hold = arp page
+ARP | press | SHIFT | all | arp settings (latched) | arp settings (latched)
+JOGPUSH | press | hold TAP | all | tempo ramp | tempo ramp: run to the target over the bars (again: stop)
+JOGPUSH | press | - | all | jog push | confirm; ends the value the jog edits
+EDIT | press | SHIFT | all | sample edit page | sample edit page: trim, normalise, reverse, fades, chop, BPM
+JOGPUSH | press | SAMPLE EDIT page | all | sample edit apply | sample edit: apply to the selected track's sample (UNDO takes it back)
+CROSSFADER | position | - | all | crossfader | scene A <-> B
+MINUS..PLUS | press | - | all | preset - / + | previous / next preset [A62]
+MINUS..PLUS | press | SHIFT | all | preset - / + | previous / next preset category [A62]
+LOAD | press | SHIFT | all | preset browser | preset browser: jog plays, push keeps
+JOG | turn | browser | all | preset browse (jog) | browse presets (SHIFT: categories); playing: cursor only; SAMPLES: files, the file heard
+JOGPUSH | press | browser | all | preset keep | load the cursor's preset; again: keep; SAMPLES: open the folder, assign the file (SHIFT: a folder as zones)
+LEFT | press | browser | all | browser: back (folder up, presets) | sample machine: the folder above; at the top: the presets
+RIGHT | press | browser | all | browser: in (samples, folder) | sample machine: the samples; on a folder: open it
+LOAD | press | browser | all | preset keep | load the cursor's preset and keep
+SAVE | press | browser | all | preset save | save the sound as a user preset
+NAVIGATE | press | browser | all | preset cancel | cancel: the sound as it was
+MENU..STEPSEQ | press | browser | all | preset cancel | cancel: the sound as it was
+PAD1..PAD64 | press | browser | all | machine browser pads | row 1: FAV, RECENT, categories; rows 2-8: machines (tap picks, SHIFT + tap stars)
+LAUNCHMODE | press | browser | all | preset cancel | cancel: the sound as it was
+STEPSEQ | press | - | all | mode STEP SEQ | step sequencer (home)
+MATRIX | press | - | all | mode MATRIX | 8 tracks x 8 steps
+NOTE | press | - | all | mode NOTE | keys or drums; hold: note settings on the Q-Links
+CLIP | press | - | all | mode CLIP | patterns
+LAUNCHMODE | press | - | all | mode CLIP | LAUNCH: patterns (as CLIP) [A62]
+NAVIGATE | press | - | all | mode NAVIGATE (chain) | chain; hold + pattern = append
+NAVIGATE | press | SHIFT | all | mode XYFX | XYFX: hold = momentary, tap = latch [A61]
+STEPSEQ | press | SHIFT | all | step settings | step settings: velocity, track BARS, SPEED, PLAY mode
+NOTE | press | SHIFT | all | note settings | note settings (latched)
+CLIP | press | SHIFT | all | track settings | selected track's settings
+LAUNCH1..LAUNCH2 | press | - | STEP,MATRIX | step page | step page 1-32 / 33-64; hold + step = length
+LAUNCH3 | press | - | all | fill | fill (momentary)
+LAUNCH3 | press | SHIFT | all | fill latch | fill (latch)
+LAUNCH4..LAUNCH5 | press | - | all | scene | scene A / B at the launch line (SHIFT: now); hold + Q-Link
+LAUNCH4..LAUNCH5 | press | EDIT | all | scene capture | capture the sound into A / B
+LAUNCH4..LAUNCH5 | press | DELETE | all | scene clear | clear scene A / B
+DELETE | press | hold scene | all | scene clear | clear the held scene
+PAD1..PAD8 | press | hold scene | all | scene pick | the held side plays stored scene 1-8 (SHIFT: now)
+LAUNCH6..LAUNCH8 | press | - | all | beat repeat | beat repeat 1/8 1/16 1/32; hold + LEFT / RIGHT: rate
+LAUNCH6..LAUNCH8 | press | SHIFT | all | beat repeat pitched down | beat repeat, pitched down an octave
+LEFT..RIGHT | press | hold repeat | all | beat repeat rate | the held repeat: slower / faster (1/4 .. 1/32T)
+LAUNCH1 | press | - | NOTE | note repeat | note repeat: tap latches, hold = while held
+LAUNCH2 | press | - | NOTE | note repeat rate | note repeat rate faster
+LAUNCH2 | press | SHIFT | NOTE | note repeat rate | note repeat rate slower
+LAUNCH1 | press | - | NAVIGATE | chain on/off | chain playback on/off
+LAUNCH1 | press | SHIFT | NAVIGATE | chain end | chain end: LOOP / LAST (the last pattern goes on) / STOP
+LAUNCH1 | press | - | CLIP | song HOLD | HOLD the section playing; again: the song goes on
+LAUNCH1 | press | SHIFT | CLIP | ARR REC | ARR REC: the chain written by playing; again or STOP: done
+LAUNCH1 | press | DELETE | CLIP | BACK TO SONG | BACK TO SONG at the line: mutes, scenes, morph, energy back
+LAUNCH1 | press | EDIT | CLIP | AUTO REC | AUTO REC: MASTER / macro moves go into the song; again: off
+LAUNCH2 | press | DELETE | CLIP | clear song automation | clear every song automation line (UNDO restores)
+LAUNCH2 | press | - | CLIP | song NEXT | NEXT section at the line (SHIFT: now; again: cancel)
+ASSIGNA..ASSIGNB | press | - | all | scene | scene A / B at the launch line (SHIFT: now); hold + Q-Link [A62]
+ASSIGNA..ASSIGNB | press | EDIT | all | scene capture | capture the sound into A / B
+ASSIGNA..ASSIGNB | press | DELETE | all | scene clear | clear scene A / B
+PAD1..PAD32 | press | - | STEP | step | trig on/off; hold = target
+PAD1..PAD32 | press | DELETE | STEP | clear step | clear step
+PAD1..PAD32 | press | COPY | STEP | copy step | copy step
+PAD1..PAD32 | press | SELECT | STEP | hold step silently | hold step without toggling
+PAD1..PAD32 | press | hold LAUNCH 1/2 | STEP | track length | track length
+PAD33..PAD64 | press | - | STEP | key | keys (scale)
+PAD33..PAD64 | press | hold step | STEP | step note | note of the held steps
+PAD33..PAD64 | press | DELETE | STEP | erase note while recording | recording: erase this note as it passes
+PAD1..PAD64 | press | - | MATRIX | matrix step | trig on/off; hold = target
+PAD1..PAD64 | press | DELETE | MATRIX | matrix clear step | clear step
+PAD1..PAD64 | press | COPY | MATRIX | matrix copy step | copy step (any track)
+PAD1..PAD64 | press | SELECT | MATRIX | matrix step | hold step without toggling
+PAD1..PAD64 | press | hold LAUNCH 1/2 | MATRIX | matrix step | that track's length
+PAD1..PAD64 | press | - | NOTE | key | keys (scale, fourths)
+PAD1..PAD64 | press | hold step | NOTE | step note | note of the steps held on screen
+PAD1..PAD64 | press | DELETE | NOTE | erase note while recording | recording: erase this note as it passes
+PAD1..PAD64 | press | drum layout | NOTE | drum pad | drums: a column a track, rows = velocity 16 .. 127
+PAD1..PAD64 cols03 | press | - | CLIP | queue pattern | queue pattern at the bar (16 a bank: UP / DOWN)
+PAD1..PAD64 cols03 | press | hold track | CLIP | launch a clip on one track | launch the pattern's clip on the held track at the bar (SHIFT: now)
+PAD1..PAD64 cols03 | press | SHIFT | CLIP | switch pattern now | switch pattern now
+PAD1..PAD64 cols03 | press | DELETE | CLIP | clear pattern | clear pattern (a track's select held: that track's clip)
+PAD1..PAD64 cols03 | press | COPY | CLIP | copy pattern | copy pattern (a track's select held: that track's clip)
+PAD1..PAD64 cols03 | press | SELECT | CLIP | hold pattern | hold pattern (jog = colour)
+PAD3..PAD5 | press | - | CLIP,MASTER | kill EQ band | kill LOW / MID / HIGH while held
+PAD3..PAD5 | press | SHIFT | CLIP,MASTER | kill EQ latch | latch the kill (again: off)
+PAD11..PAD14 | press | - | CLIP,MASTER | master looper | loop 1/2/4/8 bars from the bar; again: leave
+PAD6 | press | - | CLIP,MASTER | send throw | THROW: the selected track into the delay while held
+PAD19 | press | - | CLIP,MASTER | MUTATE | MUTATE the selected track: again = another; push keeps, UNDO reverts
+PAD19 | press | SHIFT | CLIP,MASTER | MUTATE ALL | MUTATE every track heard
+PAD19..PAD20 | press | DELETE | CLIP,MASTER | revert MUTATE / GEN | revert MUTATE / GEN
+PAD20 | press | - | CLIP,MASTER | GEN | GEN the selected track in the NOTE key: again = another; push keeps
+PAD20 | press | SHIFT | CLIP,MASTER | GEN ALL | GEN every track heard
+PAD21 | press | - | CLIP,MASTER | LOCK | LOCK: stash the sound in scene 8; again: swap it back
+PAD21 | press | DELETE | CLIP,MASTER | empty LOCK | empty LOCK's stash
+PAD22 | press | - | CLIP,MASTER | LIVE RND | LIVE RND the selected track (held + Q1: N steps)
+PAD22 | press | SHIFT | CLIP,MASTER | LIVE RND | LIVE RND every track
+PAD35 | press | - | CLIP,MASTER | EUCLID | EUCLID on the selected track; held + Q1-Q3: hits, rotate, steps
+PAD35 | press | SHIFT | CLIP,MASTER | EUCLID | EUCLID: add the hits to the trigs there
+PAD7..PAD56 colsC0 | press | - | CLIP,MASTER | performance effect | effect while held (glides in)
+PAD7..PAD56 colsC0 | press | SHIFT | CLIP,MASTER | performance effect latch | latch the effect (again: off)
+PAD1..PAD64 | press | - | NAVIGATE | chain slot / pattern | slot: jump at the end; pattern: queue / append
+PAD1..PAD64 | press | SHIFT | NAVIGATE | chain jump now | jump to the slot now
+PAD1..PAD64 | press | DELETE | NAVIGATE | chain remove slot | remove the slot; chain pad: clear
+PAD33..PAD48 | press | COPY | NAVIGATE | chain slot / pattern | pattern: append to the chain
+PAD1..PAD32 | press | EDIT | NAVIGATE | song section capture | slot's section: the state now
+PAD1..PAD64 | press | - | XYFX | XY | XY: hold = momentary, tap = latch
+PAD1 | press | - | MASTER | jam recording | JAM REC: record the set to the card
+PAD1 | press | SHIFT | MASTER | jam recording stop | stop JAM REC
+PAD19 | press | RESAMPLE page | MASTER | resample | RESAMPLE into the selected track; again: stop
+PAD20 | press | RESAMPLE page | MASTER | resample drop | drop the take
+PAD57 | press | - | MASTER | visualizer | VISUALIZER: the master out on the pads, the screen and the eight OLEDs
+PAD27 | press | - | MASTER | input looper | INPUT LOOPER: record, play, overdub a layer; again: next step
+PAD27 | press | DELETE | MASTER | input looper clear | INPUT LOOPER: clear the loop
+PAD27 | press | SHIFT | MASTER | input looper export | INPUT LOOPER: one cycle into a sample on the selected track
+PAD28 | press | - | MASTER | input looper undo | INPUT LOOPER: undo the last layer
+PAD28 | press | SHIFT | MASTER | input looper redo | INPUT LOOPER: redo the layer
+PAD29 | press | - | MASTER | input looper mute | INPUT LOOPER: mute the loop (it runs on in time); again: heard
+PAD1..PAD64 | press | visualizer | all | leave the visualizer | leave the visualizer (the press plays nothing)
+PAD58 | press | - | MASTER | GEN panel | GEN: a generated song on the pads and the Q-Links
+PAD1..PAD64 | press | GEN panel | all | GEN pad | GEN: part in section; row 8: tap again, SHIFT lock, SELECT track
+LAUNCH1..LAUNCH8 | press | GEN panel | all | GEN launch | GEN: LAUNCH 1-7 queue the section, 8 generate
+KNOBS | press | GEN panel | all | GEN Q-Link bank | GEN: Q-Links SHAPE or HARMONY
+JOG | turn | visualizer | all | visualizer kind | visualizer: the next kind
+PAD1..PAD64 | press | - | MIXER | level | track level
+PAD1..PAD8 | press | SHIFT | MIXER | mute state recall | recall mute state 1-8 at the launch line
+PAD1..PAD8 | press | EDIT | MIXER | mute state store | store the mutes and solos in state 1-8
+PAD1..PAD8 | press | DELETE | MIXER | mute state clear | clear mute state 1-8
+PAD1..PAD64 | press | - | MENU | save/load slot | row 1 pages (3 SETTINGS, 5 SET LIST), 6 demo, 7 recover, 8 new (held: templates on row 2); rows 2-7 projects or set entries (twice = load / go); SETTINGS: row 2 sections, PADS: rows 3-8 test pads; row 8 FIND (twice = go)
+PAD1..PAD64 | press | COPY | MENU | add to the set list | PROJECT page: add the project to the set list
+PAD1..PAD64 | press | DELETE | MENU | remove from the set list | SET LIST page: remove the entry
+Q1..Q8 | turn | - | all | Q-Link | page parameter; SHIFT = fine
+Q1..Q8 | turn | hold step | all | parameter lock | parameter lock on held steps
+Q1..Q8 | turn | hold track | all | track parameter | held track's parameter
+Q1..Q8 | turn | hold scene | all | scene edit | edit the held scene
+Q1..Q8 | turn | hold NOTE | all | note settings | scale, root, octave, velocity, pressure, speed, play, layout
+Q1..Q8 | turn | hold TAP | all | tempo (Q-Link) | tempo
+Q1..Q8 | turn | hold ARP | all | arp settings | arp mode, rate, octaves, gate, latch
+Q1..Q8 | turn | hold MUTATE / GEN | CLIP,MASTER | MUTATE / GEN settings | MUTATE AMOUNT, EVOLVE, KIND / GEN DENSITY
+Q1..Q2 | turn | hold effect | CLIP,MASTER | performance effect depth / time | DEPTH, TIME of the held effect
+Q1..Q8 | touch | - | all | Q-Link touch | show parameter
+Q1..Q8 | touch | SHIFT | all | Q-Link reset to saved | reset to the saved value on release, unturned (step: lock)
+Q1..Q8 | touch | hold KNOBS | all | Q-Link bank pick | Q-Link bank n
+Q1..Q8 | touch | DELETE | all | macro clear | clear this knob's recorded moves (PERFORM: then macro n)
+PAD1..PAD64 | press | hold Q1 on an FX bank | all | effect type picker | Q1 held on an FX bank: pick the type; row 8: 1 BYPASS, 2-7 PRESETS (white: yours; DELETE + pad: to Trash), 8 OFF
+SAVE | press | hold Q1 on an FX bank | all | save the effect as a user preset | Q1 held on an FX bank: save the effect as a user preset ("<TYPE> n")
+JOG | turn | hold Q1 on an FX bank | all | step the effect's presets | Q1 held on an FX bank: step the type's presets
+MINUS..PLUS | press | hold Q1 on an FX bank | all | step the effect's presets | Q1 held on an FX bank: previous / next preset of the type

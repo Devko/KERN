@@ -1,0 +1,151 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="gfx.css">
+<script src="gfx.js"></script></head><body><script>
+header({mode: "STEP SEQ", hand: {n: "RESO", sub: "Q2 · lock on step 09", v: "100", f: 1}});
+
+// ---------- lanes: 16..840 ----------
+const LX = 16, LW = 824, LY = 92, LH = 62, LP = 68;
+const SX = 268, CW = 14, CG = 2, GG = 8;
+const sx = i => SX + i * (CW + CG) + Math.floor(i / 4) * (GG - CG);
+// ruler: beat numbers, bar numbers as the larger mark
+for (let i = 0; i < 32; i += 4) {
+  const bar = i % 16 === 0;
+  $(null, LX + sx(i), bar ? 62 : 70, null, null, `font-size:${bar ? 20 : 12}px;color:${bar ? "var(--g1)" : "var(--g3)"}`, i + 1, bar ? "g" : "n");
+}
+const HELD = 8;   // BASS step 09 under the finger
+TRACKS.forEach((t, k) => {
+  const y = LY + k * LP, col = PAL[t.c];
+  const sel = t.n === "BASS", muted = t.n === "PERC", pendMute = t.n === "HAT OP";
+  const pos = G16 % t.len;
+  const L = $(null, LX, y, LW, LH, sel ? `background:${col}` : "");
+  const fg = sel ? "var(--ink)" : "var(--paper)";
+  const dim = muted ? "opacity:.32;" : "";
+  bullet(L, sel ? 12 : 0, sel ? 12 : 12, 38, k + 1, col, sel);
+  const nx = sel ? 62 : 52;
+  $(L, nx, 13, null, null, `font-size:19px;color:${fg};${dim}`, t.n, "g");
+  $(L, nx, 37, null, null, `font-size:12px;color:${sel ? "rgba(13,16,21,.7)" : "var(--g2)"};${dim}`, t.m + (t.arp ? " · ARP" : ""), "t");
+  // M / S: 40 x 62 cells
+  const msx = 172;
+  const ms = (x, l, on, pend) => {
+    const c = $(L, x, 0, 40, LH, on ? `background:${sel ? "var(--ink)" : "var(--g1)"}` : pend ? "box-shadow:inset 0 0 0 3px var(--amber)" : sel ? "box-shadow:inset 0 0 0 2px rgba(13,16,21,.35)" : "background:var(--field)");
+    $(c, 0, 0, 40, LH, `font-size:16px;color:${on ? (sel ? col : "var(--ink)") : pend ? "var(--amber)" : sel ? "var(--ink)" : "var(--g2)"}`, l, "g flex");
+  };
+  ms(msx, "M", muted, pendMute); ms(msx + 42, "S", false, false);
+  // steps
+  for (let i = 0; i < 32; ++i) {
+    const ghost = i >= t.len;
+    const on = t.steps.includes(i % t.len);
+    const play = i === pos && !muted;
+    const x = sx(i) - LX;
+    const inkA = a => `rgba(13,16,21,${a})`;
+    if (sel && i === HELD) { $(L, x - 3, -5, CW + 6, LH + 10, "background:var(--paper);box-shadow:inset 0 0 0 2px var(--ink)"); continue; }
+    if (!on) $(L, x, 29, CW, 4, `background:${sel ? inkA(ghost ? .12 : .3) : ghost ? "var(--field)" : "var(--field2)"};${dim}`);
+    else if (play) $(L, x, 8, CW, LH - 16, `background:${sel ? "var(--paper)" : col}`);
+    else $(L, x, 8, CW, LH - 16, `background:${sel ? inkA(ghost ? .35 : 1) : ghost ? "var(--field2)" : "var(--g1)"};${dim}`);
+    // playhead: a 3-px frame round the step that plays now ("you are here")
+    if (i === pos) $(L, x - 4, 2, CW + 8, LH - 4, `box-shadow:inset 0 0 0 3px ${sel ? "var(--ink)" : "var(--paper)"};${dim}`);
+  }
+  // length end: the terminus bar
+  if (t.len < 32) $(L, sx(t.len) - LX - 6, 4, 4, LH - 8, `background:${sel ? "var(--ink)" : "var(--g2)"};${dim}`);
+  // level: a solid column, 8 px
+  const hit = t.steps.includes(pos) && !muted;
+  const m = muted ? 0 : (hit ? t.lvl : t.lvl * .4);
+  $(L, 812, 6, 6, LH - 12, `background:${sel ? "rgba(13,16,21,.2)" : "var(--field)"}`);
+  $(L, 812, 6 + (LH - 12) * (1 - m), 6, (LH - 12) * m, `background:${sel ? "var(--ink)" : "var(--g1)"}`);
+});
+
+// ---------- bank row + ARP: y 640..684 ----------
+const BY = 640;
+const b1 = $(null, LX, BY, 196, 44, "background:var(--field2)");
+$(b1, 14, 10, null, null, "font-size:22px", "1", "d");
+TRACKS.forEach((t, i) => $(b1, 46 + i * 17, 14, 12, 16, `background:${PAL[t.c]};${i === 5 ? "opacity:.3" : ""}`));
+const b2 = $(null, LX + 202, BY, 196, 44, "background:var(--field)");
+$(b2, 14, 10, null, null, "font-size:22px;color:var(--g2)", "2", "d");
+BANK2.forEach((c, i) => $(b2, 46 + i * 17, 19, 12, 6, `background:${PAL[c]};opacity:.55`));
+const b3 = $(null, LX + 404, BY, 64, 44, "box-shadow:inset 0 0 0 2px var(--field2)");
+$(b3, 0, 0, 64, 44, "font-size:26px;color:var(--g2)", "+", "g flex");
+// ARP for the selected track, on its colour
+const ar = $(null, LX + 480, BY, 344, 44, "background:var(--field)");
+bullet(ar, 0, 0, 44, 7, PAL[4]);
+svg(ar, 56, 13, 25, 20, PICT.arp("var(--paper)"));
+$(ar, 92, 13, null, null, "font-size:17px", "UPDOWN 1/16 2 OCT", "g");
+$(ar, 270, 16, null, null, "font-size:12px;color:var(--g1)", "LATCH", "tb");
+// held notes: 12 keys as a flat scale, held ones ink
+for (let i = 0; i < 4; ++i) $(ar, 318 + i * 5, 10, 3, 24, "background:var(--g1)");
+
+// ---------- right column: 864..1264 ----------
+const RX = 864, RW = 400;
+const now = PATTERNS[0], nxt = PATTERNS[1];
+// NOW: the pattern's colour as one solid block, huge type
+const N = $(null, RX, 64, RW, 176, `background:${PAL[now.c]};color:var(--ink)`);
+$(N, 20, 18, null, null, "font-size:14px", "NOW", "tb");
+$(N, 0, 14, RW - 20, null, "font-size:28px;text-align:right", "A1", "d");
+$(N, 16, 72, null, null, "font-size:80px;letter-spacing:-.03em", now.n, "d");
+// NEXT: amber band, the queued state
+const X = $(null, RX, 240, RW, 64, "background:var(--amber);color:var(--ink)");
+$(X, 20, 12, null, null, "font-size:12px", "NEXT · BAR 9", "tb");
+$(X, 20, 28, null, null, "font-size:26px;letter-spacing:-.01em", "A2 " + nxt.n, "d");
+// countdown: beats left as big numeral + 4 squares
+$(X, 0, 9, RW - 20, null, "font-size:46px;text-align:right", "2", "d");
+for (let i = 0; i < 4; ++i) $(X, 272 + i * 13, 44, 9, 9, i >= 2 ? "background:var(--ink)" : "box-shadow:inset 0 0 0 2px var(--ink)");
+
+// patterns: 4 x 2 tiles, 97 x 56
+const PY = 320;
+$(null, RX, PY, null, null, "font-size:14px;color:var(--g1)", "Patterns", "tb");
+["A", "B"].forEach((l, i) => {
+  const f = $(null, RX + RW - 104 + i * 52, PY - 8, 52, 32, i === 0 ? "background:var(--paper);color:var(--ink)" : "background:var(--field);color:var(--g2)");
+  $(f, 0, 0, 52, 32, "font-size:16px", l, "d flex");
+});
+const TW = (RW - 3 * 4) / 4;
+PATTERNS.forEach((p, i) => {
+  const x = RX + (i % 4) * (TW + 4), y = PY + 32 + Math.floor(i / 4) * 60;
+  const slot = "A" + (i + 1);
+  if (!p) { const e = $(null, x, y, TW, 56, "box-shadow:inset 0 0 0 2px var(--field)"); $(e, 12, 12, null, null, "font-size:13px;color:var(--g3)", slot, "n"); return; }
+  const isNow = i === 0, isNext = i === 1, c = PAL[p.c];
+  const e = $(null, x, y, TW, 56, isNow ? `background:${c};color:var(--ink)` : isNext ? "background:var(--field);box-shadow:inset 0 0 0 4px var(--amber)" : "background:var(--field)");
+  $(e, 12, 10, null, null, `font-size:13px;color:${isNow ? "rgba(13,16,21,.6)" : isNext ? "var(--amber)" : "var(--g2)"}`, slot, "n");
+  if (!isNow) $(e, TW - 22, 12, 10, 10, `background:${c}`);
+  $(e, 12, 28, null, null, `font-size:16px;color:${isNow ? "var(--ink)" : "var(--paper)"}`, p.n, "g");
+});
+
+// scenes: two letters and a crossfader, no colour (A and B are places, not hues)
+const SY = 476;
+$(null, RX, SY, null, null, "font-size:14px;color:var(--g1)", "Scenes", "tb");
+$(null, RX, SY - 2, RW, null, "font-size:18px;text-align:right;color:var(--g1)", "MORPH <span style='color:var(--paper)'>0%</span>", "g");
+const scene = (x, l, n, on) => {
+  const f = $(null, x, SY + 28, 96, 104, on ? "background:var(--g1);color:var(--ink)" : "background:var(--field)");
+  $(f, 0, 14, 96, null, "font-size:56px;text-align:center", l, "d");
+  $(f, 0, 78, 96, null, `font-size:12px;text-align:center;color:${on ? "rgba(13,16,21,.7)" : "var(--g2)"}`, n + " params", "t");
+};
+scene(RX, "A", 3, true); scene(RX + RW - 96, "B", 5, false);
+const fx = RX + 112, fw = RW - 224, fy = SY + 78;
+$(null, fx, fy - 1, fw, 4, "background:var(--field2)");
+for (let i = 0; i <= 4; ++i) $(null, fx + (fw - 4) * i / 4, fy + 14, 4, i % 2 ? 6 : 12, "background:var(--g3)");
+$(null, fx, fy - 26, 22, 54, "background:var(--g1)");
+$(null, fx + 5, fy, 12, 4, "background:var(--ink)");
+
+// performance buttons: 5 x 76, 76 tall
+const BY2 = 612;
+["FILL", "1/8", "1/16", "1/32", "REC"].forEach((n, i) => {
+  const w = (RW - 4 * 4) / 5, x = RX + i * (w + 4);
+  if (n === "REC") {
+    const r = $(null, x, BY2, w, 72, "box-shadow:inset 0 0 0 3px var(--red)");
+    svg(r, w / 2 - 8, 16, 16, 16, PICT.rec("var(--red)"));
+    $(r, 0, 42, w, null, "font-size:14px;text-align:center;color:var(--red)", "REC", "g");
+  } else {
+    const f = $(null, x, BY2, w, 72, "background:var(--field)");
+    $(f, 0, 0, w, 72, `font-size:${n === "FILL" ? 15 : 20}px;color:var(--paper)`, n, n === "FILL" ? "g flex" : "d flex");
+  }
+});
+
+// ---------- Q-Link strip ----------
+strip({tag: "LOCK · STEP 09 · BASS", bank: 1, touch: 1, cells: [
+  {n: "CUTOFF",  val: "91Hz",  f: .30, marks: [[.12, "A"], [.86, "B"]]},
+  {n: "RESO",    val: "100",   f: 1, ghost: .58, marks: [[.72, "B"]]},
+  {n: "ENV AMT", val: "-22",   f: .28, bip: true},
+  {n: "TYPE",    val: "LP24",  f: .1},
+  {n: "ATTACK",  val: "5ms",   f: .05},
+  {n: "DECAY",   val: "125ms", f: .35, marks: [[.25, "A"], [.6, "B"]]},
+  {n: "SUSTAIN", val: "60",    f: .6},
+  {n: "RELEASE", val: "180ms", f: .3},
+]});
+</script></body></html>

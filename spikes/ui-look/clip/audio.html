@@ -1,0 +1,93 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 4b. Sample clip editor: LOOP · AMEN, 2 bars, SLICE mode (16 slices). Pads in STEP SEQ: rows 1-4 = 32 steps,
+//     rows 5-8 = the 16 slices (as the keys of a note clip). Step 7 held + slice pad 11 = that step plays slice 11.
+cheader({mode: "STEP SEQ", pads: "STEPS + SLICES · AMEN", tab: "EDIT", bar: "019.3", beat: 2});
+const col = PAL[14];
+const cb = add(B, "div", "slab", "left:16px;top:64px;width:1248px;height:52px;border-radius:12px");
+cb.style.background = `radial-gradient(300px 80px at 8% 50%, ${hex2rgba(col, .14)}, rgba(0,0,0,0)), linear-gradient(180deg,#191D23,#121519)`;
+add(cb, "div", "", `position:absolute;left:0;top:12px;width:4px;height:28px;border-radius:0 3px 3px 0;background:${col};box-shadow:0 0 10px ${col}`);
+add(cb, "div", "", "position:absolute;left:18px;top:9px;font-size:26px;font-weight:700;letter-spacing:-.01em", "AMEN");
+add(cb, "div", "lbl", "position:absolute;left:120px;top:13px;color:#9AA3AE", "LOOP · SCENE 2 GROOVE");
+add(cb, "div", "lbl", "position:absolute;left:120px;top:29px;color:#5E6772", "SAMPLE CLIP · AMEN_175.WAV · 2 BARS AT 124 BPM");
+const chip = (x, html, st) => add(cb, "div", "", `position:absolute;left:${x}px;top:13px;height:26px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;letter-spacing:.1em;${st}`, html);
+chip(520, `<i style="width:0;height:0;border-left:8px solid ${col};border-top:5px solid transparent;border-bottom:5px solid transparent"></i><span>PLAYING</span><span class="mono" style="color:#9AA3AE;letter-spacing:0">1.3 / 2</span>`, `background:${hex2rgba(col, .12)};box-shadow:inset 0 0 0 1px ${hex2rgba(col, .35)}`);
+// mode segmented: REPITCH | SLICE
+const seg = add(cb, "div", "", "position:absolute;left:700px;top:11px;height:30px;padding:3px;border-radius:9px;background:#0A0C0F;box-shadow:inset 0 2px 4px rgba(0,0,0,.6);display:flex;gap:3px");
+[["REPITCH", false], ["SLICE", true]].forEach(([n, on]) => add(seg, "div", "", `height:24px;padding:0 12px;border-radius:7px;display:flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.1em;` +
+  (on ? "background:linear-gradient(#2A3038,#20252C);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)" : "color:#5E6772"), n));
+chip(890, `<span style="color:#5E6772">SLICES</span><span class="mono" style="color:#EEF0F3;letter-spacing:0">16</span><span style="color:#5E6772">BY 1/8</span>`, "background:rgba(255,255,255,.04)");
+chip(1062, `<span style="color:#5E6772">PITCH</span><span class="mono" style="color:#EEF0F3;letter-spacing:0">−3.2 st</span>`, "background:rgba(255,255,255,.04)");
+
+// ---- waveform ----
+const WX = 16, WW = 1248, WY = 150, WH = 260, NS = 16, slw = WW / NS;
+const wf = add(B, "div", "recess", `left:${WX}px;top:${WY}px;width:${WW}px;height:${WH}px;border-radius:10px;overflow:hidden`);
+const r = rng(4242), M = 624, amp = [];
+for (let i = 0; i < M; ++i) {
+  const sl = i / M * NS, ph = sl % 1, k = Math.floor(sl);
+  const hit = [1, 0, .5, 0, .9, 0, .6, .4, 1, .3, .5, 0, .9, .2, .7, .5][k];
+  const env = hit ? Math.exp(-ph * (hit > .8 ? 3.5 : 6)) * hit : .06;
+  amp.push(Math.min(1, (env * .9 + .05) * (.55 + r() * .45)));
+}
+const PLAY = 4; // the playhead is on step 9 (1.3), which plays slice 5
+let up = `M0,${WH / 2}`, dn = "";
+amp.forEach((v, i) => { up += ` L${i * 2},${WH / 2 - v * (WH / 2 - 14)}`; });
+for (let i = M - 1; i >= 0; --i) dn += ` L${i * 2},${WH / 2 + amp[i] * (WH / 2 - 14)}`;
+let svg = `<svg width="${WW}" height="${WH}" style="position:absolute;left:0;top:0"><defs>
+  <linearGradient id="w" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${hex2rgba(col, .95)}"/><stop offset=".5" stop-color="${hex2rgba(col, .55)}"/><stop offset="1" stop-color="${hex2rgba(col, .95)}"/></linearGradient></defs>`;
+svg += `<path d="${up}${dn} Z" fill="url(#w)" opacity=".55"/>`;
+// played part brighter (light sweeps as on the session slab)
+svg += `<clipPath id="pl"><rect x="${PLAY * slw}" y="0" width="${slw}" height="${WH}"/></clipPath><path d="${up}${dn} Z" fill="#fff" clip-path="url(#pl)" opacity=".9" style="filter:drop-shadow(0 0 8px ${col})"/>`;
+svg += `<line x1="0" x2="${WW}" y1="${WH / 2}" y2="${WH / 2}" stroke="rgba(255,255,255,.08)"/></svg>`;
+wf.innerHTML = svg;
+// slice markers + numbers (the slice pads)
+for (let k = 0; k < NS; ++k) {
+  const x = k * slw, held = k === 10, play = k === PLAY;
+  add(wf, "div", "", `position:absolute;left:${x}px;top:0;width:${k ? 1 : 0}px;height:${WH}px;background:rgba(255,255,255,${k % 4 ? .12 : .28})`);
+  add(wf, "div", "mono", `position:absolute;left:${x + 6}px;top:8px;height:18px;min-width:22px;padding:0 5px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;` +
+    (held ? "background:#F2F4F6;color:#0A0C0F;box-shadow:0 0 12px rgba(255,255,255,.5)" : play ? `background:${col};color:#0A0C0F;box-shadow:0 0 10px ${col}` : "background:rgba(0,0,0,.45);color:#9AA3AE"), k + 1);
+}
+// slice 11 is in the hand: white frame on it
+add(B, "div", "", `position:absolute;left:${WX + 10 * slw}px;top:${WY}px;width:${slw}px;height:${WH}px;border-radius:6px;box-shadow:inset 0 0 0 2px #fff, 0 0 18px rgba(255,255,255,.3)`);
+// beat ruler
+for (let b = 0; b < 8; ++b) add(B, "div", "mono", `position:absolute;left:${WX + b * 2 * slw + 4}px;top:132px;font-size:10px;font-weight:700;color:${b % 4 ? "#3A414A" : "#9AA3AE"}`, `${Math.floor(b / 4) + 1}.${b % 4 + 1}`);
+add(B, "div", "lbl", `position:absolute;left:${WX + WW - 260}px;width:260px;text-align:right;top:${WY + WH + 6}px;font-size:9px;color:#5E6772`, "PINCH = ZOOM · DRAG A MARKER");
+
+// ---- slice sequence: 32 steps of 1/16, each plays a slice (default: slice n on step 2n-1 = the loop as recorded) ----
+const SY = 446, SH = 62, sw2 = (WW - 31 * 4) / 32;
+add(B, "div", "lbl", `position:absolute;left:${WX}px;top:${SY - 16}px;font-size:9px`, "STEPS · WHICH SLICE EACH STEP PLAYS");
+const seq = [1,0,2,0,3,0,11,0,5,0,6,0,7,8,8,0, 9,0,10,0,11,0,12,0,13,14,15,0,16,0,16,16];
+seq.forEach((v, i) => {
+  const x = WX + i * (sw2 + 4), held = i === 6, now = i === 8;
+  const c = add(B, "div", "", `position:absolute;left:${x}px;top:${SY}px;width:${sw2}px;height:${SH}px;border-radius:6px;`);
+  if (!v) { c.style.cssText += "background:#0B0D10;box-shadow:inset 0 2px 3px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.045)"; return; }
+  if (held) c.style.cssText += `background:linear-gradient(${hex2rgba(col, .95)},${hex2rgba(col, .7)});box-shadow:0 0 0 2px #fff, 0 0 16px rgba(255,255,255,.45);transform:translateY(-3px)`;
+  else c.style.cssText += `background:linear-gradient(${hex2rgba(col, .6)},${hex2rgba(col, .42)});box-shadow:inset 0 1px 0 rgba(255,255,255,.25)`;
+  if (now) c.style.cssText += `;background:linear-gradient(#fff, ${col} 75%);box-shadow:0 0 14px ${hex2rgba(col, .9)}, 0 0 30px ${hex2rgba(col, .45)}`;
+  add(c, "div", "mono", `position:absolute;left:0;right:0;top:${SH / 2 - 9}px;text-align:center;font-size:14px;font-weight:700;color:${held ? "#0A0C0F" : "rgba(10,12,15,.8)"}`, v);
+  if (v !== (i % 2 ? 0 : i / 2 + 1)) add(c, "div", "", "position:absolute;left:50%;bottom:5px;margin-left:-3px;width:6px;height:6px;border-radius:3px;background:#fff;opacity:.85");
+});
+add(B, "div", "", `position:absolute;left:${WX + 6 * (sw2 + 4) - 4}px;top:${SY + SH + 2}px;height:16px;padding:0 7px;border-radius:0 0 6px 6px;background:#F2F4F6;color:#0A0C0F;font-size:9px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center`, "STEP 07 → SLICE 11");
+add(B, "div", "lbl", `position:absolute;left:${WX + 480}px;top:${SY + SH + 5}px;font-size:9px;color:#5E6772`, "WHITE DOT = SLICE MOVED FROM ITS PLACE IN THE LOOP");
+// pad map (STEP SEQ in a sample clip)
+const pm = add(B, "div", "slab", `left:${WX}px;top:540px;width:${WW}px;height:140px;border-radius:14px`);
+add(pm, "div", "lbl", "position:absolute;left:20px;top:16px", "PADS IN STEP SEQ");
+pads(pm, 20, 36, 10, 2, (i, j) => j < 4 ? (seq[j * 8 + i] ? (j * 8 + i === 6 ? "background:#fff;box-shadow:0 0 6px #fff" : j * 8 + i === 8 ? `background:${col};box-shadow:0 0 6px ${col}` : `background:${hex2rgba(col, .6)}`) : "background:#181B20")
+  : (((j - 4) * 8 + i) === 10 ? "background:#fff;box-shadow:0 0 6px #fff" : ((j - 4) * 8 + i) < 16 ? `background:${hex2rgba(col, ((j - 4) * 8 + i) === PLAY ? 1 : .32)}` : "background:#111316"));
+const row = (y, a, b) => { add(pm, "div", "", `position:absolute;left:150px;top:${y}px;font-size:14px;font-weight:700;color:#E3E6EA`, a); add(pm, "div", "lbl", `position:absolute;left:150px;top:${y + 19}px;font-size:9px;color:#69727D`, b); };
+row(26, "ROWS 1–4 · 32 STEPS", "TAP = TRIG ON / OFF · HOLD = TARGET (G1)");
+row(74, "ROWS 5–6 · 16 SLICES", "TAP = PLAY THE SLICE · HOLD A STEP + SLICE = THAT STEP PLAYS IT");
+add(pm, "div", "", "position:absolute;left:560px;top:22px;width:1px;height:96px;background:rgba(255,255,255,.06)");
+row2 = (x, y, a, b) => { add(pm, "div", "", `position:absolute;left:${x}px;top:${y}px;font-size:14px;font-weight:700;color:#E3E6EA`, a); add(pm, "div", "lbl", `position:absolute;left:${x}px;top:${y + 19}px;font-size:9px;color:#69727D`, b); };
+row2(590, 26, "SAME GESTURE AS STEP", "HOLD STEP + KEY = NOTE · HOLD STEP + SLICE = SLICE");
+row2(590, 74, "REPITCH", "ROWS 5–8 = KEYS · THE LOOP PLAYS FASTER OR SLOWER");
+add(pm, "div", "", "position:absolute;left:930px;top:22px;width:1px;height:96px;background:rgba(255,255,255,.06)");
+row2(960, 26, "ROWS 7–8", "FREE IN MVP · OPEN QUESTION");
+row2(960, 74, "LAUNCH 1–8", "STILL SCENES (DOC 10 §2.2)");
+
+cstrip({col, banks: ["TRIG", "SAMPLE", "SOUND", "FX / SENDS"], bankOn: 1, held: true,
+  prompt: {pill: "STEP 07", tone: "hand", text: "a slice pad sets the slice · turn a Q-Link to lock it on this step", ctx: "LOOP · AMEN"},
+  cells: [{n: "SLICE", v: .66, val: "11"}, {n: "START", v: 0, val: "0.000"}, {n: "PITCH", v: .42, val: "-3.2", bip: true},
+          {n: "MODE", v: 1, val: "SLICE"}, {n: "SLICES", v: .5, val: "16"}, {n: "ATTACK", v: .02, val: "1ms"},
+          {n: "DECAY", v: .7, val: "FULL"}, {n: "GAIN", v: .72, val: "-1.5"}]});
+</script></body></html>

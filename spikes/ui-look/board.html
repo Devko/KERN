@@ -1,0 +1,75 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<script src="common.js"></script></head><body><script>
+const B = document.body;
+add(B, "div", "", "position:absolute;left:40px;top:32px;font-size:15px;font-weight:700;letter-spacing:.42em", "KERN");
+add(B, "div", "", "position:absolute;left:150px;top:28px;font-size:22px;font-weight:700", "Graphite &amp; Light");
+add(B, "div", "lbl", "position:absolute;left:150px;top:58px;font-size:10px", "VISUAL DIRECTION · 1280 × 800 · NANOVG");
+const sec = (x, y, t) => add(B, "div", "lbl", `position:absolute;left:${x}px;top:${y}px`, t);
+// 1 surfaces
+sec(40, 100, "1 · SURFACES: ELEVATION, NOT BORDERS");
+[["GROUND","#08090B","body", "z0"],["RECESS","#0A0C0F","recess","−1"],["SLAB","#121519","slab","z1"],["FLOAT","#1A1E24","float","z2"]].forEach(([n,h,c,z],i)=>{
+  const d = add(B, "div", c, `left:${40+i*150}px;top:126px;width:132px;height:96px` + (c==="body"?";position:absolute;border-radius:14px;background:#08090B;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)":""));
+  add(d, "div", "", "position:absolute;left:14px;top:14px;font-size:13px;font-weight:700", n);
+  add(d, "div", "mono", "position:absolute;left:14px;top:36px;font-size:11px;color:#7D8691", h);
+  add(d, "div", "mono", "position:absolute;left:14px;bottom:12px;font-size:10px;color:#5E6772", z);
+});
+// 2 text
+sec(660, 100, "2 · TEXT");
+[["#EEF0F3","T1 names, values"],["#9AA3AE","T2 secondary"],["#5E6772","T3 labels"],["#3A414A","T4 inactive"]].forEach(([h,n],i)=>{
+  add(B,"div","",`position:absolute;left:${660+i*150}px;top:126px;width:132px;height:44px;border-radius:10px;background:#111418;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)`,
+   `<div style="position:absolute;left:12px;top:8px;width:10px;height:10px;border-radius:5px;background:${h}"></div><div class="mono" style="position:absolute;left:30px;top:6px;font-size:11px;color:${h}">${h}</div><div style="position:absolute;left:12px;top:24px;font-size:10px;color:#7D8691">${n}</div>`);
+});
+// 3 semantic
+sec(660, 186, "3 · MEANING (NEVER A TRACK HUE)");
+[["#FFFFFF","THE HAND","held, touched, pads"],["#FFB020","QUEUED","next, pending"],["#FF2D2D","RECORD","rec, delete"],["#7FB2FF","SCENE A",""],["#FFA94D","SCENE B",""]].forEach(([h,n,s],i)=>{
+  const x = 660 + i*120;
+  add(B,"div","",`position:absolute;left:${x}px;top:210px;width:16px;height:16px;border-radius:8px;background:${h};box-shadow:0 0 12px ${h}`);
+  add(B,"div","",`position:absolute;left:${x+24}px;top:209px;font-size:11px;font-weight:700;letter-spacing:.06em`, n);
+  add(B,"div","",`position:absolute;left:${x+24}px;top:224px;font-size:9px;color:#5E6772`, s);
+});
+// 4 track palette with state ladder
+sec(40, 246, "4 · TRACK HUES (PADS = SCREEN) · STATE IS BRIGHTNESS: OFF · CONTENT · PLAYING · TRIG");
+PAL.forEach((c, i) => {
+  const x = 40 + i * 75;
+  const lad = [["#0B0D10", "inset 0 2px 3px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.045)"],
+    [hex2rgba(c,.32), "inset 0 1px 0 rgba(255,255,255,.1)"],
+    [`linear-gradient(${hex2rgba(c,.95)},${hex2rgba(c,.72)})`, `inset 0 1px 0 rgba(255,255,255,.35), 0 0 10px ${hex2rgba(c,.2)}`],
+    [`linear-gradient(#fff, ${c} 70%)`, `0 0 14px ${hex2rgba(c,.9)}, 0 0 30px ${hex2rgba(c,.45)}`]];
+  lad.forEach(([bg, sh], k) => add(B, "div", "", `position:absolute;left:${x}px;top:${272 + k*30}px;width:60px;height:24px;border-radius:5px;background:${bg};box-shadow:${sh}`));
+  add(B, "div", "mono", `position:absolute;left:${x}px;top:394px;font-size:9px;color:#5E6772`, String(i).padStart(2,"0"));
+});
+// 5 type
+sec(40, 424, "5 · TYPE · INTER FOR WORDS, JETBRAINS MONO FOR NUMBERS · SIX SIZES");
+const ty = [["Inter Bold 52","GROOVE","Inter",52,700],["Mono Bold 34","124.0","Mono",34,700],["Inter Bold 18","KICK","Inter",18,700],["Mono Bold 22","-1.2 dB","Mono",22,700],["Inter SemiBold 13","PERFORM","Inter",13,600],["Inter SemiBold 11 +12%","SCENES","Inter",11,600]];
+let tx = 40;
+ty.forEach(([n, s, f, z, w], i) => {
+  add(B, "div", "", `position:absolute;left:${tx}px;top:${452 + (52 - Math.min(z,52)) * .8}px;font-family:${f};font-size:${z}px;font-weight:${w};${i==5?'letter-spacing:.12em;color:#5E6772':''}${i==0?';text-shadow:0 0 24px rgba(24,212,240,.35)':''}`, s);
+  add(B, "div", "lbl", `position:absolute;left:${tx}px;top:520px;font-size:9px;color:#3A414A`, n);
+  tx += [260, 170, 110, 150, 140, 150][i];
+});
+// 6 light
+sec(40, 560, "6 · LIGHT MEANS SOUND · LIGHT DECAYS, OBJECTS SPRING");
+const rules = [
+  ["Only what sounds emits light", "Glow = additive light under the shape (box gradient). A step glows on its trig, decays with tau 60 ms. Nothing at rest glows."],
+  ["Depth by elevation", "Three levels: slab (soft shadow, 1 px top sheen), float (stronger shadow) for cards and menus, recess for empty slots and tracks."],
+  ["One meaning per accent", "Track hue = identity. White = the hand. Amber = will happen. Red = recording or deleting. Scene A cool, B warm."],
+  ["Light decays, objects spring", "Light fades exponentially. Cards, pages and cells move on critically damped springs; only a landing (pattern lands) overshoots."],
+];
+rules.forEach(([h, t], i) => {
+  const d = add(B, "div", "slab", `left:${40 + i*302}px;top:586px;width:288px;height:120px;border-radius:14px`);
+  add(d, "div", "", "position:absolute;left:18px;top:16px;font-size:14px;font-weight:700", h);
+  add(d, "div", "", "position:absolute;left:18px;top:40px;right:16px;font-size:12px;line-height:17px;color:#9AA3AE", t);
+});
+// sample controls
+sec(40, 726, "7 · CONTROLS");
+add(B, "div", "", "position:absolute;left:40px;top:744px", ring(48, .63, PAL[0], {marks:[[.5,"#7FB2FF"],[.8,"#FFA94D"]]}));
+add(B, "div", "", "position:absolute;left:100px;top:744px", ring(48, .35, PAL[6], {bip:true}));
+stepCell(B, 170, 750, 22, 36, true, PAL[4], {});
+stepCell(B, 198, 750, 22, 36, true, PAL[4], {flash:true});
+stepCell(B, 226, 750, 22, 36, false);
+add(B, "div", "", "position:absolute;left:264px;top:752px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#FFB020;box-shadow:inset 0 0 0 1.5px #FFB020, 0 0 10px rgba(255,176,32,.35)", "S");
+add(B, "div", "", "position:absolute;left:304px;top:752px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#E8EBEF;color:#0A0C0F;box-shadow:0 0 10px rgba(255,255,255,.35)", "M");
+add(B, "div", "", "position:absolute;left:350px;top:748px;width:28px;height:42px;border-radius:7px;background:linear-gradient(#F4F6F8,#C9CED5);box-shadow:0 6px 14px rgba(0,0,0,.7)");
+add(B, "div", "", "position:absolute;left:400px;top:744px;width:60px;height:46px;border-radius:10px;box-shadow:inset 0 0 0 2px #fff, 0 0 18px rgba(255,255,255,.35);background:linear-gradient(rgba(43,212,107,.95),rgba(43,212,107,.7))");
+add(B, "div", "lbl", "position:absolute;left:480px;top:760px;color:#3A414A;font-size:10px", "RING · BIPOLAR · STEP ON / TRIG / OFF · PENDING · ACTIVE · FADER CAP · HELD");
+</script></body></html>

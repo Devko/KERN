@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 6: the end of the set. STOP ALL waits for bar 65 (exists: LED blinks, chip pulses); proposed: the
+// prompt with its cancel (STOP ALL again, 11 §4 item 6, D6), a stop mark per lane, the unsaved dot.
+hdr({project: "LIVE SET 12-12", dirty: true, playing: true, bar: "064.3", count: 1});
+lanes({pos: 14, sel: 0, stopMark: true});
+nowCard({nowName: "OUTRO", nowSlot: "A6", nowCol: PAL[15], nextLabel: "STOP ALL · AT BAR 65", nextName: "ALL TRACKS STOP", nextCol: AMBER, nextSize: 24, nextSub: "THE TRANSPORT RUNS ON · A PATTERN PAD RESTARTS AT THE LINE",
+         ring: {n: 4, left: 2, label: "2"}});
+patternGrid({now: 5});
+scenes();
+perfButtons();
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "STOP ALL", tone: "amber", text: "every track stops at bar 65", ctx: "STOP ALL AGAIN CANCELS · THEN STOP, SAVE"});
+panel({n: 6, title: "Ending: STOP ALL at the line, cancellable; the set is not saved yet",
+  hands: "STOP ALL at 64.3. Every track stops at bar 65, the clock runs on. Then STOP (at once), STOP again (notes off, to the top), SAVE.",
+  gap: "GAPS 6 · 5 · D6",
+  pads: stepSeqPads(0, .8), launch: LAUNCH_STEP,
+  leds: [["PLAY", "on", GREEN], ["STOP", "dim"], ["STOP ALL", "fast", AMBER], ["SAVE", "on"], ["MENU", "dim"], ["UNDO", "dim"], ["STEP SEQ", "on"], ["TAP TEMPO", "dim"], ["REC", "dim", RED]],
+  oleds: KICK_OLEDS,
+  note: "STOP ALL blinks on the eighths while it waits and stays lit once everything is stopped (as built). SAVE lit and the amber dot under KERN: unsaved edits, so switching off now would lose up to 120 s of them (A67)."});
+</script></body></html>

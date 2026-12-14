@@ -1,0 +1,131 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="gfx.css">
+<script src="gfx.js"></script></head><body><script>
+header({mode: "NOTE", bar: "13.4", hand: {n: "ENV AMT", sub: "Q3 · BASS", v: "-22", f: .28, bip: true}});
+const T = TRACKS[6], col = PAL[T.c];
+const ink = a => `rgba(13,16,21,${a})`;
+
+// ---------- title band: the track's colour as one field ----------
+const B = $(null, 16, 64, 840, 72, `background:${col};color:var(--ink)`);
+bullet(B, 0, 0, 72, 7, col, true);
+$(B, 88, 14, null, null, "font-size:44px;letter-spacing:-.02em", "BASS", "d");
+// machine: a real button, 152 x 48 (the machine chip on the current screen is 60 x 16)
+const mb = $(B, 296, 12, 152, 48, "box-shadow:inset 0 0 0 3px var(--ink)");
+$(mb, 14, 7, null, null, "font-size:11px;color:" + ink(.65), "MACHINE", "tb");
+$(mb, 14, 22, null, null, "font-size:18px", "VA MONO", "g");
+svg(mb, 128, 17, 10, 14, `<path d="M0 0 L10 7 L0 14 Z" fill="var(--ink)"/>`);
+$(B, 468, 14, null, null, "font-size:15px", "A2 GROOVE", "tb");
+$(B, 468, 38, null, null, "font-size:13px;color:" + ink(.7), "32 steps · 11 trigs · 7 locks", "t");
+// ARP: belongs to this track, so it sits on its field
+svg(B, 676, 16, 25, 20, PICT.arp("var(--ink)"));
+$(B, 710, 15, null, null, "font-size:16px", "UPDOWN", "g");
+$(B, 676, 42, null, null, "font-size:13px;color:" + ink(.75), "1/16 · 2 oct · latch", "t");
+
+// track picker: 2 x 8, the pad layout of both banks
+const ALL = TRACKS.map(t => t.c).concat(BANK2);
+ALL.forEach((c, i) => {
+  const x = 872 + (i % 8) * 49, y = 64 + Math.floor(i / 8) * 38, on = i === 6;
+  const f = $(null, x, y, 45, 34, on ? `background:${col}` : "background:var(--field)");
+  $(f, 0, 0, 45, 28, `font-size:15px;color:${on ? "var(--ink)" : i < 8 ? "var(--paper)" : "var(--g2)"}`, i + 1, "n flex");
+  if (!on) $(f, 0, 28, 45, 6, `background:${PAL[c]};${i < 8 ? "" : "opacity:.55"}`);
+});
+
+// ---------- the grid: 2 x 16 ----------
+const steps = [0, 3, 8, 11, 14, 16, 19, 24, 27, 29, 30];
+const NOTE = {0: "A1", 3: "A1", 8: "A1", 11: "G2", 14: "G1", 16: "A1", 19: "A1", 24: "C2", 27: "A1", 29: "A1", 30: "G1"};
+const VEL = {0: .95, 3: .55, 8: .9, 11: .62, 14: .7, 16: .88, 19: .5, 24: .92, 27: .6, 29: .58, 30: .66};
+const LOCK = {3: 1, 11: 1, 14: 2, 19: 1, 27: 1, 30: 1};
+const COND = {14: "F", 27: "1ST", 30: "3:4"};
+const PROB = {29: 40};
+const MICRO = {3: 8, 11: -6, 19: 12, 16: -3};
+const RTRG = {8: 3, 24: 4};
+const LEN = {0: 2, 16: 3};
+const POS = 14;
+const CW = 68, CH = 116, GX = 86;
+const cx = i => GX + (i % 16) * (CW + 4) + Math.floor((i % 16) / 4) * 10;
+const cy = i => 152 + Math.floor(i / 16) * (CH + 14);
+["1", "2"].forEach((b, r) => $(null, 16, cy(r * 16) - 4, null, null, `font-size:60px;color:${r ? "var(--g3)" : "var(--g3)"}`, b, "d"));
+for (let i = 0; i < 32; ++i) {
+  const x = cx(i), y = cy(i), on = steps.includes(i);
+  const beat = i % 4 === 0;
+  const c = $(null, x, y, CW, CH, on ? (PROB[i] ? `background:repeating-linear-gradient(135deg, ${col} 0 6px, var(--ground) 6px 10px)` : `background:${col}`) : "background:var(--field)");
+  const num = String(i + 1).padStart(2, "0");
+  if (!on) { $(c, 8, 8, null, null, `font-size:16px;color:${beat ? "var(--g2)" : "var(--g3)"}`, num, "n"); continue; }
+  if (PROB[i]) {   // probability: the hatched field, the number on a solid tab
+    $(c, 0, 0, CW, 60, `background:${col}`);
+  }
+  $(c, 8, 8, null, null, `font-size:16px;color:${ink(.55)}`, num, "n");
+  $(c, 8, 32, null, null, "font-size:24px;letter-spacing:-.02em;color:var(--ink)", NOTE[i], "d");
+  if (LOCK[i]) svg(c, CW - 22, 9, 14, 14, PICT.lock("var(--ink)", 7));
+  if (COND[i]) $(c, 8, 64, null, 22, "padding:0 6px;box-shadow:inset 0 0 0 2px var(--ink);font-size:13px;line-height:22px;color:var(--ink)", COND[i], "n");
+  if (PROB[i]) $(c, 8, 64, null, 22, "padding:0 6px;background:var(--ink);font-size:13px;line-height:22px;color:" + col, PROB[i] + "%", "n");
+  if (RTRG[i]) for (let k = 0; k < RTRG[i]; ++k) $(c, 8 + k * 9, 66, 5, 18, `background:var(--ink);opacity:${RTRG[i] === 4 ? .4 + .2 * k : 1}`);
+  // velocity: a solid ink run at the foot
+  $(c, 0, CH - 8, CW * VEL[i], 8, "background:var(--ink)");
+  // micro-timing: an offset tick on a hairline, above the velocity run
+  if (MICRO[i] !== undefined) {
+    $(c, 8, CH - 18, CW - 16, 2, `background:${ink(.35)}`);
+    const m = CW / 2 + MICRO[i] * 2;
+    $(c, m - 2, CH - 24, 4, 14, "background:var(--ink)");
+  }
+}
+// note length beyond one step: the field continues as a bar under the next steps
+for (const [i, n] of Object.entries(LEN)) {
+  const a = +i, x0 = cx(a) + CW, x1 = cx(a + n - 1) + CW;
+  $(null, x0, cy(a) + CH - 8, x1 - x0, 8, `background:${col}`);
+}
+// playhead: the frame
+$(null, cx(POS) - 5, cy(POS) - 5, CW + 10, CH + 10, "box-shadow:inset 0 0 0 3px var(--paper)");
+
+// ---------- lock lanes: 16..872 ----------
+const LY = 428, LX = 16, CX0 = 196, CWL = 21;
+const lx = i => CX0 + i * CWL + (i >= 16 ? 8 : 0);
+$(null, LX, LY, null, null, "font-size:14px;color:var(--g1)", "Locks", "tb");
+for (let i = 0; i < 32; i += 4) $(null, lx(i), LY + 2, null, null, `font-size:${i % 16 ? 12 : 16}px;color:${i % 16 ? "var(--g3)" : "var(--g1)"}`, i + 1, i % 16 ? "n" : "g");
+const LANES = [
+  {n: "SUB", c: "1 lock", base: .5, locks: {14: .9}},
+  {n: "CUTOFF", c: "4 locks", base: .42, locks: {3: .78, 11: .7, 19: .85, 27: .66}},
+  {n: "RESO", c: "2 locks", base: .58, locks: {14: .82, 30: .75}},
+];
+LANES.forEach((l, k) => {
+  const y = LY + 28 + k * 70, h = 64;
+  $(null, LX, y, 172, h, "background:var(--field)");
+  $(null, LX + 14, y + 13, null, null, "font-size:18px", l.n, "g");
+  $(null, LX + 14, y + 38, null, null, "font-size:12px;color:var(--g2)", l.c, "t");
+  // the base value as a line across the lane; a lock as a solid column to its value
+  const by = y + h - 8 - (h - 16) * l.base;
+  $(null, CX0, by, lx(31) + CWL - CX0, 2, "background:var(--field2)");
+  for (let i = 0; i < 32; ++i) {
+    const v = l.locks[i];
+    if (v === undefined) { if (steps.includes(i)) $(null, lx(i) + 7, by - 3, 6, 8, "background:var(--g3)"); continue; }
+    const top = y + h - 8 - (h - 16) * v;
+    $(null, lx(i) + 2, top, CWL - 4, y + h - top, "background:var(--g1)");
+    $(null, lx(i) + 2, top, CWL - 4, 5, "background:var(--paper)");
+  }
+  $(null, lx(POS) - 2, y, CWL + 4, h, "box-shadow:inset 0 0 0 3px var(--paper)");
+});
+$(null, lx(16) - 6, LY + 28, 4, 3 * 70 - 6, "background:var(--field2)");
+
+// ---------- held-step card: what to do, numbered like a sign ----------
+const H = $(null, 888, 428, 376, 244, "background:var(--field)");
+$(H, 20, 18, null, null, "font-size:24px;letter-spacing:-.01em", "Hold a step", "d");
+[["Hold a pad, or press a step", "for half a second."],
+ ["Turn a Q-Link:", "the value locks to that step."],
+ ["TRIG bank: condition, retrig,", "micro-timing, probability."]].forEach(([a, b], i) => {
+  const y = 66 + i * 60;
+  $(H, 20, y, 36, 36, "background:var(--paper);color:var(--ink);font-size:18px", i + 1, "d flex");
+  $(H, 70, y, null, null, "font-size:15px", a, "tb");
+  $(H, 70, y + 20, null, null, "font-size:14px;color:var(--g1)", b, "t");
+});
+
+// ---------- Q-Link strip ----------
+strip({num: 7, col, title: "BASS", bank: 1, touch: 2, cells: [
+  {n: "CUTOFF",  val: "91Hz",  f: .30, marks: [[.12, "A"], [.86, "B"]]},
+  {n: "RESO",    val: "82",    f: .82, marks: [[.72, "B"]]},
+  {n: "ENV AMT", val: "-22",   f: .28, bip: true},
+  {n: "TYPE",    val: "LP24",  f: .1},
+  {n: "ATTACK",  val: "5ms",   f: .05},
+  {n: "DECAY",   val: "125ms", f: .35, marks: [[.25, "A"], [.6, "B"]]},
+  {n: "SUSTAIN", val: "60",    f: .6},
+  {n: "RELEASE", val: "180ms", f: .3},
+]});
+</script></body></html>

@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 1: after power-on with the KERN card. The project that was open last, stopped. Proposed: the start
+// card (11 §4 item 10) and the project line under the wordmark (item 5).
+hdr({project: "LIVE SET 12-12", playing: false, bar: "001.1"});
+lanes({pos: -1, sel: 0, dim: .5});
+nowCard({nowName: "INTRO", nowSlot: "A1", nowCol: PAL[7], nextLabel: "NEXT · SONG 02/08 · A2", nextLabelCol: "#9AA3AE", nextName: "GROOVE", nextCol: PAL[6]});
+patternGrid({now: 0});
+scenes();
+perfButtons();
+veil(56, 632, .35);
+const c = add(document.body, "div", "float", "left:196px;top:150px;width:560px;height:360px;z-index:4");
+add(c, "div", "lbl", "position:absolute;left:32px;top:28px;color:#2BD46B", "<span style='display:inline-block;width:7px;height:7px;border-radius:4px;background:#2BD46B;box-shadow:0 0 8px #2BD46B;margin-right:8px'></span>READY");
+add(c, "div", "", "position:absolute;left:30px;top:50px;font-size:46px;font-weight:700;letter-spacing:-.01em", "LIVE SET 12-12");
+add(c, "div", "", "position:absolute;left:32px;top:110px;font-size:13px;font-weight:600;color:#9AA3AE",
+    "saved <span class='mono' style='color:#EEF0F3'>today 21:40</span> &nbsp;·&nbsp; <span class='mono' style='color:#EEF0F3'>124.0</span> BPM &nbsp;·&nbsp; Q <span style='color:#FFB020'>1 BAR</span> &nbsp;·&nbsp; 8 TRACKS &nbsp;·&nbsp; SONG 8 SLOTS");
+const r = add(c, "div", "", "position:absolute;left:24px;right:24px;top:150px;height:92px;border-radius:12px;background:#0E1114;box-shadow:inset 0 2px 6px rgba(0,0,0,.6)");
+add(r, "div", "", "position:absolute;left:18px;top:24px;width:70px;height:44px;border-radius:10px;background:linear-gradient(#1C3A28,#142A1E);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 16px rgba(46,230,120,.3);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;letter-spacing:.1em;color:#3BF08A", "PLAY");
+add(r, "div", "", "position:absolute;left:106px;top:18px;font-size:13px;font-weight:600;color:#9AA3AE", "starts");
+add(r, "div", "", `position:absolute;left:106px;top:36px;font-size:30px;font-weight:700;color:${PAL[7]};text-shadow:0 0 16px ${hex2rgba(PAL[7], .5)}`, "A1 INTRO");
+add(r, "div", "mono", "position:absolute;right:20px;top:36px;font-size:24px;font-weight:700;color:#C9CED5", "at 1.1");
+add(c, "div", "", "position:absolute;left:32px;top:262px;font-size:13px;font-weight:600;color:#9AA3AE;line-height:22px",
+    "<b style='color:#EEF0F3'>CLIP</b> + a pattern pad picks another first pattern<br><b style='color:#EEF0F3'>MENU</b> another project &nbsp;·&nbsp; the card goes with the first press or after 4 s");
+add(c, "div", "", "position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 16px 16px;background:linear-gradient(90deg,#2BD46B 70%,#20252B 70%)");
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "PLAY", tone: "hand", text: "starts A1 INTRO at 1.1", ctx: "SHIFT + PLAY FROM THE TOP · MENU: PROJECTS"});
+panel({n: 1, title: "Set start: the project is ready, and the screen says what PLAY will do",
+  hands: "Power on with the KERN card. Nothing pressed yet. KERN opened the project that was open last, saved, stopped.",
+  gap: "GAPS 10 · 5",
+  pads: stepSeqPads(0, .8), launch: LAUNCH_STEP,
+  leds: [["PLAY", "dim", GREEN], ["STOP", "on"], ["REC", "dim", RED], ["STEP SEQ", "on"], ["CLIP", "dim"], ["MENU", "dim"], ["SAVE", "off"], ["TAP TEMPO", "dim"], ["STOP ALL", "dim"]],
+  oleds: KICK_OLEDS,
+  note: "Pads: STEP SEQ, KICK's steps on rows 1-4, its keys on rows 5-8 (the panel re-sends its state 3 s and 6 s after start, so the pads may blink once). SAVE dark: nothing unsaved. After an unclean end the card says so instead, and MENU blinks (frame 7)."});
+</script></body></html>

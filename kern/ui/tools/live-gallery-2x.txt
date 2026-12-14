@@ -1,0 +1,55 @@
+# kern-ui --script, live pass 2 against a running kern-engine (factory project: GROOVE, BREAK,
+# BUILD, DROP). tools/live-gallery.sh substitutes OUT. Times in seconds.
+0.3   tap play
+# NOW / NEXT by name: BREAK queued, the grid shows the names.
+2.5   cmd queue a=1
+3.2   shot OUT/ui-live-2x-01-now-next-names.png
+5.4   shot OUT/ui-live-2x-02-break-playing.png
+# NOTE latched: the STEP page. Steps held on the screen (Control::ScreenStep) are G1 targets:
+# the Q-Links lock them through the control map, as from a pad.
+5.8   tap note
+6.2   press screenstep 2
+6.3   touch q2
+6.4   turn q2 30
+6.6   turn q5 -28
+6.8   untouch q2
+7.0   release screenstep 2
+7.2   press screenstep 6
+7.4   turn q2 -30
+7.6   turn q4 26
+7.8   release screenstep 6
+8.0   press screenstep 10
+8.2   turn q5 30
+8.3   turn q2 18
+8.6   shot OUT/ui-live-2x-03-step-lock-lanes.png
+8.8   release screenstep 10
+9.2   shot OUT/ui-live-2x-04-step-lanes-released.png
+# Scenes: hold LAUNCH 4 / 5 and turn: the rings get A and B marks; the crossfader between.
+9.6   tap stepseq
+10.0  press launch4
+10.1  turn q1 10
+10.2  turn q3 -8
+10.3  release launch4
+10.5  press launch5
+10.6  turn q1 -12
+10.7  turn q3 10
+10.8  release launch5
+11.0  position crossfader 45
+11.6  shot OUT/ui-live-2x-05-scene-marks.png
+# SHIFT + METRONOME: the click on the Q-Links.
+12.0  press shift
+12.1  tap metronome
+12.3  release shift
+12.5  turn q1 -4
+12.7  turn q2 -2
+12.9  turn q3 2
+13.1  touch q1
+13.5  shot OUT/ui-live-2x-06-click-settings.png
+13.7  untouch q1
+14.0  tap metronome
+# CLIP: the pads show the patterns in their colours (kern-vsurface shot after this run).
+14.4  tap clip
+14.6  cmd queue a=3
+15.0  shot OUT/ui-live-2x-07-clip-queued.png
+15.3  cmd queue a=0
+15.4  shot OUT/ui-live-2x-08-clip-queue-groove.png

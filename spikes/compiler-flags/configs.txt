@@ -1,0 +1,31 @@
+# name             toolchain  OPT
+gcc13-O2           gcc13  -O2 -g
+gcc13-O2-noerrno   gcc13  -O2 -g -fno-math-errno
+gcc13-O3           gcc13  -O3 -g
+gcc13-O2-neon      gcc13  -O2 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math
+gcc13-O3-neon      gcc13  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math
+gcc13-O3-neon-ne   gcc13  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno
+gcc13-O2-fma       gcc13  -O2 -g -ffp-contract=fast
+gcc13-O3-unsafe    gcc13  -O3 -g -funsafe-math-optimizations -fno-math-errno
+gcc13-O3-fast      gcc13  -O3 -g -ffast-math
+gcc13-O2-lto       gcc13  -O2 -g -flto=4
+gcc13-O3-neon-lto  gcc13  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno -flto=4
+gcc14-O2           gcc14  -O2 -g
+gcc14-O3-neon-ne   gcc14  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno
+clang18-O2         clang18 -O2 -g
+clang20-O2         clang20 -O2 -g
+clang20-O3         clang20 -O3 -g
+clang20-O2-nofma   clang20 -O2 -g -ffp-contract=off
+clang20-O3-fast    clang20 -O3 -g -ffast-math
+gcc13-O3-unsafe-lto   gcc13  -O3 -g -funsafe-math-optimizations -fno-math-errno -flto=4
+gcc14-O3-neon-ne-lto  gcc14  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno -flto=4
+gcc14-O3-unsafe-lto   gcc14  -O3 -g -funsafe-math-optimizations -fno-math-errno -flto=4
+gcc13-O3-neon-ne-lto-noplt gcc13 -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno -flto=4 -fno-plt
+gcc13-O2-neon-ne      gcc13  -O2 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno
+clang20-O3-neon-lto   clang20 -O3 -g -fno-math-errno -ffp-contract=off -flto=thin
+gcc13-O3-unsafe-lto-pgo gcc13 -O3 -g -funsafe-math-optimizations -fno-math-errno -flto=4 -fprofile-use=/root/perf/pgo -fprofile-partial-training -Wno-missing-profile
+gcc13-O3-neon-ne-lto-pgo gcc13 -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno -flto=4 -fprofile-use=/root/perf/pgo2 -fprofile-partial-training -Wno-missing-profile
+gcc13-O3-neon-ne-lto gcc13 -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -ftrapping-math -fno-math-errno -flto=4
+gcc13-O3-neon-nt      gcc13  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -fno-trapping-math -fno-math-errno
+gcc13-O3-neon-nt-lto  gcc13  -O3 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -fno-trapping-math -fno-math-errno -flto=4
+gcc13-O2-neon-nt      gcc13  -O2 -g -funsafe-math-optimizations -fno-associative-math -fno-reciprocal-math -fsigned-zeros -fno-trapping-math -fno-math-errno

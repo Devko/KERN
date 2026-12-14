@@ -1,0 +1,11 @@
+# Paths that stay in the private repo (KERN-dev) and are not exported to the public one (KERN).
+# One glob per line, relative to the repo root, matched with fnmatch against the full path
+# ("*" also matches "/"). Blank lines and lines starting with # are ignored.
+# Used by docs/tools/export_public.py. Change this file, not the script, to move a path in or out.
+
+# Raw device dumps: they hold Akai's own configuration, service lists, kernel logs and raw
+# surface traffic. The documents quote what they need; the measurement logs of KERN's own runs
+# (lat-, drm-, rt-, kern-, m0b-, starter-, clicks-) stay public.
+docs/concept/probe/probe-*
+docs/concept/probe/surface-*
+docs/concept/probe/net-*

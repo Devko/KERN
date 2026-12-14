@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 4a. Note clip editor (EDIT on a clip, G8; or STEP SEQ, which puts the clip's steps on the pads).
+//     BASS · WOBBLE, 4 bars, playing. Steps 9 and 13 held on the pads: their notes are the target (G1, TRIG bank).
+cheader({mode: "STEP SEQ", pads: "STEPS + KEYS · WOBBLE", tab: "EDIT", bar: "035.2", beat: 1});
+const col = PAL[4];
+// ---- clip bar ----
+const cb = add(B, "div", "slab", "left:16px;top:64px;width:1248px;height:52px;border-radius:12px");
+cb.style.background = `radial-gradient(300px 80px at 8% 50%, ${hex2rgba(col, .14)}, rgba(0,0,0,0)), linear-gradient(180deg,#191D23,#121519)`;
+add(cb, "div", "", `position:absolute;left:0;top:12px;width:4px;height:28px;border-radius:0 3px 3px 0;background:${col};box-shadow:0 0 10px ${col}`);
+add(cb, "div", "", "position:absolute;left:18px;top:9px;font-size:26px;font-weight:700;letter-spacing:-.01em", "WOBBLE");
+add(cb, "div", "lbl", "position:absolute;left:150px;top:13px;color:#9AA3AE", "BASS · SCENE 5 DROP");
+add(cb, "div", "lbl", "position:absolute;left:150px;top:29px;color:#5E6772", "NOTE CLIP · 4 BARS · LOOP 1.1 – 5.1 · 25 NOTES");
+const chip = (x, html, st) => add(cb, "div", "", `position:absolute;left:${x}px;top:13px;height:26px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;letter-spacing:.1em;${st}`, html);
+chip(560, `<i style="width:0;height:0;border-left:8px solid ${col};border-top:5px solid transparent;border-bottom:5px solid transparent;filter:drop-shadow(0 0 4px ${col})"></i><span style="color:#EEF0F3">PLAYING</span><span class="mono" style="color:#9AA3AE;letter-spacing:0">3.2 / 4</span>`, `background:${hex2rgba(col, .12)};box-shadow:inset 0 0 0 1px ${hex2rgba(col, .35)}`);
+chip(742, `<span style="color:#5E6772">SCALE</span><span style="color:#EEF0F3">A MINOR</span>`, "background:rgba(255,255,255,.04)");
+chip(890, `<span style="color:#5E6772">GRID</span><span class="mono" style="color:#EEF0F3;letter-spacing:0">1/16</span>`, "background:rgba(255,255,255,.04)");
+chip(1000, `<span style="color:#5E6772">NOTES</span><span style="color:#EEF0F3">PADS</span><span style="color:#3A414A">·</span><span style="color:#5E6772">AUTOMATION</span>`, "background:rgba(255,255,255,.04)");
+
+// ---- roll geometry ----
+const KX = 16, KW = 60, GX = 84, GW = 1180, STEPS = 64, SW = GW / STEPS;
+const RY = 148, ROWS = 25, RH = 13.2; // A1 .. A3
+const sx = s => GX + s * SW;
+const NAMES12 = ["A","A#","B","C","C#","D","D#","E","F","F#","G","G#"];
+const SCALE = [0, 2, 3, 5, 7, 8, 10]; // A minor
+const ry = p => RY + (ROWS - 1 - p) * RH; // p = semitones above A1
+// ruler + loop brace
+add(B, "div", "", `position:absolute;left:${GX}px;top:124px;width:${GW}px;height:3px;border-radius:2px;background:rgba(255,255,255,.22)`);
+add(B, "div", "lbl", `position:absolute;left:${GX + GW - 60}px;top:112px;font-size:8px;color:#7D8691`, "LOOP 4 BARS");
+for (let b = 0; b < 4; ++b) {
+  add(B, "div", "mono", `position:absolute;left:${sx(b * 16) + 4}px;top:130px;font-size:11px;font-weight:700;color:#9AA3AE`, b + 1);
+  for (let q = 1; q < 4; ++q) add(B, "div", "mono", `position:absolute;left:${sx(b * 16 + q * 4) + 3}px;top:132px;font-size:9px;color:#3A414A`, `${b + 1}.${q + 1}`);
+}
+// rows
+const roll = add(B, "div", "recess", `left:${GX}px;top:${RY}px;width:${GW}px;height:${ROWS * RH}px;border-radius:8px;overflow:hidden`);
+for (let p = 0; p < ROWS; ++p) {
+  const inS = SCALE.includes(p % 12), root = p % 12 === 0;
+  add(roll, "div", "", `position:absolute;left:0;top:${(ROWS - 1 - p) * RH}px;width:${GW}px;height:${RH - 1}px;background:${root ? "rgba(43,212,107,.06)" : inS ? "rgba(255,255,255,.028)" : "rgba(0,0,0,.25)"}`);
+}
+for (let s = 0; s <= STEPS; ++s) add(roll, "div", "", `position:absolute;left:${s * SW}px;top:0;width:1px;height:${ROWS * RH}px;background:rgba(255,255,255,${s % 16 === 0 ? .14 : s % 4 === 0 ? .06 : .02})`);
+// keyboard
+for (let p = 0; p < ROWS; ++p) {
+  const n = NAMES12[p % 12], blk = n.includes("#"), inS = SCALE.includes(p % 12);
+  const padKey = p >= 0 && p <= 14 && inS; // the keys rows 5-8 of the pads play (scale-locked, 2 octaves)
+  add(B, "div", "", `position:absolute;left:${KX}px;top:${ry(p)}px;width:${blk ? 38 : KW}px;height:${RH - 1}px;border-radius:0 3px 3px 0;` +
+    (blk ? "background:#0B0D10;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);z-index:1" : `background:linear-gradient(90deg,rgba(201,206,213,${inS ? .5 : .22}),rgba(201,206,213,${inS ? .72 : .3}))`) + (padKey ? ";border-right:3px solid #fff" : ""));
+  if (p % 12 === 0) add(B, "div", "mono", `position:absolute;left:${KX + 40}px;top:${ry(p)}px;font-size:9px;font-weight:700;color:#0A0C0F;z-index:2`, "A" + (1 + p / 12));
+}
+add(B, "div", "lbl", `position:absolute;left:${KX}px;top:${RY - 14}px;font-size:8px;color:#9AA3AE`, "KEYS");
+// notes: [step, len, pitch, vel]
+const N = [[0,3,0,1],[3,1,12,.7],[4,2,7,.8],[6,2,0,.9],[8,3,3,1],[11,1,10,.6],[12,2,7,.9],[14,2,5,.7],
+           [16,3,0,1],[19,1,12,.7],[20,2,7,.8],[22,2,0,.9],[24,4,10,1],[28,2,8,.7],[30,2,7,.6],
+           [32,3,0,1],[35,1,12,.7],[36,4,5,.9],[40,3,3,1],[44,2,7,.8],[46,2,8,.7],[48,6,0,1],[54,2,3,.7],[56,4,7,.9],[60,4,12,.8]];
+const PH = 38.4; // playhead step (3.2 of 4 bars)
+const HELD = [8, 12]; // steps held on the pads (2 notes)
+N.forEach(([s, l, p, v]) => {
+  const sel = HELD.includes(s), hot = PH >= s && PH < s + l;
+  const n = add(B, "div", "", `position:absolute;left:${sx(s) + 1}px;top:${ry(p)}px;width:${l * SW - 2}px;height:${RH - 1}px;border-radius:3px;`);
+  if (sel) n.style.cssText += `background:#F2F4F6;box-shadow:0 0 0 2px #fff, 0 0 14px rgba(255,255,255,.55);z-index:3`;
+  else if (hot) n.style.cssText += `background:linear-gradient(90deg,#fff,${col});box-shadow:0 0 10px ${col}, 0 0 22px ${hex2rgba(col, .6)}`;
+  else n.style.cssText += `background:${hex2rgba(col, .45 + .5 * v)};box-shadow:inset 0 1px 0 rgba(255,255,255,.3)`;
+});
+add(B, "div", "lbl", `position:absolute;left:${KX}px;top:${RY + ROWS * RH + 6}px;font-size:8px;color:#9AA3AE;border-left:3px solid #fff;padding-left:4px`, "PADS 5–8");
+// the pads' window: steps 1-32 (rows 1-4)
+add(B, "div", "", `position:absolute;left:${sx(0) - 4}px;top:${RY - 4}px;width:${32 * SW + 8}px;height:${ROWS * RH + 8}px;border-radius:10px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.9), 0 0 16px rgba(255,255,255,.22);z-index:2`);
+add(B, "div", "", `position:absolute;left:${sx(0) + 10}px;top:${RY + ROWS * RH + 2}px;height:18px;padding:0 9px;border-radius:0 0 7px 7px;background:#F2F4F6;color:#0A0C0F;font-size:10px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;z-index:2`, "PADS 1–4 · STEPS 1–32");
+add(B, "div", "lbl", `position:absolute;left:${sx(32) + 14}px;top:${RY + ROWS * RH + 5}px;font-size:9px;color:#5E6772`, "HOLD STEP SEQ = STEP PAGES ON THE PADS · STEPS 33–64");
+// playhead
+add(B, "div", "", `position:absolute;left:${sx(PH) - 14}px;top:${RY}px;width:28px;height:${ROWS * RH}px;background:radial-gradient(14px 180px at 50% 50%, rgba(255,255,255,.10), rgba(255,255,255,0));z-index:3`);
+add(B, "div", "", `position:absolute;left:${sx(PH) - 1}px;top:${RY - 22}px;width:2px;height:${ROWS * RH + 22}px;background:linear-gradient(rgba(255,255,255,.95), rgba(255,255,255,.8) 85%, rgba(255,255,255,0));z-index:3`);
+// held step columns on the ruler
+HELD.forEach(s => add(B, "div", "mono", `position:absolute;left:${sx(s)}px;top:110px;height:16px;padding:0 5px;border-radius:5px;background:#F2F4F6;color:#0A0C0F;font-size:10px;font-weight:700;display:flex;align-items:center;z-index:4`, String(s + 1).padStart(2, "0")));
+
+// ---- velocity lane ----
+const VY = 520, VH = 66;
+add(B, "div", "lbl", `position:absolute;left:${KX}px;top:${VY + 4}px;font-size:9px`, "VELO");
+add(B, "div", "recess", `left:${GX}px;top:${VY}px;width:${GW}px;height:${VH}px;border-radius:8px`);
+N.forEach(([s, l, p, v]) => {
+  const sel = HELD.includes(s), h = (VH - 14) * v;
+  add(B, "div", "", `position:absolute;left:${sx(s) + SW / 2 - 1.5}px;top:${VY + VH - 6 - h}px;width:3px;height:${h}px;border-radius:2px;background:${sel ? "#fff" : hex2rgba(col, .75)}`);
+  add(B, "div", "", `position:absolute;left:${sx(s) + SW / 2 - 4}px;top:${VY + VH - 9 - h}px;width:8px;height:8px;border-radius:4px;background:${sel ? "#fff" : col};${sel ? "box-shadow:0 0 8px #fff" : ""}`);
+});
+// ---- automation lane ----
+const AY = 596, AH = 84;
+add(B, "div", "lbl", `position:absolute;left:${KX}px;top:${AY + 4}px;font-size:9px`, "CUTOFF");
+add(B, "div", "lbl", `position:absolute;left:${KX}px;top:${AY + 18}px;font-size:8px;color:#3A414A`, "+ LANE");
+const al = add(B, "div", "recess", `left:${GX}px;top:${AY}px;width:${GW}px;height:${AH}px;border-radius:8px;overflow:hidden`);
+const pts = [[0, .3], [14, .32], [16, .55], [30, .75], [32, .35], [46, .4], [48, .5], [62, .95], [64, .3]];
+let d = "", area = "";
+pts.forEach(([s, v], i) => { const x = s * SW, y = AH - 8 - v * (AH - 16); d += (i ? " L" : "M") + x + "," + y; });
+area = d + ` L${GW},${AH} L0,${AH} Z`;
+al.innerHTML = `<svg width="${GW}" height="${AH}" style="position:absolute;left:0;top:0"><path d="${area}" fill="${hex2rgba(col, .12)}"/><path d="${d}" stroke="${col}" stroke-width="2" fill="none" style="filter:drop-shadow(0 0 4px ${hex2rgba(col, .7)})"/>` +
+  pts.map(([s, v]) => `<circle cx="${s * SW}" cy="${AH - 8 - v * (AH - 16)}" r="3.5" fill="#111418" stroke="${col}" stroke-width="2"/>`).join("") + "</svg>";
+add(al, "div", "", `position:absolute;left:${PH * SW - 1}px;top:0;width:2px;height:${AH}px;background:rgba(255,255,255,.5)`);
+
+cstrip({col, banks: ["TRIG", "CLIP", "SOUND", "FX / SENDS"], bankOn: 0, held: true,
+  prompt: {pill: "STEP 09 +1", tone: "hand", text: "turn a Q-Link to edit both notes · a key sets the note · DELETE clears them", ctx: "BASS · WOBBLE"},
+  cells: [{n: "NOTE", v: .4, val: "C2"}, {n: "VELO", v: 1, val: "127"}, {n: "LENGTH", v: .3, val: "3/16"},
+          {n: "MICRO", v: .5, val: "0", bip: true}, {n: "COND", v: 0, val: "—"}, {n: "PROB", v: 1, val: "100%"},
+          {n: "RTRG", v: 0, val: "OFF"}, {n: "RTRG N", v: 0, val: "—"}]});
+</script></body></html>

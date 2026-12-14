@@ -1,0 +1,22 @@
+# KERN starter stub (ADR-0007, point 1). Lives in the root filesystem at
+# /usr/lib/systemd/system/kern-boot.service; written by spikes/starter/install.sh, listed in
+# /data/kern/MANIFEST. Inert unless /data/kern/kern-boot.sh exists: deleting /data/kern disables KERN.
+# kern-boot.sh writes /run/kern-active only when the KERN card passes every check; otherwise acvs
+# starts MPC as on a stock Force.
+[Unit]
+Description=KERN starter (KERN instead of MPC when the KERN card is present)
+RequiresMountsFor=/data
+Before=acvs.service
+ConditionPathExists=/data/kern/kern-boot.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=KERN_STUB_ABI=1
+ExecStart=/bin/sh /data/kern/kern-boot.sh
+# Not in ADR-0007: a oneshot has no start timeout by default, and acvs waits for this unit. A hung
+# kern-boot.sh would then leave the Force without MPC. 20 s covers the 3 s card wait with margin.
+TimeoutStartSec=20
+
+[Install]
+WantedBy=multi-user.target

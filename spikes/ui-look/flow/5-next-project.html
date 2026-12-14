@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 5: mid-set, the next project queued at the line (proposed, 11 §4 item 1, decision D1). MENU, jog
+// to BROKEN BEAT, push: the engine reads it while DROP plays and swaps at bar 33. MENU returned the pads
+// to STEP SEQ at once.
+hdr({project: "LIVE SET 12-12", projectNext: "BROKEN BEAT", playing: true, bar: "031.2", count: 1});
+lanes({pos: 21, sel: 0});
+nowCard({nowName: "DROP", nowSlot: "A5", nowSub: "LIVE SET 12-12", nowCol: PAL[12], nextLabel: "NEXT PROJECT · AT BAR 33", nextName: "BROKEN BEAT", nextCol: "#E8C48A", nextSize: 28, nextSub: "128.0 BPM · A1 BREAKS · READ FROM THE CARD",
+         ring: {n: 8, left: 6, label: "2", unit: "BARS"}});
+patternGrid({now: 4});
+scenes();
+perfButtons();
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "NEXT PROJECT", tone: "amber", text: "BROKEN BEAT at bar 33 · 128 BPM", ctx: "MENU + PUSH AGAIN CANCELS · SHIFT + PUSH: NOW · UNDO AFTER IT: BACK"});
+panel({n: 5, title: "The next project, queued at the line while this one plays",
+  hands: "MENU, jog to BROKEN BEAT, push (with unsaved edits: push twice; they stay reachable). The pads go back to STEP SEQ; the switch waits for bar 33.",
+  gap: "GAP 1 · D1",
+  pads: stepSeqPads(0, .8), launch: LAUNCH_STEP,
+  leds: [["PLAY", "on", GREEN], ["MENU", "blink", AMBER], ["LOAD", "dim"], ["STEP SEQ", "on"], ["SAVE", "off"], ["UNDO", "dim"], ["STOP ALL", "dim"], ["TAP TEMPO", "dim"], ["CLIP", "dim"]],
+  oleds: KICK_OLEDS,
+  note: "Today the same push cuts over when the card read ends: mid-bar, 20 ms fade, tempo jump, tails cut. Proposed: MENU pulses amber while a project waits; at bar 33 NOW lands BREAKS as it lands a pattern and the tempo pops to 128.0."});
+</script></body></html>

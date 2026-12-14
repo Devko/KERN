@@ -1,0 +1,6 @@
+# kern-ui --script with scripted fingers (live-gallery.sh passes the --touch list): NAVIGATE, long
+# press pattern A5 in the project grid, "Name and colour", type FILL1, a colour, DONE.
+0.3   tap navigate
+3.2   cmd patcolour a=4 b=12
+3.75  shot OUT/ui-live-3x-10-rename-keyboard.png
+4.60  shot OUT/ui-live-3x-11-renamed.png

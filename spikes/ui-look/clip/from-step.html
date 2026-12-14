@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 6. STEP -> CLIP: how a STEP project's patterns appear in CLIP. Pattern An sits on pad row n in STEP's CLIP mode;
+//    in KERN CLIP it becomes scene n on row n, launched by LAUNCH n. Each track's part of the pattern becomes a clip.
+add(B, "div", "", "position:absolute;left:32px;top:26px;font-size:15px;font-weight:700;letter-spacing:.42em", "KERN");
+add(B, "div", "", "position:absolute;left:142px;top:20px;font-size:22px;font-weight:700", "STEP → CLIP · one project, two views");
+add(B, "div", "lbl", "position:absolute;left:142px;top:50px;font-size:10px", "A STEP PROJECT OPENED IN KERN CLIP · PATTERNS BECOME SCENES · A TRACK'S PART BECOMES A CLIP");
+const PATS = PATTERNS.slice(0, 8); // A1..A8 from the STEP demo
+const TR = TRACKS;                // the STEP demo's 8 tracks
+// presence of each track in each pattern (as the NAVIGATE mock)
+const PRES = ["101111", "111100", "110110", "111111", "101100", "110110", "101111", "110111"];
+const has = (k, p) => PATS[p] && PRES[k][p] === "1";
+
+// ---------- left: STEP ----------
+add(B, "div", "lbl", "position:absolute;left:32px;top:88px;color:#9AA3AE", "KERN STEP · PATTERNS (CLIP MODE)");
+const TW = 88;
+PATS.forEach((p, i) => {
+  const x = 32 + (i % 4) * (TW + 6), y = 110 + Math.floor(i / 4) * 54;
+  const t = add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;width:${TW}px;height:48px;border-radius:10px;overflow:hidden;`);
+  if (!p) { t.style.boxShadow = "inset 0 0 0 1px rgba(255,255,255,.06)"; add(t, "div", "mono", "position:absolute;left:10px;top:16px;font-size:11px;color:#3A414A", "A" + (i + 1)); return; }
+  const c = PAL[p.c], now = i === 1;
+  t.style.background = now ? `linear-gradient(${hex2rgba(c, .95)},${hex2rgba(c, .72)})` : "linear-gradient(#181C21,#131619)";
+  t.style.boxShadow = now ? `0 0 18px ${hex2rgba(c, .45)}, inset 0 1px 0 rgba(255,255,255,.5)` : "inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.4)";
+  if (!now) add(t, "div", "", `position:absolute;left:0;top:10px;width:3px;height:28px;border-radius:0 2px 2px 0;background:${c}`);
+  add(t, "div", "mono", `position:absolute;left:10px;top:6px;font-size:10px;font-weight:700;color:${now ? "rgba(0,0,0,.5)" : "#5E6772"}`, "A" + (i + 1));
+  add(t, "div", "", `position:absolute;left:10px;top:21px;font-size:13px;font-weight:700;color:${now ? "#04161A" : "#E3E6EA"}`, p.n);
+});
+// STEP pads in CLIP mode: columns = banks A-H, rows = patterns 1-8
+add(B, "div", "lbl", "position:absolute;left:32px;top:236px;font-size:9px", "PADS · COLUMNS = BANKS A–H · ROWS = PATTERNS 1–8");
+pads(B, 32, 254, 20, 4, (i, j) => {
+  if (i !== 0 || !PATS[j]) return "background:#15181C";
+  const c = PAL[PATS[j].c];
+  return j === 1 ? `background:${c};box-shadow:0 0 8px ${c}` : `background:${hex2rgba(c, .3)}`;
+});
+for (let j = 0; j < 8; ++j) add(B, "div", "mono", `position:absolute;left:${32 + 8 * 24 + 14}px;top:${259 + j * 24}px;font-size:11px;font-weight:700;color:${PATS[j] ? "#9AA3AE" : "#3A414A"}`, "A" + (j + 1));
+
+// ---------- arrow ----------
+add(B, "div", "", "position:absolute;left:330px;top:375px;width:150px;height:2px;background:linear-gradient(90deg,rgba(255,255,255,.1),rgba(255,255,255,.8))");
+add(B, "div", "", "position:absolute;left:478px;top:370px;width:0;height:0;border-left:12px solid rgba(255,255,255,.85);border-top:6px solid transparent;border-bottom:6px solid transparent");
+add(B, "div", "", "position:absolute;left:330px;top:344px;width:160px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.12em;color:#fff", "ROW <span style='font-style:italic'>n</span> STAYS ROW <span style='font-style:italic'>n</span>");
+add(B, "div", "lbl", "position:absolute;left:330px;top:386px;width:160px;text-align:center;font-size:9px;color:#69727D", "PATTERN A<span style='text-transform:none'>n</span> → SCENE <span style='text-transform:none'>n</span> · LAUNCH <span style='text-transform:none'>n</span>");
+
+// ---------- right: CLIP ----------
+add(B, "div", "lbl", "position:absolute;left:510px;top:88px;color:#9AA3AE", "KERN CLIP · SESSION");
+const MX = 510, MW = 70, MG = 5, MY = 136, MH = 34, MRG = 5;
+const mx = i => MX + i * (MW + MG), my = j => MY + j * (MH + MRG);
+TR.forEach((t, k) => {
+  add(B, "div", "", `position:absolute;left:${mx(k)}px;top:110px;width:${MW}px;height:3px;border-radius:2px;background:${PAL[t.c]};opacity:.8`);
+  add(B, "div", "", `position:absolute;left:${mx(k)}px;top:116px;font-size:11px;font-weight:700;color:#E3E6EA;white-space:nowrap`, t.n);
+});
+for (let j = 0; j < 8; ++j) for (let k = 0; k < 8; ++k) {
+  const c = add(B, "div", "", `position:absolute;left:${mx(k)}px;top:${my(j)}px;width:${MW}px;height:${MH}px;border-radius:7px;overflow:hidden;`);
+  if (!has(k, j)) { c.style.cssText += "background:#0A0C0F;box-shadow:inset 0 2px 4px rgba(0,0,0,.7)"; continue; }
+  const col = PAL[TR[k].c], play = j === 1;
+  c.style.cssText += play ? `background:linear-gradient(90deg,${hex2rgba(col, .42)},${hex2rgba(col, .16)}),#111418;box-shadow:inset 0 0 0 1px ${hex2rgba(col, .4)},0 0 14px ${hex2rgba(col, .25)}`
+                          : "background:linear-gradient(#181C21,#131619);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)";
+  add(c, "div", "", `position:absolute;left:0;top:7px;width:3px;height:${MH - 14}px;background:${col};${play ? `box-shadow:0 0 6px ${col}` : "opacity:.8"}`);
+  add(c, "div", "", `position:absolute;left:8px;top:4px;font-size:10px;font-weight:700;color:${play ? "#fff" : "#C9CED5"}`, PATS[j].n);
+  const len = TR[k].len, sw = (MW - 14) / 16;
+  for (let s = 0; s < 16; ++s) {
+    const on = TR[k].steps.includes(s % len);
+    add(c, "div", "", `position:absolute;left:${8 + s * sw}px;top:${on ? 19 : 26}px;width:${Math.max(1.5, sw - 1.2)}px;height:${on ? 9 : 2}px;border-radius:1px;background:${on ? hex2rgba(col, play ? .95 : .5) : "rgba(255,255,255,.05)"}`);
+  }
+  if (len !== 16 && len !== 32) add(c, "div", "mono", `position:absolute;right:5px;top:5px;font-size:8px;font-weight:700;color:#FFB020`, len);
+}
+// scene column
+for (let j = 0; j < 8; ++j) {
+  const p = PATS[j], x = mx(8) + 6, y = my(j);
+  const d = add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;width:120px;height:${MH}px;border-radius:7px;`);
+  add(d, "div", "mono", `position:absolute;left:6px;top:7px;width:20px;height:20px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;` +
+    (j === 1 ? `background:${PAL[p.c]};color:#0A0C0F` : p ? "background:#22272E;color:#9AA3AE" : "color:#3A414A;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)"), j + 1);
+  if (!p) { add(d, "div", "lbl", "position:absolute;left:34px;top:11px;font-size:9px;color:#3A414A", "EMPTY"); continue; }
+  d.style.cssText += j === 1 ? `background:linear-gradient(90deg,${hex2rgba(PAL[p.c], .28)},rgba(0,0,0,0));box-shadow:inset 0 0 0 1px ${hex2rgba(PAL[p.c], .4)}` : "background:#111418";
+  add(d, "div", "", `position:absolute;left:34px;top:4px;font-size:12px;font-weight:700;color:${j === 1 ? "#fff" : "#C9CED5"}`, p.n);
+  add(d, "div", "", `position:absolute;left:34px;top:23px;width:24px;height:2px;background:${PAL[p.c]}`);
+}
+add(B, "div", "lbl", `position:absolute;left:${mx(8) + 6}px;top:116px;font-size:9px`, "SCENES = LAUNCH");
+// receipt toast
+add(B, "div", "float", `left:${mx(4)}px;top:62px;height:34px;padding:0 14px;border-radius:10px;display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.1em`,
+  `<i style="width:8px;height:8px;border-radius:4px;background:#2BD46B;box-shadow:0 0 6px #2BD46B"></i>OPENED · 6 PATTERNS → 6 SCENES · 36 CLIPS`);
+add(B, "div", "lbl", `position:absolute;left:${MX}px;top:450px;font-size:9px;color:#69727D`, "AMBER NUMBER = THE TRACK'S OWN LENGTH IN STEPS (POLYMETER KEPT: PERC RUNS 12 STEPS)");
+
+// ---------- mapping table ----------
+const rows = [
+  ["Pattern An (bank A, pad row n)", "Scene n (pad row n, LAUNCH n). Banks B–H → scene banks 2–8 (arrow down). 8 × 8 patterns = 64 = CLIP's scene limit"],
+  ["A track's part of a pattern", "One clip in that track's column; steps, locks, conditions, length and speed kept (the step model is shared, 03 §7)"],
+  ["Pattern name and colour", "Scene name and colour; each clip is named after its pattern and takes its track's hue"],
+  ["Pattern switch at the bar", "Scene launch at the line (Q): the same amber countdown, the same landing"],
+  ["Chain (song, NAVIGATE)", "Arrangement: one scene launch per chain slot at its bar; NAVIGATE in CLIP is the session overview"],
+  ["Scenes A / B and the morph", "Not used by CLIP (its crossfader blends tracks put on A / B); kept in the project file"],
+];
+const TY = 482;
+add(B, "div", "lbl", `position:absolute;left:32px;top:${TY}px`, "WHAT BECOMES WHAT");
+rows.forEach(([a, b], i) => {
+  const y = TY + 22 + i * 44;
+  add(B, "div", "slab", `left:32px;top:${y}px;width:1216px;height:40px;border-radius:10px`);
+  add(B, "div", "", `position:absolute;left:50px;top:${y + 11}px;font-size:14px;font-weight:700;color:#E3E6EA`, a);
+  add(B, "div", "", `position:absolute;left:360px;top:${y + 11}px;width:0;height:0;border-left:9px solid #5E6772;border-top:5px solid transparent;border-bottom:5px solid transparent`);
+  add(B, "div", "", `position:absolute;left:384px;top:${y + 12}px;font-size:13px;color:#C9CED5`, b);
+});
+</script></body></html>

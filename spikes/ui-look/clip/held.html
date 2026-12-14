@@ -1,0 +1,91 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 3. A held clip (G1): BASS ROOT held, the Q-Links edit that clip's own settings (bank CLIP).
+//    Q3 LOOP LEN is being turned. The band grows into the clip panel (as the held step's TRIG panel in STEP).
+cheader({mode: "CLIP", pads: "LAUNCH CLIPS", bar: "019.3", beat: 2});
+const POS = 18.6, prog = len => (POS % len) / len;
+const cells = {};
+for (let t = 0; t < 8; ++t) { const c = clipOf(t, 1); if (c) cells[`${t},1`] = {play: prog(c.len)}; }
+cells["6,2"] = {play: prog(clipOf(6, 2).len)};
+cells["4,1"].held = true;
+matrix({cells, scenePlay: 1, selTrack: 4, muted: [2], armed: [7], assign: "CLIP STOP", levels: [.82, .64, .5, .7, .76, .58, .66, .6]});
+
+// ---- the held clip's panel: a float that rises over scenes 6-8 and the track row, aligned with the knobs ----
+const col = PAL[4];
+const P = add(B, "div", "float", "left:12px;top:494px;width:1256px;height:186px;border-radius:16px;z-index:5");
+P.style.background = `radial-gradient(420px 200px at 12% 20%, ${hex2rgba(col, .10)}, rgba(0,0,0,0)), linear-gradient(180deg,#1D2229,#161A1F)`;
+add(P, "div", "", "position:absolute;left:20px;top:12px;display:flex;align-items:baseline;gap:12px",
+  `<span style="font-size:30px;font-weight:700;letter-spacing:-.01em;color:#fff;text-shadow:0 0 20px ${hex2rgba(col, .4)}">ROOT</span>
+   <span class="lbl" style="color:#9AA3AE">BASS · SCENE 2 GROOVE · NOTE CLIP · 23 NOTES</span>`);
+add(P, "div", "", `position:absolute;left:20px;top:52px;width:64px;height:4px;border-radius:2px;background:${col};box-shadow:0 0 10px ${col}`);
+add(P, "div", "lbl", "position:absolute;right:20px;top:20px;color:#5E6772", "JOG = COLOUR · EDIT = PIANO ROLL · RELEASE = DONE");
+
+// knob-aligned columns: Q1..Q8 at x = 16 + i*157 (page coords), panel is at left 12
+const qx = i => 4 + i * 157;
+// Q1-Q3: length and loop over the clip's notes, 8-bar ruler
+(() => {
+  const x0 = qx(0) + 8, w = 157 * 3 - 22, y0 = 82, bars = 8, bw = w / bars;
+  const len = 4, ls = 1, ll = 2; // length 4 bars, loop from bar 2 for 2 bars (being turned)
+  for (let b = 0; b <= bars; ++b) add(P, "div", "mono", `position:absolute;left:${x0 + b * bw - 4}px;top:${y0 - 18}px;font-size:10px;color:${b < len ? "#7D8691" : "#3A414A"}`, b < bars ? b + 1 : "");
+  add(P, "div", "recess", `left:${x0}px;top:${y0}px;width:${w}px;height:64px;border-radius:8px`);
+  // clip body (length)
+  add(P, "div", "", `position:absolute;left:${x0}px;top:${y0}px;width:${bw * len}px;height:64px;border-radius:8px;background:${hex2rgba(col, .10)};box-shadow:inset 0 0 0 1px ${hex2rgba(col, .35)}`);
+  const th = add(P, "div", "", `position:absolute;left:${x0 + 6}px;top:${y0 + 10}px;width:${bw * len - 12}px;height:44px`);
+  th.innerHTML = thumb({t: 4, s: 1, len: 4, c: 4, k: "n"}, bw * len - 12, 44, {alpha: .75});
+  // loop region: the hand is on it (Q3 turning)
+  add(P, "div", "", `position:absolute;left:${x0 + bw * ls}px;top:${y0 - 4}px;width:${bw * ll}px;height:72px;border-radius:9px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 2px #fff, 0 0 18px rgba(255,255,255,.3)`);
+  add(P, "div", "", `position:absolute;left:${x0 + bw * ls + 8}px;top:${y0 + 74}px;height:18px;padding:0 8px;border-radius:6px;background:#F2F4F6;color:#0A0C0F;font-size:10px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center`, "LOOP 2.1 – 4.1");
+  // playhead inside the loop
+  add(P, "div", "", `position:absolute;left:${x0 + bw * (ls + .6 * ll)}px;top:${y0 + 2}px;width:2px;height:60px;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.9) 30%,rgba(255,255,255,.9) 70%,rgba(255,255,255,0))`);
+  // length end handle
+  add(P, "div", "", `position:absolute;left:${x0 + bw * len - 1}px;top:${y0 - 6}px;width:2px;height:76px;background:${col};box-shadow:0 0 8px ${col}`);
+  add(P, "div", "lbl", `position:absolute;left:${x0 + bw * len + 6}px;top:${y0 + 74}px;font-size:9px;color:${col}`, "END · 4 BARS");
+})();
+// Q4: launch quantize override
+(() => {
+  const x = qx(3) + 14;
+  add(P, "div", "lbl", `position:absolute;left:${x}px;top:62px;font-size:9px`, "LAUNCH Q");
+  add(P, "div", "mono", `position:absolute;left:${x}px;top:80px;font-size:32px;font-weight:700;color:#fff`, "1/4");
+  add(P, "div", "lbl", `position:absolute;left:${x}px;top:124px;font-size:9px;color:#5E6772`, "PROJECT <span class='mono' style='color:#9AA3AE;letter-spacing:0'>1 BAR</span>");
+  add(P, "div", "lbl", `position:absolute;left:${x}px;top:140px;font-size:9px;color:#5E6772`, "THIS CLIP OVERRIDES");
+})();
+// Q5: launch mode
+(() => {
+  const x = qx(4) + 14;
+  add(P, "div", "lbl", `position:absolute;left:${x}px;top:62px;font-size:9px`, "MODE");
+  ["TRIGGER", "GATE", "TOGGLE"].forEach((m, k) => {
+    const on = k === 0;
+    add(P, "div", "", `position:absolute;left:${x}px;top:${80 + k * 24}px;height:20px;padding:0 9px;border-radius:6px;display:flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.1em;` +
+      (on ? "background:rgba(255,255,255,.12);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)" : "color:#4C545E"), m);
+  });
+})();
+// Q6-Q8: follow action: after 2 loops, 75 %, NEXT = the next clip of the track (OCTAVES, scene 4)
+(() => {
+  const x = qx(5) + 14;
+  add(P, "div", "lbl", `position:absolute;left:${x}px;top:62px;font-size:9px`, "FOLLOW ACTION");
+  // from clip
+  const mini = (xx, yy, name, c, lit) => add(P, "div", "", `position:absolute;left:${xx}px;top:${yy}px;width:104px;height:44px;border-radius:9px;overflow:hidden;` +
+      (lit ? `background:linear-gradient(90deg, ${hex2rgba(PAL[c], .4)}, ${hex2rgba(PAL[c], .14)}), #111418;box-shadow:inset 0 0 0 1px ${hex2rgba(PAL[c], .45)}, 0 0 16px ${hex2rgba(PAL[c], .25)}`
+           : "background:linear-gradient(#1E2329,#171A1F);box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 6px 12px rgba(0,0,0,.4)"),
+      `<div style="position:absolute;left:0;top:8px;width:3px;height:28px;border-radius:0 2px 2px 0;background:${PAL[c]}"></div><div style="position:absolute;left:11px;top:6px;font-size:13px;font-weight:700;color:${lit ? "#fff" : "#C9CED5"}">${name}</div><div class="lbl" style="position:absolute;left:11px;top:25px;font-size:8px;color:#7D8691">${lit ? "SCENE 2" : "SCENE 4"}</div>`);
+  mini(x, 84, "ROOT", 4, true);
+  mini(x + 268, 84, "OCTAVES", 4, false);
+  // arrow with the loop count pips and the chance
+  const ax0 = x + 112, ax1 = x + 262;
+  add(P, "div", "", `position:absolute;left:${ax0}px;top:105px;width:${ax1 - ax0 - 8}px;height:2px;background:linear-gradient(90deg, rgba(255,255,255,.25), rgba(255,255,255,.75))`);
+  add(P, "div", "", `position:absolute;left:${ax1 - 10}px;top:100px;width:0;height:0;border-left:10px solid rgba(255,255,255,.8);border-top:6px solid transparent;border-bottom:6px solid transparent`);
+  add(P, "div", "", `position:absolute;left:${ax0 + 6}px;top:76px;font-size:15px;font-weight:700;letter-spacing:.06em;color:#fff`, "NEXT");
+  add(P, "div", "", `position:absolute;left:${ax0 + 6}px;top:116px;display:flex;gap:5px;align-items:center`,
+    `<i style="width:8px;height:8px;border-radius:4px;background:#fff;box-shadow:0 0 6px #fff"></i><i style="width:8px;height:8px;border-radius:4px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6)"></i>
+     <span class="lbl" style="font-size:9px;color:#9AA3AE;margin-left:4px">AFTER 2 LOOPS</span>`);
+  add(P, "div", "mono", `position:absolute;left:${ax0 + 6}px;top:134px;font-size:13px;font-weight:700;color:#C9CED5`, "75<span style='font-size:9px'>%</span> <span class='lbl' style='font-size:9px;color:#5E6772'>CHANCE · ELSE LOOP</span>");
+})();
+// separators between knob groups
+[3, 4, 5].forEach(i => add(P, "div", "", `position:absolute;left:${qx(i) - 4}px;top:66px;width:1px;height:96px;background:rgba(255,255,255,.06)`));
+
+cstrip({col, banks: ["CLIP", "SOUND", "FX / SENDS"], bankOn: 0, held: true, touch: 2,
+  prompt: {pill: "CLIP · ROOT", tone: "hand", text: "turn a Q-Link to set this clip · DELETE clears it · COPY + a slot copies it", ctx: "BASS · SCENE 2"},
+  cells: [{n: "LENGTH", v: .45, val: "4 BAR"}, {n: "LOOP AT", v: .14, val: "2.1"}, {n: "LOOP LEN", v: .3, val: "2 BAR"},
+          {n: "LAUNCH Q", v: .72, val: "1/4"}, {n: "MODE", v: .0, val: "TRIGGER"}, {n: "FOLLOW", v: .2, val: "NEXT"},
+          {n: "AFTER", v: .12, val: "2×"}, {n: "CHANCE", v: .75, val: "75%"}]});
+</script></body></html>

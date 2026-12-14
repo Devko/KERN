@@ -1,0 +1,141 @@
+# spikes/latency soak, second run, owner's Force, 2026-12-12 16:23-16:26 UTC, owner's go 16:21: 150 s at 64x2, load threads on cores 0-2 from the start, the audio thread's 60% work spin only from 30 s (KERN_LAT_WORK_AFTER=30). USB serial numbers redacted.
+
+== 3744.68 start, mode soak 150 64 2 70 60; limit 270 s; MPC pid 6347
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 3745.17 stop acvs
+systemctl stop: exit 0
+== 3745.46 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 3745.48 context (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 74166
+  gpu-thermal: 70833
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0    1260077 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 3748.79 kern-lat soak 150 64 2 70 60  (limit 270 s)
+kern-lat spike 1; card 'ADA2' is card 1
+memory locked (mlockall current+future)
+== feedback guard: 93 ms burst at -20 dBFS on each output in turn, 128x3
+  output 1 -> input 1: not found, lag   326.07 frames, pnr      3.5, ncc 0.046, gain  -87.4 dB, capture peak  -97.4 dBFS
+  output 1 -> input 2: FOUND    , lag    40.79 frames, pnr     67.2, ncc 0.777, gain  -63.7 dB, capture peak  -73.7 dBFS
+  output 2 -> input 1: not found, lag  3560.14 frames, pnr      3.3, ncc 0.044, gain  -87.3 dB, capture peak  -97.2 dBFS
+  output 2 -> input 2: FOUND    , lag    40.70 frames, pnr     67.1, ncc 0.770, gain  -15.2 dB, capture peak  -28.0 dBFS
+  output 3 -> input 1: not found, lag   -80.97 frames, pnr      3.3, ncc 0.043, gain  -87.5 dB, capture peak  -96.9 dBFS
+  output 3 -> input 2: FOUND    , lag    41.14 frames, pnr     36.8, ncc 0.507, gain  -86.0 dB, capture peak  -95.3 dBFS
+  output 4 -> input 1: not found, lag  1193.16 frames, pnr      3.3, ncc 0.043, gain  -87.4 dB, capture peak  -96.6 dBFS
+  output 4 -> input 2: FOUND    , lag    42.14 frames, pnr     38.5, ncc 0.515, gain  -85.7 dB, capture peak  -95.5 dBFS
+route: input 1 -> output 3, input 2 -> output 4; outputs 1-2 silent
+== soak 64x2: buffer 128 frames (2.90 ms), round trip by the buffer N x P 2.90 ms, 150 s, playback msbits 32, capture msbits 32
+work spin starts after 30 s (KERN_LAT_WORK_AFTER)
+load: 3 threads at 70% duty of 1 ms on cores 0 (SCHED_OTHER), 1 and 2 (SCHED_FIFO 70); 512 KiB each; audio thread spins 60% of each period
+audio: SCHED_FIFO 80, pinned to core 3
+t=0 s: cpu-thermal 74.2 C  gpu-thermal 71.7 C  | MHz 1800 1800 1800 1800
+t=10 s: periods 6996, xruns 0, interval max 1599 us, backlog max 10, playback queue min 36 frames, drift -1..1 | cpu-thermal 75.4 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=20 s: periods 13861, xruns 0, interval max 1599 us, backlog max 10, playback queue min 36 frames, drift -1..1 | cpu-thermal 76.2 C  gpu-thermal 72.1 C  | MHz 1800 1800 1800 1800
+t=30 s: periods 20724, xruns 1, interval max 1599 us, backlog max 10, playback queue min 36 frames, drift -1..1 | cpu-thermal 76.5 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=40 s: periods 27546, xruns 18, interval max 1599 us, backlog max 10, playback queue min 36 frames, drift -1..1 | cpu-thermal 77.3 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=50 s: periods 34512, xruns 34, interval max 1599 us, backlog max 10, playback queue min 36 frames, drift -1..1 | cpu-thermal 76.2 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=60 s: periods 41353, xruns 45, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 76.2 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+t=70 s: periods 48189, xruns 57, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 77.7 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=80 s: periods 55054, xruns 57, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 76.5 C  gpu-thermal 72.5 C  | MHz 1800 1800 1800 1800
+t=90 s: periods 61919, xruns 57, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 76.9 C  gpu-thermal 72.9 C  | MHz 1800 1800 1800 1800
+t=100 s: periods 68715, xruns 89, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 77.7 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=110 s: periods 75645, xruns 127, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 77.3 C  gpu-thermal 73.8 C  | MHz 1800 1800 1800 1800
+t=120 s: periods 82361, xruns 173, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -1..2 | cpu-thermal 77.7 C  gpu-thermal 75.8 C  | MHz 1800 1800 1800 1800
+t=130 s: periods 89221, xruns 205, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -2..2 | cpu-thermal 78.1 C  gpu-thermal 73.3 C  | MHz 1800 1800 1800 1800
+t=140 s: periods 95937, xruns 244, interval max 1599 us, backlog max 11, playback queue min 36 frames, drift -2..2 | cpu-thermal 78.5 C  gpu-thermal 75.0 C  | MHz 1800 1800 1800 1800
+t=150 s: periods 102716, xruns 277, interval max 1614 us, backlog max 11, playback queue min 36 frames, drift -2..2 | cpu-thermal 78.5 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+RESULT soak 64x2: 150.0 s, 102716 periods, xruns 277, linked yes, SCHED_FIFO 80 core 3, mlockall
+RESULT soak xrun 1 at 30.013 s
+RESULT soak xrun 2 at 30.591 s
+RESULT soak xrun 3 at 32.095 s
+RESULT soak xrun 4 at 32.692 s
+RESULT soak xrun 5 at 32.736 s
+RESULT soak xrun 6 at 33.346 s
+RESULT soak xrun 7 at 33.886 s
+RESULT soak xrun 8 at 33.891 s
+RESULT soak xrun 9 at 34.797 s
+RESULT soak xrun 10 at 34.960 s
+RESULT soak xrun 11 at 35.242 s
+RESULT soak xrun 12 at 35.749 s
+RESULT soak xrun 13 at 35.887 s
+RESULT soak xrun 14 at 36.628 s
+RESULT soak xrun 15 at 37.525 s
+RESULT soak xrun 16 at 38.347 s
+RESULT soak xrun 17 at 38.500 s
+RESULT soak xrun 18 at 39.297 s
+RESULT soak xrun 19 at 40.714 s
+RESULT soak xrun 20 at 41.369 s
+RESULT soak xrun 21 at 41.397 s
+RESULT soak xrun 22 at 41.515 s
+RESULT soak xrun 23 at 42.900 s
+RESULT soak xrun 24 at 43.141 s
+RESULT soak xrun 25 at 43.329 s
+RESULT soak xrun 26 at 43.438 s
+RESULT soak xrun 27 at 43.729 s
+RESULT soak xrun 28 at 44.175 s
+RESULT soak xrun 29 at 44.518 s
+RESULT soak xrun 30 at 44.784 s
+RESULT soak xrun 31 at 46.147 s
+RESULT soak xrun 32 at 49.500 s
+RESULT soak last xrun at 146.359 s
+RESULT soak period interval us (nominal 1451.2): min 1294 p50 1450 p99 1520 p99.9 1540 p99.99 1580 max 1614; mean 1451.40
+RESULT soak capture backlog at wake-up frames (0 = woken on time): p50 7 p99 9 p99.9 9 max 11
+RESULT soak playback queue at wake-up frames (nominal 64; 0 = underrun): min 36 p0.1 37 p1 37 p50 40
+RESULT soak loop body us (wake-up to write done): p50 910 p99 940 p99.9 950 max 954
+RESULT soak drift (capture minus playback hardware position, from its value after 1 s): -2..2 frames (re-based after each xrun)
+RESULT soak load core 0: busy 72.9% of 150 s
+RESULT soak load core 1: busy 71.9% of 150 s
+RESULT soak load core 2: busy 73.1% of 150 s
+RESULT soak thermal: highest 80.0 C, lowest core frequency 1800 MHz (1800 expected); end: cpu-thermal 78.8 C  gpu-thermal 74.2 C  | MHz 1800 1800 1800 1800
+RESULT soak verdict: XRUNS
+kern-lat exit 1 after 154 s
+== 3902.71 context after the run (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 78846
+  gpu-thermal: 75384
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0    1468739 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 3903.01 kernel messages since the stop
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 3903.02 restart acvs
+systemctl start: exit 0

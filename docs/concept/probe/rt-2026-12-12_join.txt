@@ -1,0 +1,447 @@
+# spikes/rt on the owner's Force, 2026-12-12: irqs at 15:57 UTC (MPC running, read-only), then stopped and irqtest 15:58-16:01 UTC (owner's go 15:58). USB serial numbers redacted.
+
+## rt.sh irqs (MPC running, 15:57 UTC, read-only)
+== 2194.32 start, mode irqs; MPC pid '2677'
+kern-rt spike 1
+== 2194.37 kern-rt irqs 5 (read-only; MPC keeps running)
+kern-rt spike 1 irqs (read-only)
+kernel: 6.18.44-az01-2026-08-10-rt6 armv7l
+MPC: running (pid 2677). Its RR 20 audio threads on cores 0-3 [V:S12 "Threads and IRQs"] compete with these threads: results with MPC running are biased
+cpus online: 4; isolated: 2-3
+  cpu0: governor performance, cur 1800000 kHz
+  cpu1: governor performance, cur 1800000 kHz
+  cpu2: governor performance, cur 1800000 kHz
+  cpu3: governor performance, cur 1800000 kHz
+sched_rt_runtime_us 950000 / sched_rt_period_us 1000000
+CLOCK_MONOTONIC: resolution 1 ns; back-to-back reads p50 583 ns, max 16623 ns
+
+-- IRQ threads: tid policy prio, allowed cpus, last cpu, name
+      71 FIFO   50  cpus 0     last 0  irq/39-ff250000.dma-controller
+      72 FIFO   50  cpus 0     last 0  irq/40-ff250000.dma-controller
+      73 FIFO   50  cpus 3     last 3  irq/41-ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+      74 FIFO   50  cpus 3     last 3  irq/42-ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+     206 FIFO   50  cpus 0     last 0  irq/43-ttyS0
+     116 FIFO   50  cpus 0     last 0  irq/44-ttyS2
+      77 FIFO   50  cpus 0     last 0  irq/46-ff940300.iommu
+      84 FIFO   50  cpus 0     last 0  irq/46-ff940000.vop
+      78 FIFO   50  cpus 0     last 0  irq/47-ff140000.i2c
+      79 FIFO   50  cpus 0     last 0  irq/48-ff160000.i2c
+      81 FIFO   50  cpus 0     last 0  irq/49-ff170000.i2c
+      82 FIFO   50  cpus 0     last 0  irq/50-ff650000.i2c
+      86 FIFO   50  cpus 0     last 0  irq/51-panfrost-gpu
+      87 FIFO   50  cpus 0     last 0  irq/52-panfrost-mmu
+      88 FIFO   50  cpus 0     last 0  irq/52-s-panfrost-mmu
+      89 FIFO   50  cpus 0     last 0  irq/53-panfrost-job
+      90 FIFO   50  cpus 0     last 0  irq/53-s-panfrost-job
+      94 FIFO   60  cpus 1     last 1  irq/54-ff580000.usb
+      96 FIFO   50  cpus 2     last 2  irq/55-ehci_hcd:usb2  <- EHCI: surface, SD card reader, drive bay
+      98 FIFO   50  cpus 0-3   last 1  irq/56-hym8563
+     111 FIFO   50  cpus 0-3   last 1  irq/57-ili2117
+      99 FIFO   50  cpus 0     last 0  irq/58-rockchip_thermal
+     100 FIFO   50  cpus 0     last 0  irq/59-ff800000.watchdog
+     103 FIFO    5  cpus 0     last 0  irq/60-dw-mci
+     104 FIFO   50  cpus 0     last 0  irq/61-ff100000.saradc
+     113 FIFO    5  cpus 0     last 0  irq/69-dw-mci
+     112 FIFO    5  cpus 0     last 0  irq/70-dw-mci
+     114 FIFO   50  cpus 0-3   last 0  irq/71-Power
+     211 FIFO   50  cpus 0     last 0  irq/72-ff920000.rga
+
+-- other kernel threads with a real-time policy, and ksoftirqd
+      14 OTHER   0  cpus 0     last 0  ksoftirqd/0
+      15 FIFO    1  cpus 0     last 0  ktimers/0
+      17 FIFO    1  cpus 0-3   last 0  rcu_preempt
+      18 FIFO    1  cpus 0-3   last 0  rcub/0
+      20 FIFO    1  cpus 0     last 0  rcuc/0
+      22 FIFO   99  cpus 0     last 0  migration/0
+      23 FIFO    1  cpus 0     last 0  irq_work/0
+      26 FIFO    1  cpus 1     last 1  irq_work/1
+      27 FIFO   99  cpus 1     last 1  migration/1
+      28 FIFO    1  cpus 1     last 1  rcuc/1
+      29 FIFO    1  cpus 1     last 1  ktimers/1
+      30 OTHER   0  cpus 1     last 1  ksoftirqd/1
+      34 FIFO    1  cpus 2     last 2  irq_work/2
+      35 FIFO   99  cpus 2     last 2  migration/2
+      36 FIFO    1  cpus 2     last 2  rcuc/2
+      37 FIFO    1  cpus 2     last 2  ktimers/2
+      38 OTHER   0  cpus 2     last 2  ksoftirqd/2
+      42 FIFO    1  cpus 3     last 3  irq_work/3
+      43 FIFO   99  cpus 3     last 3  migration/3
+      44 FIFO    1  cpus 3     last 3  rcuc/3
+      45 FIFO    1  cpus 3     last 3  ktimers/3
+      46 OTHER   0  cpus 3     last 3  ksoftirqd/3
+      66 FIFO   50  cpus 0-3   last 1  watchdogd
+      85 FIFO   50  cpus 0-3   last 1  card0-crtc0
+
+-- user threads with a real-time policy
+     397 RR     10  cpus 0-1   last 1  JUCE MIDI Input (process 353 DeviceControlSe)
+    2702 RR     10  cpus 0     last 0  JUCE MIDI Input (process 2677 MPC 3 Main)
+    2703 RR     10  cpus 2     last 2  MIDI Out: Akai  (process 2677 MPC 3 Main)
+    2704 RR     10  cpus 2     last 2  MIDI Out: JUCE  (process 2677 MPC 3 Main)
+    2711 RR     20  cpus 0     last 0  AudioWorker0 (process 2677 MPC 3 Main)
+    2712 RR     20  cpus 1     last 1  AudioWorker1 (process 2677 MPC 3 Main)
+    2713 RR     20  cpus 2     last 2  AudioWorker2 (process 2677 MPC 3 Main)
+    2714 RR     20  cpus 3     last 3  AudioWorker3 (process 2677 MPC 3 Main)
+    2723 RR     10  cpus 2     last 2  Force Hardware (process 2677 MPC 3 Main)
+    2736 RR      1  cpus 1     last 1  FileIO (process 2677 MPC 3 Main)
+    2748 RR     20  cpus 3     last 3  Audio Processin (process 2677 MPC 3 Main)
+    2751 RR      1  cpus 0     last 0  JUCE Timer (process 2677 MPC 3 Main)
+
+-- ALSA substreams
+  card1 pcm0c sub0: RUNNING, rate 44100, period 128 frames -> 344.5 period interrupts/s
+  card1 pcm0p sub0: RUNNING, rate 44100, period 128 frames -> 344.5 period interrupts/s
+
+-- interrupts over 5 s
+  irq   aff   eff    /s cpu0  /s cpu1  /s cpu2  /s cpu3   total/s  thread     description
+  25    0-3   -       1002.1    169.3     73.8    553.3    1798.5  -          GIC-0 29 Level arch_timer
+  41    3     3          0.0      0.0      0.0    689.3     689.3  F50        GIC-0 32 Level ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+  42    3     3          0.0      0.0      0.0      0.0       0.0  F50        GIC-0 33 Level ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+  55    2     2          0.0      0.0     17.8      0.0      17.8  F50        GIC-0 56 Level ehci_hcd:usb2  <- EHCI: surface, SD card reader, drive bay
+  60    0-3   0         10.8      0.0      0.0      0.0      10.8  F5         GIC-0 65 Level dw-mci
+  61    0-3   0          3.0      0.0      0.0      0.0       3.0  F50        GIC-0 68 Level ff100000.saradc
+  69    0-3   0          2.0      0.0      0.0      0.0       2.0  F5         GIC-0 64 Level dw-mci
+  IPI0  -     -          0.0      0.0      0.0      0.0       0.0  -          CPU wakeup interrupts
+  IPI1  -     -          0.0      0.0      0.0      0.0       0.0  -          Timer broadcast interrupts
+  IPI2  -     -         12.8     16.2      0.0      1.6      30.5  -          Rescheduling interrupts
+  IPI3  -     -          2.6     41.9      0.0      0.0      44.5  -          Function call interrupts
+  IPI4  -     -          0.0      0.0      0.0      0.0       0.0  -          CPU stop interrupts
+  IPI5  -     -          2.0      0.0      0.0      0.0       2.0  -          IRQ work interrupts
+  IPI6  -     -          0.0      0.0      0.0      0.0       0.0  -          completion interrupts
+  Err   -     -          0.0      0.0      0.0      0.0       0.0  -          
+  (IRQ lines with no interrupts in the window and no mark are left out; F = SCHED_FIFO)
+
+-- audio DMA check: running substreams imply 689.1 period interrupts/s in total
+  IRQ 41: 689.3/s = 1.00 x the period rate
+  IRQ 42: 0.0/s = 0.00 x the period rate
+RESULT irqs audio_dma=41:F50:cpus3:689.3/s,42:F50:cpus3:0.0/s ehci=55:F50:cpus2:17.8/s pcm_period_irqs=689.1/s window=5.0s mpc=running
+exit 0 after 6 s
+== 2199.39 done
+
+## rt.sh stopped (MPC stopped about 1.8 minutes)
+== 2299.10 start, mode stopped; MPC pid '2677'
+kern-rt spike 1
+== 2299.60 stop acvs
+systemctl stop: exit 0
+== 2299.86 MPC gone after 0 s: pid ''
+== 2301.87 kern-rt irqs 5 (MPC stopped)
+kern-rt spike 1 irqs (read-only)
+kernel: 6.18.44-az01-2026-08-10-rt6 armv7l
+MPC: not running
+cpus online: 4; isolated: 2-3
+  cpu0: governor performance, cur 1800000 kHz
+  cpu1: governor performance, cur 1800000 kHz
+  cpu2: governor performance, cur 1800000 kHz
+  cpu3: governor performance, cur 1800000 kHz
+sched_rt_runtime_us 950000 / sched_rt_period_us 1000000
+CLOCK_MONOTONIC: resolution 1 ns; back-to-back reads p50 583 ns, max 875 ns
+
+-- IRQ threads: tid policy prio, allowed cpus, last cpu, name
+      71 FIFO   50  cpus 0     last 0  irq/39-ff250000.dma-controller
+      72 FIFO   50  cpus 0     last 0  irq/40-ff250000.dma-controller
+      73 FIFO   50  cpus 3     last 3  irq/41-ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+      74 FIFO   50  cpus 3     last 3  irq/42-ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+     206 FIFO   50  cpus 0     last 0  irq/43-ttyS0
+     116 FIFO   50  cpus 0     last 0  irq/44-ttyS2
+      77 FIFO   50  cpus 0     last 0  irq/46-ff940300.iommu
+      84 FIFO   50  cpus 0     last 0  irq/46-ff940000.vop
+      78 FIFO   50  cpus 0     last 0  irq/47-ff140000.i2c
+      79 FIFO   50  cpus 0     last 0  irq/48-ff160000.i2c
+      81 FIFO   50  cpus 0     last 0  irq/49-ff170000.i2c
+      82 FIFO   50  cpus 0     last 0  irq/50-ff650000.i2c
+      86 FIFO   50  cpus 0     last 0  irq/51-panfrost-gpu
+      87 FIFO   50  cpus 0     last 0  irq/52-panfrost-mmu
+      88 FIFO   50  cpus 0     last 0  irq/52-s-panfrost-mmu
+      89 FIFO   50  cpus 0     last 0  irq/53-panfrost-job
+      90 FIFO   50  cpus 0     last 0  irq/53-s-panfrost-job
+      94 FIFO   60  cpus 1     last 1  irq/54-ff580000.usb
+      96 FIFO   50  cpus 2     last 2  irq/55-ehci_hcd:usb2  <- EHCI: surface, SD card reader, drive bay
+      98 FIFO   50  cpus 0-3   last 1  irq/56-hym8563
+     111 FIFO   50  cpus 0-3   last 1  irq/57-ili2117
+      99 FIFO   50  cpus 0     last 0  irq/58-rockchip_thermal
+     100 FIFO   50  cpus 0     last 0  irq/59-ff800000.watchdog
+     103 FIFO    5  cpus 0     last 0  irq/60-dw-mci
+     104 FIFO   50  cpus 0     last 0  irq/61-ff100000.saradc
+     113 FIFO    5  cpus 0     last 0  irq/69-dw-mci
+     112 FIFO    5  cpus 0     last 0  irq/70-dw-mci
+     114 FIFO   50  cpus 0-3   last 0  irq/71-Power
+     211 FIFO   50  cpus 0     last 0  irq/72-ff920000.rga
+
+-- other kernel threads with a real-time policy, and ksoftirqd
+      14 OTHER   0  cpus 0     last 0  ksoftirqd/0
+      15 FIFO    1  cpus 0     last 0  ktimers/0
+      17 FIFO    1  cpus 0-3   last 1  rcu_preempt
+      18 FIFO    1  cpus 0-3   last 0  rcub/0
+      20 FIFO    1  cpus 0     last 0  rcuc/0
+      22 FIFO   99  cpus 0     last 0  migration/0
+      23 FIFO    1  cpus 0     last 0  irq_work/0
+      26 FIFO    1  cpus 1     last 1  irq_work/1
+      27 FIFO   99  cpus 1     last 1  migration/1
+      28 FIFO    1  cpus 1     last 1  rcuc/1
+      29 FIFO    1  cpus 1     last 1  ktimers/1
+      30 OTHER   0  cpus 1     last 1  ksoftirqd/1
+      34 FIFO    1  cpus 2     last 2  irq_work/2
+      35 FIFO   99  cpus 2     last 2  migration/2
+      36 FIFO    1  cpus 2     last 2  rcuc/2
+      37 FIFO    1  cpus 2     last 2  ktimers/2
+      38 OTHER   0  cpus 2     last 2  ksoftirqd/2
+      42 FIFO    1  cpus 3     last 3  irq_work/3
+      43 FIFO   99  cpus 3     last 3  migration/3
+      44 FIFO    1  cpus 3     last 3  rcuc/3
+      45 FIFO    1  cpus 3     last 3  ktimers/3
+      46 OTHER   0  cpus 3     last 3  ksoftirqd/3
+      66 FIFO   50  cpus 0-3   last 1  watchdogd
+      85 FIFO   50  cpus 0-3   last 1  card0-crtc0
+
+-- user threads with a real-time policy
+     397 RR     10  cpus 0-1   last 1  JUCE MIDI Input (process 353 DeviceControlSe)
+
+-- ALSA substreams
+  no open PCM substreams
+
+-- interrupts over 5 s
+  irq   aff   eff    /s cpu0  /s cpu1  /s cpu2  /s cpu3   total/s  thread     description
+  25    0-3   -        183.7    120.8     49.1      2.8     356.4  -          GIC-0 29 Level arch_timer
+  41    3     3          0.0      0.0      0.0      0.0       0.0  F50        GIC-0 32 Level ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+  42    3     3          0.0      0.0      0.0      0.0       0.0  F50        GIC-0 33 Level ffb20000.dma-controller  <- AUDIO DMA? (A30: presumed I2S DMA)
+  46    0-3   0         37.3      0.0      0.0      0.0      37.3  F50,F50    GIC-0 48 Level ff940300.iommu, ff940000.vop
+  55    2     2          0.0      0.0      2.4      0.0       2.4  F50        GIC-0 56 Level ehci_hcd:usb2  <- EHCI: surface, SD card reader, drive bay
+  60    0-3   0         65.5      0.0      0.0      0.0      65.5  F5         GIC-0 65 Level dw-mci
+  69    0-3   0          2.0      0.0      0.0      0.0       2.0  F5         GIC-0 64 Level dw-mci
+  70    0-3   0          3.2      0.0      0.0      0.0       3.2  F5         GIC-0 67 Level dw-mci
+  IPI0  -     -          0.0      0.0      0.0      0.0       0.0  -          CPU wakeup interrupts
+  IPI1  -     -          0.0      0.0      0.0      0.0       0.0  -          Timer broadcast interrupts
+  IPI2  -     -         22.6     57.7      0.6      0.0      80.9  -          Rescheduling interrupts
+  IPI3  -     -          4.8      4.0      0.0      0.0       8.8  -          Function call interrupts
+  IPI4  -     -          0.0      0.0      0.0      0.0       0.0  -          CPU stop interrupts
+  IPI5  -     -         10.6      0.4      0.4      0.2      11.6  -          IRQ work interrupts
+  IPI6  -     -          0.0      0.0      0.0      0.0       0.0  -          completion interrupts
+  Err   -     -          0.0      0.0      0.0      0.0       0.0  -          
+  (IRQ lines with no interrupts in the window and no mark are left out; F = SCHED_FIFO)
+
+-- audio DMA check: running substreams imply 0.0 period interrupts/s in total
+  IRQ 41: 0.0/s; no running substream to compare with
+  IRQ 42: 0.0/s; no running substream to compare with
+RESULT irqs audio_dma=41:F50:cpus3:0.0/s,42:F50:cpus3:0.0/s ehci=55:F50:cpus2:2.4/s pcm_period_irqs=0.0/s window=5.0s mpc=stopped
+exit 0 after 6 s
+== 2306.89 kern-rt join 10 spin (workers never sleep: cores 1 and 2 are starved below FIFO 79 for 10 s)
+kernel: 6.18.44-az01-2026-08-10-rt6 armv7l
+MPC: not running
+cpus online: 4; isolated: 2-3
+  cpu0: governor performance, cur 1800000 kHz
+  cpu1: governor performance, cur 1800000 kHz
+  cpu2: governor performance, cur 1800000 kHz
+  cpu3: governor performance, cur 1800000 kHz
+sched_rt_runtime_us 950000 / sched_rt_period_us 1000000
+CLOCK_MONOTONIC: resolution 1 ns; back-to-back reads p50 583 ns, max 584 ns
+calibration on core 3: 598.6 dummy iterations per us
+threads: leader core 3 FIFO 80; worker 1 core 1 FIFO 79; worker 2 core 2 FIFO 79;
+join spin: 10 s, 6891 blocks of 1451.25 us, 2 joins each, work 100 us per thread per join, workers never sleep
+                                             n      p50      p90      p99    p99.9   p99.99      max  (us)
+ join 1 (tracks), released after the leader's sleep to the block start:
+  release -> start, worker 1 (core 1)     6891     0.87     0.88     1.17     3.50     3.79     3.79  >10us: 0
+  release -> start, worker 2 (core 2)     6891     0.87     0.88     1.17     3.21     3.50     3.50  >10us: 0
+  last finish -> leader sees it           6891     0.58     0.88     1.17     1.17     1.46     1.46  >10us: 0
+  join overhead (elapsed - longest)       6891     1.46     1.46     2.04     2.04     4.96     4.96  >10us: 0
+ join 2 (buses), released right after join 1:
+  release -> start, worker 1 (core 1)     6891     0.87     0.88     1.17     3.50     4.38     4.38  >10us: 0
+  release -> start, worker 2 (core 2)     6891     0.87     0.88     1.17     3.50     4.67     4.67  >10us: 0
+  last finish -> leader sees it           6891     0.58     0.88     1.17     1.17     4.38     4.38  >10us: 0
+  join overhead (elapsed - longest)       6891     1.46     1.46     2.04     4.67     5.25     5.25  >10us: 0
+ both joins:
+  join overhead, every join              13782     1.46     1.46     2.04     2.33     5.25     5.25  >10us: 0
+  overhead per block (2 joins)            6891     2.92     3.21     3.50     6.12     6.71     6.71  >20us: 0
+  leader wake-up jitter per block         6891     5.34     5.64     6.68    11.53    14.43    14.43  >50us: 0
+ paths: leader wait spin-hit 13782 / futex 0, futex wakes issued 0, leader finished last 3142 of 13782
+        worker 1 wait spin-hit 13783 / futex 0
+        worker 2 wait spin-hit 13783 / futex 0
+ work (nominal 100 us): max leader 107.0, worker 1 121.3, worker 2 107.0 us; stretched by > 20 us: leader 0, worker 1 1, worker 2 0
+ spin stalls (> 20 us between two clock reads): leader 0 (max 0.6 us), worker 1 3 (max 606.6 us), worker 2 0 (max 12.8 us)
+ block overruns (block ended after the next deadline): 0
+RESULT join mode=spin spin_us=inf work_us=100 blocks=6891 joins=13782 overhead_us p50=1.46 p99=2.04 p99.9=2.33 max=5.25 per_block_p99.9=6.12us (0.42% of 1451 us) overruns=0 stuck=0 mpc=stopped rt=FIFO A46(<10us/join at p99.9)=holds
+exit 0 after 11 s
+== 2316.95 kern-rt join 60 spinfutex
+kernel: 6.18.44-az01-2026-08-10-rt6 armv7l
+MPC: not running
+cpus online: 4; isolated: 2-3
+  cpu0: governor performance, cur 1800000 kHz
+  cpu1: governor performance, cur 1800000 kHz
+  cpu2: governor performance, cur 1800000 kHz
+  cpu3: governor performance, cur 1800000 kHz
+sched_rt_runtime_us 950000 / sched_rt_period_us 1000000
+CLOCK_MONOTONIC: resolution 1 ns; back-to-back reads p50 583 ns, max 584 ns
+calibration on core 3: 598.6 dummy iterations per us
+threads: leader core 3 FIFO 80; worker 1 core 1 FIFO 79; worker 2 core 2 FIFO 79;
+join spinfutex: 60 s, 41344 blocks of 1451.25 us, 2 joins each, work 100 us per thread per join, spin 20 us then futex
+                                             n      p50      p90      p99    p99.9   p99.99      max  (us)
+ join 1 (tracks), released after the leader's sleep to the block start:
+  release -> start, worker 1 (core 1)    41344     7.29     7.88    10.21    15.75    23.04    28.87  >10us: 423
+  release -> start, worker 2 (core 2)    41344     7.00     7.87     8.46    12.25    14.00    17.79  >10us: 261
+  last finish -> leader sees it          41344     0.88     0.88     1.17     1.17     6.12     7.87  >10us: 0
+  join overhead (elapsed - longest)      41344     8.46     8.75    10.21    16.62    20.71    27.12  >10us: 438
+ join 2 (buses), released right after join 1:
+  release -> start, worker 1 (core 1)    41344     0.88     0.88     1.17     1.75     6.71     8.17  >10us: 0
+  release -> start, worker 2 (core 2)    41344     0.88     0.88     1.17     1.17     5.83     7.58  >10us: 0
+  last finish -> leader sees it          41344     0.58     0.88     1.17     1.17     5.83     6.12  >10us: 0
+  join overhead (elapsed - longest)      41344     1.46     1.75     2.04     5.25     7.58     9.04  >10us: 0
+ both joins:
+  join overhead, every join              82688     6.42     8.75     9.33    14.29    20.41    27.12  >10us: 438
+  overhead per block (2 joins)           41344     9.91    10.21    12.25    18.37    22.16    35.58  >20us: 20
+  leader wake-up jitter per block        41344     5.74     7.07     7.64    12.62    17.83    26.66  >50us: 0
+ paths: leader wait spin-hit 82687 / futex 1, futex wakes issued 41345, leader finished last 5733 of 82688
+        worker 1 wait spin-hit 41345 / futex 41344
+        worker 2 wait spin-hit 41344 / futex 41345
+ work (nominal 100 us): max leader 109.9, worker 1 113.2, worker 2 110.5 us; stretched by > 20 us: leader 0, worker 1 0, worker 2 0
+ spin stalls (> 20 us between two clock reads): leader 0 (max 9.6 us), worker 1 0 (max 12.5 us), worker 2 0 (max 9.6 us)
+ block overruns (block ended after the next deadline): 0
+RESULT join mode=spinfutex spin_us=20 work_us=100 blocks=41344 joins=82688 overhead_us p50=6.42 p99=9.33 p99.9=14.29 max=27.12 per_block_p99.9=18.37us (1.27% of 1451 us) overruns=0 stuck=0 mpc=stopped rt=FIFO A46(<10us/join at p99.9)=fails
+exit 0 after 61 s
+== 2377.10 kern-rt join 30 futex
+kernel: 6.18.44-az01-2026-08-10-rt6 armv7l
+MPC: not running
+cpus online: 4; isolated: 2-3
+  cpu0: governor performance, cur 1800000 kHz
+  cpu1: governor performance, cur 1800000 kHz
+  cpu2: governor performance, cur 1800000 kHz
+  cpu3: governor performance, cur 1800000 kHz
+sched_rt_runtime_us 950000 / sched_rt_period_us 1000000
+CLOCK_MONOTONIC: resolution 1 ns; back-to-back reads p50 583 ns, max 46371 ns
+calibration on core 3: 598.6 dummy iterations per us
+threads: leader core 3 FIFO 80; worker 1 core 1 FIFO 79; worker 2 core 2 FIFO 79;
+join futex: 30 s, 20672 blocks of 1451.25 us, 2 joins each, work 100 us per thread per join, spin 0 us then futex
+                                             n      p50      p90      p99    p99.9   p99.99      max  (us)
+ join 1 (tracks), released after the leader's sleep to the block start:
+  release -> start, worker 1 (core 1)    20672     7.58     8.17    10.21    15.46    21.29    22.46  >10us: 209
+  release -> start, worker 2 (core 2)    20672     6.71     7.87     8.46    11.96    13.42    16.33  >10us: 102
+  last finish -> leader sees it          20672     7.00     8.17     8.75    12.25    13.12    14.87  >10us: 115
+  join overhead (elapsed - longest)      20672    14.87    15.17    17.50    21.87    25.08    29.46  >10us: 18222
+ join 2 (buses), released right after join 1:
+  release -> start, worker 1 (core 1)    20672     6.12     6.42     9.92    13.12    15.16    16.92  >10us: 141
+  release -> start, worker 2 (core 2)    20672     5.25     6.42    10.21    11.67    13.12    14.00  >10us: 216
+  last finish -> leader sees it          20672     2.62     7.88     8.46    11.66    13.42    14.00  >10us: 48
+  join overhead (elapsed - longest)      20672     8.75    14.29    18.37    20.12    23.33    24.21  >10us: 6396
+ both joins:
+  join overhead, every join              41344    13.71    15.16    18.08    21.00    24.50    29.46  >10us: 24618
+  overhead per block (2 joins)           20672    23.62    28.87    31.50    36.75    41.12    45.49  >20us: 20039
+  leader wake-up jitter per block        20672     5.92     7.30     7.89    11.91    17.69    22.53  >50us: 0
+ paths: leader wait spin-hit 33 / futex 41311, futex wakes issued 41344, leader finished last 18 of 41344
+        worker 1 wait spin-hit 44 / futex 41301
+        worker 2 wait spin-hit 25 / futex 41320
+ work (nominal 100 us): max leader 109.7, worker 1 116.7, worker 2 108.5 us; stretched by > 20 us: leader 0, worker 1 0, worker 2 0
+ spin stalls (> 20 us between two clock reads): leader 0 (max 5.8 us), worker 1 0 (max 9.6 us), worker 2 0 (max 5.8 us)
+ block overruns (block ended after the next deadline): 0
+RESULT join mode=futex spin_us=0 work_us=100 blocks=20672 joins=41344 overhead_us p50=13.71 p99=18.08 p99.9=21.00 max=29.46 per_block_p99.9=36.75us (2.53% of 1451 us) overruns=0 stuck=0 mpc=stopped rt=FIFO A46(<10us/join at p99.9)=fails
+exit 0 after 31 s
+== 2407.20 kernel messages (rcu, throttling, usb) since boot, last 15
+usb 2-1.5: Manufacturer: Akai Pro
+usb 2-1.3: new high-speed USB device number 4 using ehci-platform
+usb 2-1.3: New USB device found, idVendor=09e8, idProduct=703b, bcdDevice=29.55
+usb 2-1.3: New USB device strings: Mfr=3, Product=4, SerialNumber=2
+usb 2-1.3: Product: MPC SD Card
+usb 2-1.3: Manufacturer: Akai
+usb 2-1.3: SerialNumber: [redacted]
+usb-storage 2-1.3:1.0: USB Mass Storage device detected
+scsi host0: usb-storage 2-1.3:1.0
+usb 2-1.4: new high-speed USB device number 5 using ehci-platform
+usb 2-1.4: New USB device found, idVendor=152d, idProduct=0578, bcdDevice= 1.06
+usb 2-1.4: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+usb 2-1.4: Product: USB to ATA/ATAPI Bridge
+usb 2-1.4: Manufacturer: JMicron
+usb 2-1.4: SerialNumber: [redacted]
+== 2407.21 EXIT trap
+== 2407.22 kern-rt irqrestore (no-op unless irqtest left values changed)
+irqrestore: no /tmp/kern-rt-irq.state, nothing to restore
+irqrestore exit 0
+== 2407.22 restart acvs
+systemctl start: exit 0
+
+## rt.sh irqtest (MPC stopped about 15 s)
+== 2433.45 start, mode irqtest; MPC pid '3243'
+kern-rt spike 1
+== 2433.96 irqtest plan (read-only, before anything stops)
+kern-rt spike 1 irqtest (plan only, nothing is changed)
+plan (a reboot also resets every value):
+  IRQ 41 (GIC-0 32 Level ffb20000.dma-controller)  <- AUDIO DMA? (A30: presumed I2S DMA)
+    affinity 3 (effective 3) -> 3
+    thread 73 irq/41-ffb20000.dma-controller: FIFO 50 (cpus 3) -> FIFO 85
+  IRQ 42 (GIC-0 33 Level ffb20000.dma-controller)  <- AUDIO DMA? (A30: presumed I2S DMA)
+    affinity 3 (effective 3) -> 3
+    thread 74 irq/42-ffb20000.dma-controller: FIFO 50 (cpus 3) -> FIFO 85
+  then: join spinfutex for 10 s (leader FIFO 80 on core 3, workers FIFO 79 on cores 1 and 2), then restore and read back
+RESULT irqtest plan-only targets=2 threads=2; run with --apply (as root, MPC stopped) to apply
+exit 0
+== 2433.97 stop acvs
+systemctl stop: exit 0
+== 2434.23 MPC gone after 0 s: pid ''
+== 2436.24 kern-rt irqtest --apply 
+kern-rt spike 1 irqtest (APPLY)
+plan (a reboot also resets every value):
+  IRQ 41 (GIC-0 32 Level ffb20000.dma-controller)  <- AUDIO DMA? (A30: presumed I2S DMA)
+    affinity 3 (effective 3) -> 3
+    thread 73 irq/41-ffb20000.dma-controller: FIFO 50 (cpus 3) -> FIFO 85
+  IRQ 42 (GIC-0 33 Level ffb20000.dma-controller)  <- AUDIO DMA? (A30: presumed I2S DMA)
+    affinity 3 (effective 3) -> 3
+    thread 74 irq/42-ffb20000.dma-controller: FIFO 50 (cpus 3) -> FIFO 85
+  then: join spinfutex for 10 s (leader FIFO 80 on core 3, workers FIFO 79 on cores 1 and 2), then restore and read back
+recorded the old values in /tmp/kern-rt-irq.state
+  irq 41: affinity -> 3: now 3 (effective 3): ok
+  thread 73 irq/41-ffb20000.dma-controller: -> FIFO 85: now FIFO 85: ok
+  irq 42: affinity -> 3: now 3 (effective 3): ok
+  thread 74 irq/42-ffb20000.dma-controller: -> FIFO 85: now FIFO 85: ok
+calibration on core 3: 598.6 dummy iterations per us
+threads: leader core 3 FIFO 80; worker 1 core 1 FIFO 79; worker 2 core 2 FIFO 79;
+join spinfutex: 10 s, 6891 blocks of 1451.25 us, 2 joins each, work 100 us per thread per join, spin 20 us then futex
+                                             n      p50      p90      p99    p99.9   p99.99      max  (us)
+ join 1 (tracks), released after the leader's sleep to the block start:
+  release -> start, worker 1 (core 1)     6891     7.00     8.17    10.50    15.17    19.83    19.83  >10us: 79
+  release -> start, worker 2 (core 2)     6891     6.71     7.87     8.46    12.25    13.71    13.71  >10us: 33
+  last finish -> leader sees it           6891     0.88     0.88     1.17     1.46     7.29     7.29  >10us: 0
+  join overhead (elapsed - longest)       6891     8.46     9.04    10.50    16.04    20.71    20.71  >10us: 84
+ join 2 (buses), released right after join 1:
+  release -> start, worker 1 (core 1)     6891     0.87     0.88     1.17     4.96     8.17     8.17  >10us: 0
+  release -> start, worker 2 (core 2)     6891     0.88     0.88     1.17     1.46     5.54     5.54  >10us: 0
+  last finish -> leader sees it           6891     0.58     0.88     1.17     1.17     5.54     5.54  >10us: 0
+  join overhead (elapsed - longest)       6891     1.46     1.75     2.04     5.25     8.75     8.75  >10us: 0
+ both joins:
+  join overhead, every join              13782     6.42     8.75     9.33    14.00    18.37    20.71  >10us: 84
+  overhead per block (2 joins)            6891     9.91    10.50    12.54    17.50    22.46    22.46  >20us: 1
+  leader wake-up jitter per block         6891     5.72     7.03     7.58    12.35    18.07    18.07  >50us: 0
+ paths: leader wait spin-hit 13782 / futex 0, futex wakes issued 6891, leader finished last 1002 of 13782
+        worker 1 wait spin-hit 6892 / futex 6891
+        worker 2 wait spin-hit 6892 / futex 6891
+ work (nominal 100 us): max leader 111.4, worker 1 114.6, worker 2 112.0 us; stretched by > 20 us: leader 0, worker 1 0, worker 2 0
+ spin stalls (> 20 us between two clock reads): leader 0 (max 5.8 us), worker 1 1 (max 20.4 us), worker 2 0 (max 8.2 us)
+ block overruns (block ended after the next deadline): 0
+RESULT join mode=spinfutex spin_us=20 work_us=100 blocks=6891 joins=13782 overhead_us p50=6.42 p99=9.33 p99.9=14.00 max=20.71 per_block_p99.9=17.50us (1.21% of 1451 us) overruns=0 stuck=0 mpc=stopped rt=FIFO A46(<10us/join at p99.9)=fails
+  irq 41 during the join: cpu0 +0 cpu1 +0 cpu2 +0 cpu3 +0
+  irq 42 during the join: cpu0 +0 cpu1 +0 cpu2 +0 cpu3 +0
+  thread 73 irq/41-ffb20000.dma-controller: allowed cpus now 3 (follows the IRQ's affinity when it next fires)
+  thread 74 irq/42-ffb20000.dma-controller: allowed cpus now 3 (follows the IRQ's affinity when it next fires)
+restore:
+  irq 41: restore affinity 3 -> now 3: ok
+  thread 73 irq/41-ffb20000.dma-controller: restore FIFO 50 -> now FIFO 50: ok
+  irq 42: restore affinity 3 -> now 3: ok
+  thread 74 irq/42-ffb20000.dma-controller: restore FIFO 50 -> now FIFO 50: ok
+irqrestore: 4 entries restored and read back; /tmp/kern-rt-irq.state removed
+RESULT irqtest set=ok join=ok restore=ok prio=85 cpu=3 targets=2
+exit 0 after 11 s
+== 2446.31 kernel messages (rcu, throttling, usb) since boot, last 15
+usb 2-1.5: Manufacturer: Akai Pro
+usb 2-1.3: new high-speed USB device number 4 using ehci-platform
+usb 2-1.3: New USB device found, idVendor=09e8, idProduct=703b, bcdDevice=29.55
+usb 2-1.3: New USB device strings: Mfr=3, Product=4, SerialNumber=2
+usb 2-1.3: Product: MPC SD Card
+usb 2-1.3: Manufacturer: Akai
+usb 2-1.3: SerialNumber: [redacted]
+usb-storage 2-1.3:1.0: USB Mass Storage device detected
+scsi host0: usb-storage 2-1.3:1.0
+usb 2-1.4: new high-speed USB device number 5 using ehci-platform
+usb 2-1.4: New USB device found, idVendor=152d, idProduct=0578, bcdDevice= 1.06
+usb 2-1.4: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+usb 2-1.4: Product: USB to ATA/ATAPI Bridge
+usb 2-1.4: Manufacturer: JMicron
+usb 2-1.4: SerialNumber: [redacted]
+== 2446.32 EXIT trap
+== 2446.33 kern-rt irqrestore (no-op unless irqtest left values changed)
+irqrestore: no /tmp/kern-rt-irq.state, nothing to restore
+irqrestore exit 0
+== 2446.34 restart acvs
+systemctl start: exit 0

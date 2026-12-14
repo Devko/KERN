@@ -1,0 +1,139 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>*{margin:0;padding:0}html,body{width:1280px;height:800px;overflow:hidden;background:#000}</style>
+<script src="phos.js"></script></head><body><script>
+boot(() => {
+header({mode: "NOTE", focus: {n: "ENV AMT", q: "Q3  BASS", val: "-22", v: .33, bip: true}, bar: "013.4", beat: 3});
+const T = 6, TR = TRACKS[T], COL = tcol(TR.c);
+const ON = trigs(T, 1);                               // pattern A2 GROOVE
+const PH = 15, PLAYED = 14;                           // scan line on step 16; step 15 just sounded
+const COND = {14: "F", 27: "1ST", 30: "3:4"};
+const PROB = {29: 40};
+const RTRG = {8: 3, 24: 4};
+const MICRO = {3: 8, 11: -6, 19: 12, 16: -3};
+const GLEN = {0: 6, 16: 7};                           // gate length in 1/4 steps (4 = one step)
+const LOCKS = {3: 1, 11: 1, 19: 1, 27: 1, 14: 2, 30: 1, 8: 1};
+
+// ---------------------------------------------------------------- track line
+rect(16, 70, 6, 34, COL);
+txt(f13(3), TR.n, 32, 100, L6);
+let mx = 132;
+for (const [v, l] of [["VA MONO", ""], ["32", "STEPS"], ["11", "TRIGS"], ["7", "LOCKS"]]) {
+  mx = txt(F7, v, mx, 100, L5) + 6; if (l) mx = txt(F7, l, mx, 100, L3) + 6; mx += 10;
+}
+// pattern in this track's page
+txt(F7, "PATTERN", 500, 80, L3);
+rect(500, 88, 8, 16, pcol(1)); txt(F13, "A2 GROOVE", 516, 104, L5);
+// arp
+txt(F7, "ARP", 668, 80, L3);
+let ax = chip(F7, "ON", 668, 102, L5, "#000", 4) + 10;
+for (const [w, c] of [["UPDOWN", L5], ["1/16", L5], ["2 OCT", L5], ["LATCH", L6]]) ax = txt(F7, w, ax, 102, c) + 12;
+(() => { const kx = ax + 4, w = 6, held = [5, 8, 12];
+  for (let i = 0; i < 14; ++i) { if (held.includes(i)) rect(kx + i * w, 76, w - 1, 28, L6); else frame(kx + i * w, 76, w, 28, L3); }
+  [0, 1, 3, 4, 5, 7, 8, 10, 11, 12].forEach(i => rect(kx + i * w + 4, 76, 4, 16, L2)); })();
+// track select: sixteen identity marks, the current one framed
+txt(F7, "TRACK", 1264 - 16 * 12, 78, L3);
+txt(F7, "7 OF 16", 1264, 78, L5, "r");
+for (let i = 0; i < 16; ++i) {
+  const c = i < 8 ? tcol(TRACKS[i].c) : tcol(BANK2[i - 8]), x = 1264 - 16 * 12 + i * 12;
+  if (i == T) { frame(x - 3, 84, 14, 26, L6, 2); rect(x, 87, 8, 20, c); }
+  else rect(x, 90, 8, 14, i < 8 ? c : P(.25));
+}
+hline(16, 116, 1248, L1);
+
+// ---------------------------------------------------------------- 2 x 16 steps
+const CX0 = 64, CW = 66, RY = [124, 270], CH = 112;
+const cx = i => CX0 + (i % 16) * 72 + Math.floor((i % 16) / 4) * 14;
+const cy = i => RY[i >> 4];
+const dither = (() => { const c = document.createElement("canvas"); c.width = c.height = 2 * (window.devicePixelRatio || 1);
+  const g = c.getContext("2d"); const d = window.devicePixelRatio || 1; g.fillStyle = L3; g.fillRect(0, 0, d, d); g.fillRect(d, d, d, d); return c; })();
+[0, 1].forEach(r => { txt(F7, "BAR", 18, RY[r] + 56, L3); txt(F13x3, String(r + 1), 22, RY[r] + 92, r == 0 ? L5 : L3); });
+for (let i = 0; i < 32; ++i) {
+  const x = cx(i), y = cy(i) + 18, fl = y + CH - 18, on = ON.includes(i);   // fl: the floor
+  const beat = i % 4 == 0, ago = PH - i;
+  txt(F7, String(i + 1).padStart(2, "0"), x, cy(i) + 10, i == PH ? L6 : beat ? L4 : L3);
+  // floor: the cell's baseline, brighter for the last beat (persistence = time just passed)
+  hline(x, fl, CW, L2);
+  if (ago >= 0 && ago < 4 && i >> 4 == PH >> 4) hline(x, fl, CW, P(.9 - ago * .2), 2);
+  rect(x, fl + 2, beat ? 2 : 1, beat ? 6 : 3, beat ? L3 : L2);
+  if (!on) continue;
+  const v = vel(T, i), hmax = CH - 52, h = Math.round(hmax * v / 127);
+  const hot = i == PLAYED, recent = ago > 0 && ago < 4;
+  // velocity: a level block on the floor, dim fill + bright top edge (the OLED bar, upright)
+  if (PROB[i]) { C.fillStyle = C.createPattern(dither, "repeat"); C.save(); C.scale(1 / (window.devicePixelRatio || 1), 1 / (window.devicePixelRatio || 1));
+    const d = window.devicePixelRatio || 1; C.fillRect(x * d, (fl - h) * d, CW * d, h * d); C.restore(); }
+  else rect(x, fl - h, CW, h, hot ? P(.26) : P(.10));
+  const cap = hot ? COL : recent ? L6 : L5;
+  if (RTRG[i]) { const n = RTRG[i], sw = (CW - (n - 1) * 4) / n; for (let k = 0; k < n; ++k) rect(Math.round(x + k * (sw + 4)), fl - h, Math.round(sw), 3, cap); }
+  else rect(x, fl - h, CW, 3, cap);
+  // gate longer than a step: the edge runs on as a tie along the floor
+  if (GLEN[i] > 4) dotted(x + CW, fl - h, Math.round((GLEN[i] - 4) / 4 * 72), L4, 4, 2, 2);
+  // note, lock, condition, probability
+  txt(F13, nn(bassNote(i)), x + 3, y + 22, hot ? L6 : L6);
+  if (LOCKS[i]) diamond(x + CW - 8, y + 13, 5, L6);
+  let tx = x + 3;
+  if (COND[i]) tx = chip(F7, COND[i], tx, y + 44, L5, "#000", 3) + 4;
+  if (PROB[i]) txt(F7, PROB[i] + "%", tx, y + 44, L6);
+  // micro-timing: an offset needle under the floor
+  if (MICRO[i]) { const c = x + CW / 2, d = Math.round(MICRO[i] / 23 * 36); rect(Math.min(c, c + d), fl + 9, Math.abs(d), 1, L4); rect(c + d - 1, fl + 6, 2, 7, L6); }
+}
+// scan line on step 16 (the cell's left third: where in the step we are)
+(() => { const x = cx(PH) + 20, y = cy(PH); vline(x, y + 14, CH + 2, L6); rect(x - 4, y + 14, 9, 2, L6); })();
+hline(16, 414, 1248, L1);
+
+// ---------------------------------------------------------------- lock lanes
+const LANES = [
+  {n: "SUB", base: .63, baseS: "63%", fmt: v => Math.round(v * 100) + "%", locks: {14: .9}},
+  {n: "CUTOFF", base: .22, baseS: "91Hz", fmt: v => { const f = 20 * Math.pow(1000, v); return f >= 1000 ? (f / 1000).toFixed(1) + "k" : Math.round(f) + ""; },
+   locks: {3: .78, 11: .70, 19: .85, 27: .66}},
+  {n: "RESO", base: .65, baseS: "82", fmt: v => String(Math.round(v * 127)), locks: {8: .79, 14: .82, 30: .75}},
+];
+txt(F7, "LOCK LANES", 16, 438, L4); txt(F7, "3", 128, 438, L5);
+const PX0 = 196, PP = 22;
+const px = i => PX0 + i * PP + Math.floor(i / 4) * 2;
+for (let i = 0; i < 32; i += 4) txt(F7, String(i + 1), px(i), 438, i % 16 == 0 ? L4 : L3);
+const LANE_Y = [450, 526, 602], LANE_H = 72;
+LANES.forEach((L, k) => {
+  const y0 = LANE_Y[k], n = Object.keys(L.locks).length;
+  diamond(22, y0 + 23, 4, L6);
+  txt(F13, L.n, 34, y0 + 30, L5);
+  txt(F7, `${n} LOCK${n > 1 ? "S" : ""}`, 34, y0 + 50, L3);
+  txt(F7, "BASE " + L.baseS, 34, y0 + 66, L3);
+  const top = y0 + 14, bot = y0 + LANE_H - 10;
+  const Y = v => Math.round(bot - v * (bot - top));
+  const by = Y(L.base);
+  dotted(PX0 - 6, by, px(31) + 16 - PX0 + 12, L3, 4, 2, 1);           // the base value: the OLED's rail
+  for (let i = 0; i < 32; ++i) {
+    const x = px(i) + 8, v = L.locks[i];
+    rect(x - 1, bot + 6, 2, i % 4 == 0 ? 4 : 2, i % 4 == 0 ? L3 : L2);
+    if (v === undefined) { if (ON.includes(i)) rect(x - 2, by - 2, 4, 4, L3); continue; }
+    const vy = Y(v);
+    rect(x - 1, Math.min(vy, by), 2, Math.abs(vy - by), L4);          // the deviation from base
+    rect(x - 6, vy - 1, 12, 3, i == PLAYED ? COL : L6);               // the locked value
+    txt(F7, L.fmt(v), x, vy < by ? vy - 6 : vy + 16, i == PLAYED ? L6 : L5, "c");
+  }
+  vline(px(PH) + 4, y0 + 6, LANE_H - 6, L6);
+  if (k < 2) hline(16, y0 + LANE_H + 2, 904, L1);
+});
+
+// ---------------------------------------------------------------- held step: the instruction
+vline(936, 424, 256, L1);
+const HX = 956;
+txt(F7, "HELD STEP", HX, 438, L4); txt(F7, "NONE", 1264, 438, L3, "r");
+txt(F13, "HOLD A STEP", HX, 480, L5);
+["Pad or long press on a step,", "then turn a Q-Link to lock", "a parameter to it."].forEach((l, i) => txt(F7, l, HX, 512 + i * 22, L4));
+["TRIG bank: condition, retrig,", "micro-timing, probability."].forEach((l, i) => txt(F7, l, HX, 600 + i * 22, L3));
+
+// ---------------------------------------------------------------- strip
+strip({title: "BASS", col: COL, banks: ["SOUND", "FILTER/AMP", "FX/SENDS", "TRIG"], bank: 1, touch: 2,
+  cells: [
+    {n: "CUTOFF", val: "91Hz", v: .22, scenes: [["A", .12], ["B", .88]]},
+    {n: "RESO", val: "82", v: .65},
+    {n: "ENV AMT", val: "-22", v: .33, bip: 1},
+    {n: "TYPE", val: "LP24", choice: [0, 4]},
+    {n: "ATTACK", val: "5ms", v: .05},
+    {n: "DECAY", val: "125ms", v: .35, scenes: [["A", .25], ["B", .6]]},
+    {n: "SUSTAIN", val: "60", v: .47},
+    {n: "RELEASE", val: "180ms", v: .3},
+  ]});
+});
+</script></body></html>

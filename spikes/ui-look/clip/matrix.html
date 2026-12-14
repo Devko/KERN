@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 1. The session matrix: 8 tracks x 8 scenes = the pads, LAUNCH 1-8 = the scene column,
+//    the track assign row (CLIP STOP) under the columns. Scene 2 GROOVE plays; LEAD plays a clip of scene 3.
+cheader({mode: "CLIP", pads: "LAUNCH CLIPS", bar: "019.3", beat: 2});
+const POS = 18.6; // bars since the top
+const prog = len => (POS % len) / len;
+const cells = {};
+for (let t = 0; t < 8; ++t) { const c = clipOf(t, 1); if (c) cells[`${t},1`] = {play: prog(c.len)}; }
+cells["6,2"] = {play: prog(clipOf(6, 2).len)};
+cells["4,1"].sel = true;
+matrix({cells, scenePlay: 1, selTrack: 4, muted: [2], armed: [7], assign: "CLIP STOP",
+        levels: [.82, .64, .5, .7, .76, .58, .66, .0]});
+cstrip({title: "BASS · ROOT · SOUND", col: PAL[4], banks: ["CLIP", "SOUND", "FX / SENDS"], bankOn: 1, cells: [
+  {n: "CUTOFF", v: .58, val: "1.2k"}, {n: "RESO", v: .44, val: "44"}, {n: "ENV AMT", v: .38, val: "-22", bip: true},
+  {n: "DECAY", v: .52, val: "240ms"}, {n: "DRIVE", v: .3, val: "30"}, {n: "SUB", v: .46, val: "46"},
+  {n: "GLIDE", v: .2, val: "20"}, {n: "LEVEL", v: .8, val: "-1.2"}]});
+</script></body></html>

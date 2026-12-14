@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 4: BASS's cutoff was turned down to 91 Hz by mistake. SHIFT + touch Q1: back to the value saved
+// in the project (proposed, 11 §4 item 8, decision D4; today SHIFT + touch = the parameter's default).
+hdr({mode: "SHIFT", pads: "STEP SEQ", project: "LIVE SET 12-12", dirty: true, playing: true, bar: "021.1"});
+lanes({pos: 3, sel: 6});
+nowCard({nowName: "GROOVE", nowSlot: "A2", nowCol: PAL[6], nextLabel: "NEXT · SONG 04/08 · A3 · AT BAR 25", nextName: "BREAK", nextCol: PAL[10], ring: {n: 8, left: 3, label: "3"}});
+patternGrid({now: 1, next: 2});
+scenes();
+perfButtons();
+// The knob card (as built: drops out of the header over the tabs), with the proposed SAVED chip.
+const kc = add(document.body, "div", "float", "left:262px;top:6px;width:440px;height:52px;border-radius:12px;z-index:4");
+add(kc, "div", "", `position:absolute;left:12px;top:9px;width:4px;height:34px;border-radius:2px;background:${PAL[4]};box-shadow:0 0 8px ${PAL[4]}`);
+add(kc, "div", "", "position:absolute;left:24px;top:6px;font-size:16px;font-weight:700", "CUTOFF");
+add(kc, "div", "", "position:absolute;left:24px;top:28px;height:16px;padding:0 6px;border-radius:4px;background:#EEF0F3;color:#0A0C0F;font-size:10px;font-weight:700;letter-spacing:.08em;display:flex;align-items:center", "SAVED");
+add(kc, "div", "mono", "position:absolute;left:112px;top:4px;font-size:34px;font-weight:700", "420Hz");
+add(kc, "div", "", "position:absolute;left:270px;top:25px;width:150px;height:4px;border-radius:2px;background:#262B33");
+add(kc, "div", "", `position:absolute;left:270px;top:25px;width:${150 * .55}px;height:4px;border-radius:2px;background:${PAL[4]};box-shadow:0 0 8px ${PAL[4]}`);
+add(kc, "div", "", `position:absolute;left:${270 + 150 * .2 - 4}px;top:21px;width:8px;height:12px;border-radius:2px;box-shadow:inset 0 0 0 1.5px #9AA3AE`);
+add(kc, "div", "mono", `position:absolute;left:${270 + 150 * .2 - 14}px;top:36px;font-size:9px;color:#9AA3AE`, "91Hz");
+toast("BASS CUTOFF BACK TO SAVED 420 Hz", PAL[4], 66);
+const cells = [
+  {n: "CUTOFF", v: .55, val: "420Hz", ghost: .2}, {n: "RESO", v: .58, val: "58"}, {n: "ENV AMT", v: .39, val: "-22", bip: true}, {n: "TYPE", v: .3, val: "LP24"},
+  {n: "ATTACK", v: .05, val: "5ms"}, {n: "DECAY", v: .45, val: "125ms"}, {n: "SUSTAIN", v: .6, val: "60"}, {n: "RELEASE", v: .4, val: "180ms"}];
+stripPrompt("BASS · FILTER / AMP", PAL[4], cells, {pill: "SHIFT + Q1", tone: "hand", text: "back to the saved value", ctx: "UNDO RETURNS TO 91 Hz · DEFAULT: LONG PRESS ON THE SCREEN"}, {touch: 0, bank: 1});
+document.querySelector(".qcell.touch").style.top = "23px";   // the built rise is 3 px, clear of the prompt
+panel({n: 4, title: "A live sound pulled back: SHIFT + touch Q1 = the value as saved",
+  hands: "STEP SEQ, BASS selected. Q1 (CUTOFF) was turned from 420 Hz to 91 Hz by mistake. Hold SHIFT, touch Q1: back to 420 Hz, one undo step.",
+  gap: "GAP 8 · D4",
+  pads: stepSeqPads(6, .8), launch: LAUNCH_STEP,
+  leds: [["PLAY", "on", GREEN], ["SHIFT", "on"], ["UNDO", "dim"], ["STEP SEQ", "on"], ["KNOBS", "on"], ["SAVE", "on"], ["TAP TEMPO", "dim"], ["STOP ALL", "dim"], ["MENU", "dim"]],
+  oleds: [{n: "CUTOFF", tag: "FILTER/AMP", v: "420Hz", bar: .55, chip: "SAVED", chipInv: true, frame: true, inv: true},
+          {n: "RESO", tag: "FILTER/AMP", v: "58", bar: .58}, {n: "ENV AMT", tag: "FILTER/AMP", v: "-22", bar: .39}, {n: "TYPE", tag: "FILTER/AMP", v: "LP24", bar: .3},
+          {n: "ATTACK", tag: "FILTER/AMP", v: "5ms", bar: .05}, {n: "DECAY", tag: "FILTER/AMP", v: "125ms", bar: .45}, {n: "SUSTAIN", tag: "FILTER/AMP", v: "60", bar: .6}, {n: "RELEASE", tag: "FILTER/AMP", v: "180ms", bar: .4}],
+  note: "Q1's OLED: framed (touched, G9), header inverted (SHIFT is the hand), the chip SAVED for 1 s. SAVE stays lit: the project still has other unsaved edits. Quick SHIFT presses show no overlay (the 0.35 s delay), so the page stays readable."});
+</script></body></html>

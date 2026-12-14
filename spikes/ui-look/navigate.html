@@ -1,0 +1,203 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<script src="common.js"></script></head><body><script>
+header("NAVIGATE", {mode: "NAVIGATE"});
+const B = document.body;
+
+// ---------- data: 16 tracks x 16 patterns ----------
+const B2STEPS = [[0,3,8,10],[4,10,12],[1,2,3,5,7,9,10,11,13,15],[6,7,14],[3,11,14],[0,2,3,5,6,8,10,11,13,14],[0],[8]];
+const ALL = TRACKS.map(t => ({n: t.n, c: t.c, steps: t.steps.filter(s => s < 16).concat(t.len < 16 ? t.steps.map(s => s + t.len).filter(s => s < 16) : [])}))
+  .concat(BANK2.map((t, i) => ({n: t.n, c: t.c, steps: B2STEPS[i]})));
+// which track has content in which pattern (A1..A6)
+const PRES = ["101111","111100","110110","111111","101100","110110","101111","110111",
+              "010100","110010","111100","011000","001100","101110","001101","000110"];
+const MUTED = 4; // HAT OP
+const PH = 12;   // playhead (same global position as PERFORM)
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const DENS = [0, .10, .22, .16, .04, .02]; // extra notes per pattern
+const DROP = [0, .30, .15, .05, .40, .50]; // notes removed per pattern
+function cell(k, p) {
+  if (!PATTERNS[p] || PRES[k][p] !== "1") return null;
+  const base = ALL[k].steps, r = rng(k * 131 + p * 17 + 7);
+  const on = new Array(16).fill(0);
+  for (let i = 0; i < 16; ++i) {
+    const inBase = base.includes(i);
+    if (p === 0) on[i] = inBase ? (i % 4 === 0 ? 1 : .72) : 0;
+    else if (inBase) on[i] = r() < DROP[p] ? 0 : (r() < .4 ? 1 : .72);
+    else on[i] = r() < DENS[p] * (i % 2 ? .7 : 1.3) ? .55 : 0;
+  }
+  if (p === 2 && k === 1) for (let i = 8; i < 16; ++i) on[i] = .45 + (i - 8) * .07; // snare roll in BUILD
+  if (!on.some(v => v)) on[r() * 16 | 0] = .8;
+  return on;
+}
+
+// ---------- geometry ----------
+const MX = 16, MY = 62, MW = 1248, MH = 620;
+const CX0 = 160, CW = 64, CG = 4, BG = 14;
+const RY0 = 128, RH = 30, RG = 3, RBG = 24;
+const cx = p => CX0 + p * (CW + CG) + (p >= 8 ? BG - CG : 0);
+const ry = k => RY0 + k * (RH + RG) + (k >= 8 ? RBG - RG : 0);
+const NOW = 0, NEXT = 1;
+const TW = 2.8, tickX = i => 2.6 + i * 3.4 + Math.floor(i / 4) * 1.8;
+
+add(B, "div", "slab", `left:${MX}px;top:${MY}px;width:${MW}px;height:${MH}px;border-radius:16px`);
+
+// corner: project summary
+add(B, "div", "lbl", `position:absolute;left:32px;top:76px;font-size:10px`, "PROJECT <span style='color:#3A414A'>·</span> <span class='mono' style='color:#69727D;letter-spacing:0'>4/4</span>");
+add(B, "div", "", `position:absolute;left:32px;top:91px;font-size:12px;font-weight:700;letter-spacing:.04em;color:#C9CED5;line-height:16px`,
+  `<span class="mono">16</span> <span style="color:#69727D;font-size:10px;letter-spacing:.1em">TRACKS</span><br><span class="mono">6</span> <span style="color:#69727D;font-size:10px;letter-spacing:.1em">PATTERNS</span>`);
+
+// pattern bank labels over the header row
+// ---------- pattern header tiles ----------
+for (let p = 0; p < 16; ++p) {
+  const pat = PATTERNS[p], x = cx(p), y = 72, H = 46, lab = (p < 8 ? "A" : "B") + (p % 8 + 1);
+  const t = add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;width:${CW}px;height:${H}px;border-radius:9px;overflow:hidden`);
+  if (!pat) {
+    t.style.boxShadow = "inset 0 0 0 1px rgba(255,255,255,.05)";
+    add(t, "div", "mono", "position:absolute;left:9px;top:7px;font-size:11px;font-weight:700;color:#3A414A", lab);
+    add(t, "div", "", "position:absolute;left:9px;top:24px;width:14px;height:2px;border-radius:1px;background:#262B33");
+    continue;
+  }
+  const c = PAL[pat.c], isNow = p === NOW, isNext = p === NEXT;
+  t.style.background = isNow ? `linear-gradient(180deg, ${hex2rgba(c,.95)}, ${hex2rgba(c,.72)})` : `linear-gradient(180deg, #1D2228, #171A1F)`;
+  t.style.boxShadow = isNow ? `0 0 22px ${hex2rgba(c,.5)}, inset 0 1px 0 rgba(255,255,255,.5)`
+    : isNext ? `inset 0 0 0 2px #FFB020, 0 0 16px rgba(255,176,32,.35)`
+    : `inset 0 1px 0 rgba(255,255,255,.07), 0 6px 14px rgba(0,0,0,.45)`;
+  add(t, "div", "mono", `position:absolute;left:8px;top:6px;font-size:11px;font-weight:700;color:${isNow ? 'rgba(0,0,0,.5)' : '#69727D'}`, lab);
+  if (isNext) add(t, "div", "mono", "position:absolute;right:7px;top:7px;font-size:9px;font-weight:700;color:#FFB020", "NEXT");
+  if (isNow) add(t, "div", "", "position:absolute;right:8px;top:9px;width:0;height:0;border-left:7px solid rgba(0,0,0,.5);border-top:4px solid transparent;border-bottom:4px solid transparent");
+  add(t, "div", "", `position:absolute;left:8px;top:21px;font-size:12px;font-weight:700;letter-spacing:0;color:${isNow ? '#04161A' : '#E3E6EA'}`, pat.n);
+  if (!isNow) add(t, "div", "", `position:absolute;left:8px;bottom:6px;width:${CW-16}px;height:3px;border-radius:2px;background:${c};opacity:.85`);
+  else add(t, "div", "", `position:absolute;left:8px;bottom:6px;width:${CW-16}px;height:3px;border-radius:2px;background:rgba(0,0,0,.28)`);
+}
+
+// ---------- empty pattern columns: one quiet placeholder per bank ----------
+for (let p = 0; p < 16; ++p) if (!PATTERNS[p]) for (const b of [0, 8])
+  add(B, "div", "", `position:absolute;left:${cx(p)}px;top:${ry(b)}px;width:${CW}px;height:${8*RH+7*RG}px;border-radius:8px;` +
+    `background:rgba(0,0,0,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.035)`);
+
+(() => {
+  const x0 = cx(8), x1 = cx(15) + CW, y = (ry(7) + RH + ry(8)) / 2;
+  add(B, "div", "lbl", `position:absolute;left:${x0}px;width:${x1-x0}px;top:${y-7}px;text-align:center;font-size:10px;color:#3A414A`, "PATTERN BANK B · EMPTY");
+})();
+
+// ---------- track rows ----------
+const TX = 30;
+ALL.forEach((t, k) => {
+  const y = ry(k), col = PAL[t.c], muted = k === MUTED;
+  const row = add(B, "div", "", `position:absolute;left:0;top:${y}px;width:1280px;height:${RH}px;` + (muted ? "opacity:.38" : ""));
+  const nowCell = cell(k, NOW);
+  const hit = nowCell && nowCell[PH] && !muted;
+  add(row, "div", "", `position:absolute;left:${TX}px;top:6px;width:4px;height:18px;border-radius:2px;background:${col};` +
+    (hit ? `box-shadow:0 0 10px ${col},0 0 20px ${hex2rgba(col,.6)}` : nowCell && !muted ? "" : "opacity:.6"));
+  add(row, "div", "mono", `position:absolute;left:${TX+12}px;top:9px;width:16px;font-size:10px;font-weight:700;color:#3A414A;text-align:right`, k + 1);
+  add(row, "div", "", `position:absolute;left:${TX+34}px;top:6px;font-size:15px;font-weight:700;letter-spacing:.01em;color:${k < 8 ? '#EEF0F3' : '#C9CED5'}`, t.n);
+  if (muted) add(row, "div", "", "position:absolute;left:128px;top:7px;width:17px;height:16px;border-radius:5px;background:#E8EBEF;color:#0A0C0F;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center", "M");
+
+  for (let p = 0; p < 16; ++p) {
+    if (!PATTERNS[p]) continue;
+    const on = cell(k, p), x = cx(p), isNow = p === NOW, inPads = k < 8 && p < 8;
+    const c = add(row, "div", "", `position:absolute;left:${x}px;top:0;width:${CW}px;height:${RH}px;border-radius:6px;overflow:hidden;`);
+    if (isNow && on && !muted) {
+      c.style.background = `linear-gradient(180deg, ${hex2rgba(col,.16)}, ${hex2rgba(col,.07)})`;
+      c.style.boxShadow = `inset 0 0 0 1px ${hex2rgba(col,.28)}, inset 0 2px 4px rgba(0,0,0,.35)`;
+    } else {
+      c.style.background = "#0B0D10";
+      c.style.boxShadow = "inset 0 2px 4px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.04)";
+    }
+    if (!on) { // track silent in this pattern
+      add(c, "div", "", `position:absolute;left:${CW/2-6}px;top:${RH/2-1}px;width:12px;height:2px;border-radius:1px;background:#1E2329`);
+      continue;
+    }
+    const a = isNow && !muted ? 1 : inPads ? .66 : .5;
+    const TH = 18, TY = (RH - TH) / 2;
+    for (let i = 0; i < 16; ++i) {
+      const tx = tickX(i), v = on[i];
+      const s = add(c, "div", "", `position:absolute;left:${tx}px;top:${TY}px;width:${TW}px;height:${TH}px;border-radius:1.4px;`);
+      if (!v) { s.style.background = isNow && !muted ? "rgba(0,0,0,.30)" : i % 4 == 0 ? "rgba(255,255,255,.05)" : "rgba(255,255,255,.026)"; continue; }
+      const flash = isNow && !muted && i === PH;
+      const va = v >= 1 ? 1 : .78;
+      if (flash) { s.style.background = `linear-gradient(180deg,#fff 0%,${col} 80%)`; s.style.boxShadow = `0 0 6px ${col}, 0 0 14px ${hex2rgba(col,.8)}`; }
+      else { s.style.background = hex2rgba(col, a * va); if (isNow && !muted) s.style.boxShadow = `0 0 6px ${hex2rgba(col,.5)}`; }
+    }
+    if (isNow) { // playhead
+      const px = tickX(PH) + TW / 2;
+      add(c, "div", "", `position:absolute;left:${px-1}px;top:2px;width:2px;height:${RH-4}px;border-radius:1px;background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.85) 30%, rgba(255,255,255,.85) 70%, rgba(255,255,255,0))`);
+    }
+  }
+});
+
+// bank labels
+add(B, "div", "lbl", `position:absolute;left:${TX}px;top:${ry(8)-19}px;font-size:10px;color:#5E6772`, "BANK 2 <span class='mono' style='color:#3A414A;margin-left:4px'>9–16</span>");
+
+// ---------- pad window: the hand ----------
+(() => {
+  const x0 = cx(0) - 5, y0 = ry(0) - 5, x1 = cx(7) + CW + 5, y1 = ry(7) + RH + 5;
+  add(B, "div", "", `position:absolute;left:${x0}px;top:${y0}px;width:${x1-x0}px;height:${y1-y0}px;border-radius:11px;` +
+    `box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), 0 0 14px rgba(255,255,255,.28), 0 0 34px rgba(255,255,255,.10), inset 0 0 18px rgba(255,255,255,.06)`);
+  add(B, "div", "", `position:absolute;left:${x0+12}px;top:${y1-2}px;height:18px;padding:0 9px;border-radius:0 0 7px 7px;background:#F2F4F6;` +
+    `color:#0A0C0F;font-size:10px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;box-shadow:0 0 14px rgba(255,255,255,.3)`, "PADS");
+})();
+
+// ---------- bottom bar: pads legend + hints ----------
+const bar = add(B, "div", "slab", `left:16px;top:696px;width:1248px;height:94px;border-radius:14px`);
+// mini 8x8 pad preview (rows = tracks 1-8, cols = A1-A8)
+const pv = add(bar, "div", "recess", `left:10px;top:8px;width:84px;height:78px;border-radius:8px`);
+for (let k = 0; k < 8; ++k) for (let p = 0; p < 8; ++p) {
+  const on = cell(k, p), col = PAL[ALL[k].c], muted = k === MUTED;
+  const x = 4.5 + p * 9.5, y = 4.5 + k * 8.8;
+  let st = `position:absolute;left:${x}px;top:${y}px;width:8px;height:8px;border-radius:2px;`;
+  if (!on) st += "background:#181B20";
+  else if (p === NOW && !muted) st += `background:${col};box-shadow:0 0 5px ${hex2rgba(col,.8)}`;
+  else if (p === NEXT && !muted) st += `background:${hex2rgba(col,.4)};box-shadow:inset 0 0 0 1px rgba(255,176,32,.9)`;
+  else st += `background:${hex2rgba(col, muted ? .12 : .32)}`;
+  add(pv, "div", "", st);
+}
+add(bar, "div", "lbl", "position:absolute;left:114px;top:17px;font-size:10px", "PADS ADDRESS");
+add(bar, "div", "", "position:absolute;left:114px;top:34px;font-size:19px;font-weight:700;letter-spacing:.02em;color:#fff;text-shadow:0 0 14px rgba(255,255,255,.2)",
+  `TRACKS <span class="mono">1–8</span> <span style="color:#5E6772;font-weight:500">×</span> PATTERNS <span class="mono">A1–A8</span>`);
+add(bar, "div", "lbl", "position:absolute;left:114px;top:64px;font-size:10px;color:#69727D",
+  `ROWS = TRACKS · COLUMNS = PATTERNS · <span style="color:#FFB020">AMBER = NEXT</span>`);
+
+// arrow hints
+const key = (x, y, dir) => {
+  const k = add(bar, "div", "", `position:absolute;left:${x}px;top:${y}px;width:30px;height:30px;border-radius:8px;background:linear-gradient(#22272E,#1A1E24);` +
+    `box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 4px 10px rgba(0,0,0,.55)`);
+  const tri = {l: "border-right:8px solid #C9CED5;border-top:5px solid transparent;border-bottom:5px solid transparent",
+               r: "border-left:8px solid #C9CED5;border-top:5px solid transparent;border-bottom:5px solid transparent",
+               u: "border-bottom:8px solid #C9CED5;border-left:5px solid transparent;border-right:5px solid transparent",
+               d: "border-top:8px solid #C9CED5;border-left:5px solid transparent;border-right:5px solid transparent"}[dir];
+  add(k, "div", "", `position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:0;height:0;${tri}`);
+};
+const hint = (x, y, a, b) => {
+  add(bar, "div", "", `position:absolute;left:${x}px;top:${y}px;font-size:13px;font-weight:700;letter-spacing:.06em;color:#E3E6EA`, a);
+  add(bar, "div", "lbl", `position:absolute;left:${x}px;top:${y+18}px;font-size:10px;color:#69727D`, b);
+};
+const HX = 586;
+add(bar, "div", "", `position:absolute;left:${HX-24}px;top:16px;width:1px;height:58px;background:rgba(255,255,255,.06)`);
+key(HX, 12, "l"); key(HX + 34, 12, "r");
+hint(HX + 76, 13, "PATTERN BANK", "A ↔ B · 8 AT A TIME");
+key(HX, 48, "u"); key(HX + 34, 48, "d");
+hint(HX + 76, 49, "TRACK BANK", "1 ↔ 2 · 8 AT A TIME");
+// touch hint
+const TX2 = 846;
+add(bar, "div", "", `position:absolute;left:${TX2-24}px;top:16px;width:1px;height:58px;background:rgba(255,255,255,.06)`);
+add(bar, "div", "", `position:absolute;left:${TX2}px;top:14px;width:28px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.85), 0 0 8px rgba(255,255,255,.25)`);
+hint(TX2 + 42, 13, "TAP / DRAG", "MOVES THE PAD WINDOW");
+add(bar, "div", "", `position:absolute;left:${TX2}px;top:50px;height:22px;padding:0 7px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.1em;color:#C9CED5;display:flex;align-items:center;background:linear-gradient(#22272E,#1A1E24);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)`, "HOLD");
+hint(TX2 + 52, 49, "PEEK", "RELEASE TO RETURN");
+// pad window position among the 2 x 2 blocks of the project
+const WX = 1072;
+add(bar, "div", "", `position:absolute;left:${WX-24}px;top:16px;width:1px;height:58px;background:rgba(255,255,255,.06)`);
+add(bar, "div", "lbl", `position:absolute;left:${WX}px;top:15px;font-size:10px`, "WINDOW");
+[["1A",0,0,"on"],["1B",1,0,"empty"],["2A",0,1,"full"],["2B",1,1,"empty"]].forEach(([n,cxi,cyi,st]) => {
+  const x = WX + 74 + cxi * 46, y = 12 + cyi * 36;
+  const d = add(bar, "div", "mono", `position:absolute;left:${x}px;top:${y}px;width:40px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;`);
+  if (st === "on") { d.style.cssText += "color:#0A0C0F;background:#F2F4F6;box-shadow:0 0 12px rgba(255,255,255,.35)"; }
+  else if (st === "full") { d.style.cssText += "color:#9AA3AE;background:linear-gradient(#22272E,#1A1E24);box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 4px 10px rgba(0,0,0,.5)"; }
+  else { d.style.cssText += "color:#3A414A;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)"; }
+  d.textContent = n;
+});
+add(bar, "div", "", `position:absolute;left:${WX}px;top:33px;font-size:22px;font-weight:700;color:#fff`, `<span class="mono">1·A</span>`);
+add(bar, "div", "lbl", `position:absolute;left:${WX}px;top:64px;font-size:10px;color:#69727D`, "OF 2 × 2");
+</script></body></html>

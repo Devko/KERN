@@ -1,0 +1,84 @@
+# KERN UI theme "stage": high contrast for a dark stage under coloured light, read from a metre
+# or two. Only what differs from graphite.theme (its base) is listed.
+#   kern-ui --theme kern/ui/theme/stage.theme
+# Ideas: pure black so the panel disappears into the case, surfaces separated by light outlines
+# rather than by grey steps, brighter secondary text, small type one step up, thicker strokes,
+# stronger glow, saturated accents, slightly snappier motion.
+
+base = graphite.theme                # Graphite & Light underneath: this file lists what differs
+
+# ---- surfaces: black base, clear steps
+colour.bg              = #000000
+colour.ink             = #000000
+colour.header_top      = #0A0A0C
+colour.header_bottom   = #000000
+colour.surface         = #15171B
+colour.surface_alt     = #15171B
+colour.surface_hi      = #20232A
+colour.panel           = #181A1F
+colour.well            = #000000
+colour.qlink_cell      = #15171B
+colour.qlink_cell_hi   = #1E2128
+colour.line            = #3A3F48
+colour.cell            = #1C1F25
+colour.chip            = #32363F
+colour.step_cell       = #24272E
+colour.step_off        = #0A0B0D
+colour.step_cur        = #3A3F48
+colour.step_bg_0       = #101216
+colour.step_bg_1       = #1A1D23
+colour.step_bg_2       = #343842
+colour.lane_tint       = #1C1F25
+colour.track_off       = #3A3F48
+colour.progress_bg     = #23262C
+colour.ring_track      = #2A2E36
+colour.groove          = #2A2E36
+colour.pattern_cell    = #2A2E36
+colour.band            = #12161E
+
+colour.badge_off       = #2A2E36
+colour.badge_off_text  = #A0A8B2
+colour.pill_off        = #20232A
+colour.raised          = #2E323A
+
+# ---- text: brighter second and third tier
+colour.text            = #FFFFFF
+colour.text2           = #B4BCC6
+colour.text3           = #8A929C
+colour.faint           = #5E6670
+colour.tempo           = #FFFFFF
+
+# ---- accents: more saturated
+colour.cyan            = #00D2FF
+colour.queue           = #FFB000
+colour.warn            = #FFC233
+colour.rec             = #FF2A2A
+colour.scene_a         = #5CA8FF
+colour.scene_b         = #FF9A2E
+
+# ---- type: small sizes one step up, wider tracking on bold labels
+type.size.10           = 11
+type.size.11           = 12
+type.size.12           = 13
+type.size.13           = 14
+type.size.14           = 15
+type.size.15           = 16
+type.tracking.sans_bold = 0.3
+
+# ---- shape: tighter corners
+radius.8               = 6
+radius.10              = 6
+radius.12              = 8
+radius.14              = 10
+
+# ---- strokes and glow
+stroke.1               = 1.5
+stroke.1.5             = 2
+stroke.2               = 2.5
+glow.shape.feather     = 2.6
+glow.shape.extent      = 1.8
+
+# ---- motion: a touch snappier
+motion.spring.nav      = 46 1
+motion.spring.ui       = 36 1
+motion.trig_tau        = 0.08

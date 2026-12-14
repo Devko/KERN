@@ -1,0 +1,144 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<script src="common.js"></script></head><body><script>
+header("PERFORM");
+const G = 28; // global sixteenth: polymeter positions per lane
+const LX = 16, LW = 840, LY = 76, LH = 64, LG = 6;
+const SX = 196, CW = 15, CG = 3, GG = 9;
+const sx = i => SX + i * (CW + CG) + Math.floor(i / 4) * (GG - CG);
+for (let i = 0; i < 32; i += 4) add(document.body, 'div', 'mono', `position:absolute;left:${LX+sx(i)}px;top:59px;font-size:10px;color:${i%16==0?'#7D8691':'#3A414A'}`, i+1);
+add(document.body,'div','lbl',`position:absolute;left:${LX+18}px;top:60px;font-size:9px;color:#3A414A`,'TRACK');
+TRACKS.forEach((t, k) => {
+  const y = LY + k * (LH + LG), col = PAL[t.c];
+  const sel = k === 0, muted = t.n === "HAT OP", pendSolo = t.n === "PERC";
+  const lane = add(document.body, "div", "slab", `left:${LX}px;top:${y}px;width:${LW}px;height:${LH}px;border-radius:12px;` + (muted ? "opacity:.38;" : ""));
+  if (sel) lane.style.background = `linear-gradient(90deg, ${hex2rgba(col,.13)} 0%, rgba(255,255,255,0) 24%), linear-gradient(180deg, #1A1E24, #13161A)`;
+  const pos = G % t.len;
+  const hit = t.steps.includes(pos) && !muted;
+  // colour edge: glows when the track triggers
+  add(lane, "div", "", `position:absolute;left:0;top:12px;width:4px;height:40px;border-radius:0 3px 3px 0;background:${col};` +
+      (hit ? `box-shadow:0 0 12px ${col},0 0 24px ${hex2rgba(col,.6)}` : `opacity:.75`));
+  add(lane, "div", "", `position:absolute;left:18px;top:12px;font-size:18px;font-weight:700;letter-spacing:0.01em;color:${sel?'#fff':'#E3E6EA'}`, t.n);
+  add(lane, "div", "lbl", `position:absolute;left:18px;top:38px;font-size:10px;color:#69727D`, `${t.m} · ${t.len}`);
+  // M / S
+  const ms = (x, lbl, on, pend) => add(lane, "div", "", `position:absolute;left:${x}px;top:18px;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;` +
+    (on ? `background:#E8EBEF;color:#0A0C0F;box-shadow:0 0 10px rgba(255,255,255,.35)` : pend ? `color:#FFB020;box-shadow:inset 0 0 0 1.5px #FFB020, 0 0 10px rgba(255,176,32,.35)` : `color:#4C545E;background:rgba(255,255,255,0.035)`), lbl);
+  ms(122, "M", muted, false); ms(154, "S", false, pendSolo);
+  for (let i = 0; i < 32; ++i) {
+    const ghost = i >= t.len;
+    const on = t.steps.includes(i % t.len);
+    const flash = on && i === pos && !muted;
+    stepCell(lane, sx(i), 12, CW, 40, on, col, {ghost, flash, beat: i % 4 === 0});
+  }
+  // length boundary
+  if (t.len < 32) add(lane, "div", "", `position:absolute;left:${sx(t.len) - 6}px;top:8px;width:2px;height:48px;border-radius:1px;background:rgba(255,255,255,.16)`);
+  // playhead beam at the lane's own position
+  const px = sx(pos) + CW / 2;
+  add(lane, "div", "", `position:absolute;left:${px-13}px;top:4px;width:26px;height:56px;background:radial-gradient(13px 30px at 50% 50%, rgba(255,255,255,.16), rgba(255,255,255,0))`);
+  add(lane, "div", "", `position:absolute;left:${px-1}px;top:6px;width:2px;height:52px;border-radius:1px;background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.9) 30%, rgba(255,255,255,.9) 70%, rgba(255,255,255,0))`);
+  // meter
+  const m = muted ? 0 : (hit ? t.lvl : t.lvl * .35);
+  add(lane, "div", "", `position:absolute;left:818px;top:12px;width:5px;height:40px;border-radius:3px;background:#0C0E11`);
+  add(lane, "div", "", `position:absolute;left:818px;top:${12 + 40 * (1 - m)}px;width:5px;height:${40 * m}px;border-radius:3px;background:linear-gradient(${col}, ${hex2rgba(col,.55)});box-shadow:0 0 8px ${hex2rgba(col,.5)}`);
+  add(lane, "div", "", `position:absolute;left:817px;top:${12 + 40 * (1 - t.lvl*1.05)}px;width:7px;height:2px;background:#C9CED5`);
+});
+// bank overview
+const by = 638;
+const bk = add(document.body, "div", "", `position:absolute;left:${LX}px;top:${by}px;height:36px;display:flex;gap:10px;align-items:center`);
+[[TRACKS.map(t => t.c), true], [BANK2.map(t => t.c), false]].forEach(([cs, on], b) => {
+  const box = add(bk, "div", "", `height:36px;padding:0 10px;border-radius:10px;display:flex;gap:4px;align-items:center;` +
+    (on ? `background:#171B20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14), 0 6px 14px rgba(0,0,0,.5)` : `background:#101317`));
+  add(box, "div", "mono", `font-size:12px;font-weight:700;width:16px;color:${on?'#fff':'#5E6772'}`, b + 1);
+  cs.forEach((c, i) => add(box, "div", "", `width:12px;height:18px;border-radius:3px;background:${PAL[c]};opacity:${on ? (i===4?.25:.85) : .35};` + (on && [0,1,2,3].includes(i) ? `box-shadow:0 0 8px ${hex2rgba(PAL[c],.6)}` : "")));
+});
+add(bk, "div", "", `height:36px;padding:0 14px;border-radius:10px;display:flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.1em;color:#5E6772;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)`, "+ BANK");
+add(document.body, "div", "lbl", `left:640px;top:${by+12}px;position:absolute;font-size:10px;color:#3A414A`, "PADS: BANK 1 · STEPS 1–32");
+
+// ---------- right column ----------
+const RX = 872, RW = 392;
+const now = PATTERNS[0], nxt = PATTERNS[1];
+const card = add(document.body, "div", "slab", `left:${RX}px;top:72px;width:${RW}px;height:196px;border-radius:16px;overflow:hidden`);
+card.style.background = `radial-gradient(260px 160px at 18% 30%, ${hex2rgba(PAL[now.c],.10)}, rgba(0,0,0,0)), linear-gradient(180deg,#191D23,#121519)`;
+add(card, "div", "lbl", "position:absolute;left:22px;top:20px", "NOW <span style='color:#9AA3AE;margin-left:6px'>A1</span>");
+add(card, "div", "", `position:absolute;left:20px;top:40px;font-size:50px;font-weight:700;letter-spacing:-0.02em;color:#fff;text-shadow:0 0 24px ${hex2rgba(PAL[now.c],.35)}`, now.n);
+add(card, "div", "", `position:absolute;left:22px;top:110px;width:72px;height:4px;border-radius:2px;background:${PAL[now.c]};box-shadow:0 0 12px ${PAL[now.c]}`);
+add(card, "div", "lbl", "position:absolute;left:22px;top:134px;color:#FFB020", "NEXT · A2 · AT BAR 19");
+add(card, "div", "", `position:absolute;left:20px;top:148px;font-size:30px;font-weight:700;color:${PAL[nxt.c]};text-shadow:0 0 18px ${hex2rgba(PAL[nxt.c],.55)}`, "→ " + nxt.n);
+// countdown ring: 8 segments (2-bar cycle), 3 beats left, current draining
+(() => {
+  const S = 112, cx = S/2, r = 44, n = 8, left = 3;
+  let svg = `<svg width="${S}" height="${S}">`;
+  svg += `<circle cx="${cx}" cy="${cx}" r="${r+14}" fill="url(#g)"/><defs><radialGradient id="g"><stop offset="0.6" stop-color="rgba(255,176,32,0.10)"/><stop offset="1" stop-color="rgba(255,176,32,0)"/></radialGradient></defs>`;
+  for (let i = 0; i < n; ++i) {
+    const a0 = -90 + i * 360 / n + 4, a1 = -90 + (i + 1) * 360 / n - 4;
+    const p = a => [cx + r * Math.cos(a*Math.PI/180), cx + r * Math.sin(a*Math.PI/180)];
+    const [x0,y0] = p(a0), [x1,y1] = p(a1);
+    const lit = i >= n - left;
+    const cur = i === n - left;
+    svg += `<path d="M${x0},${y0} A${r},${r} 0 0 1 ${x1},${y1}" stroke="${lit ? '#FFB020' : '#262B33'}" stroke-width="7" stroke-linecap="round" fill="none" ${lit?'style="filter:drop-shadow(0 0 5px rgba(255,176,32,.8))"':''} opacity="${cur?.55:1}"/>`;
+    if (cur) { const am = a0 + (a1-a0)*.45; const [xm,ym]=p(am); svg += `<path d="M${xm},${ym} A${r},${r} 0 0 1 ${x1},${y1}" stroke="#FFB020" stroke-width="7" stroke-linecap="round" fill="none"/>`; }
+  }
+  svg += `</svg>`;
+  add(card, "div", "", `position:absolute;right:16px;top:32px;width:${S}px;height:${S}px`, svg);
+  add(card, "div", "mono", `position:absolute;right:16px;top:66px;width:${S}px;text-align:center;font-size:36px;font-weight:700;color:#FFB020;text-shadow:0 0 16px rgba(255,176,32,.6)`, "3");
+  add(card, "div", "lbl", `position:absolute;right:16px;top:108px;width:${S}px;text-align:center;font-size:9px;color:#B98428`, "BEATS");
+})();
+// patterns
+add(document.body, "div", "lbl", `position:absolute;left:${RX+4}px;top:284px`, "PATTERNS");
+
+const TW = (RW - 3 * 8) / 4;
+add(document.body, "div", "", `position:absolute;left:${RX+RW-64}px;top:282px;display:flex;gap:6px`, `<span class="mono" style="font-size:11px;color:#fff;font-weight:700">A</span><span class="mono" style="font-size:11px;color:#3A414A;font-weight:700">B</span>`);
+PATTERNS.slice(0, 8).forEach((p, i) => {
+  const x = RX + (i % 4) * (TW + 8), y = 302 + Math.floor(i / 4) * 56;
+  const label = "A" + (i + 1);
+  const t = add(document.body, "div", "", `position:absolute;left:${x}px;top:${y}px;width:${TW}px;height:48px;border-radius:10px;overflow:hidden;`);
+  if (!p) { t.style.cssText += "box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)"; add(t, "div", "mono", "position:absolute;left:12px;top:16px;font-size:12px;color:#3A414A", label); return; }
+  const c = PAL[p.c], isNow = i === 0, isNext = i === 1;
+  t.style.background = isNow ? `linear-gradient(180deg, ${hex2rgba(c,.95)}, ${hex2rgba(c,.72)})` : `linear-gradient(180deg, #181C21, #131619)`;
+  t.style.boxShadow = isNow ? `0 0 20px ${hex2rgba(c,.45)}, inset 0 1px 0 rgba(255,255,255,.5)` : isNext ? `inset 0 0 0 2px #FFB020, 0 0 16px rgba(255,176,32,.35)` : `inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.4)`;
+  if (!isNow) add(t, "div", "", `position:absolute;left:0;top:10px;width:3px;height:28px;border-radius:0 2px 2px 0;background:${c};box-shadow:0 0 8px ${c}`);
+  add(t, "div", "mono", `position:absolute;left:12px;top:7px;font-size:10px;font-weight:700;color:${isNow?'rgba(0,0,0,.5)':'#5E6772'}`, label);
+  add(t, "div", "", `position:absolute;left:12px;top:21px;font-size:15px;font-weight:700;letter-spacing:.01em;color:${isNow?'#04161A':'#E3E6EA'}`, p.n);
+  if (isNext) add(t, "div", "mono", `position:absolute;right:9px;top:7px;font-size:10px;font-weight:700;color:#FFB020`, "NEXT");
+});
+// scenes
+const sc = add(document.body, "div", "slab", `left:${RX}px;top:424px;width:${RW}px;height:176px;border-radius:16px`);
+add(sc, "div", "lbl", "position:absolute;left:20px;top:16px", "SCENES");
+add(sc, "div", "lbl", "position:absolute;right:20px;top:16px;color:#C9CED5", "MORPH <span class='mono' style='color:#fff;font-size:12px'>35%</span>");
+const tile = (x, n, c, a, sub) => {
+  const d = add(sc, "div", "", `position:absolute;left:${x}px;top:42px;width:96px;height:116px;border-radius:12px;` +
+    `background:linear-gradient(180deg, ${hex2rgba(c, .30*a+.05)}, ${hex2rgba(c, .12*a+.03)});box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 0 ${30*a}px ${hex2rgba(c,.35*a)}, inset 0 0 0 1px ${hex2rgba(c,.35)}`);
+  add(d, "div", "", `position:absolute;left:0;right:0;top:24px;text-align:center;font-size:44px;font-weight:700;color:${c};text-shadow:0 0 18px ${hex2rgba(c,.6*a)}`, n);
+  add(d, "div", "lbl", `position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:9px;color:${hex2rgba(c,.8)}`, sub);
+};
+tile(16, "A", "#7FB2FF", .65, "6 PARAMS");
+tile(RW - 112, "B", "#FFA94D", .35, "4 PARAMS");
+// crossfader
+const fx0 = 128, fw = RW - 256;
+add(sc, "div", "", `position:absolute;left:${fx0}px;top:98px;width:${fw}px;height:6px;border-radius:3px;background:linear-gradient(90deg,#7FB2FF,#FFA94D);opacity:.55`);
+add(sc, "div", "", `position:absolute;left:${fx0}px;top:98px;width:${fw}px;height:6px;border-radius:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.6)`);
+for (let i = 0; i <= 4; ++i) add(sc, "div", "", `position:absolute;left:${fx0 + fw * i / 4}px;top:116px;width:1px;height:6px;background:#3A414A`);
+const kx = fx0 + fw * .35 - 14;
+add(sc, "div", "", `position:absolute;left:${kx}px;top:80px;width:28px;height:42px;border-radius:7px;background:linear-gradient(#F4F6F8,#C9CED5);box-shadow:0 6px 14px rgba(0,0,0,.7), inset 0 -2px 0 rgba(0,0,0,.15)`);
+add(sc, "div", "", `position:absolute;left:${kx+6}px;top:100px;width:16px;height:2px;background:#5E6772`);
+// perf buttons
+["FILL","1/8","1/16","1/32","REC"].forEach((n, i) => {
+  const w = (RW - 4 * 8) / 5, x = RX + i * (w + 8);
+  const rec = n === "REC", fill = n === "FILL";
+  add(document.body, "div", "", `position:absolute;left:${x}px;top:616px;width:${w}px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:.08em;` +
+    (rec ? `color:#FF5A5A;background:linear-gradient(#1E1416,#171113);box-shadow:inset 0 0 0 1px rgba(255,45,45,.25)` :
+     `color:#AEB5BE;background:linear-gradient(#181C21,#131619);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.45)`),
+    rec ? `<i style="width:9px;height:9px;border-radius:5px;background:#FF2D2D;margin-right:8px;box-shadow:0 0 8px #FF2D2D"></i>REC` : n);
+});
+// strip
+const col = PAL[TRACKS[0].c];
+strip("KICK · SOUND", col, ["SOUND","FILTER / AMP","FX / SENDS","TRIG"], 0, [
+  {n:"TUNE", v:.42, val:"-8", bip:true, marks:[[.5,"#7FB2FF"],[.3,"#FFA94D"]]},
+  {n:"DECAY", v:.63, val:"420ms", marks:[[.55,"#7FB2FF"]]},
+  {n:"PUNCH", v:.76, val:"76"},
+  {n:"SWEEP", v:.35, val:"35", marks:[[.2,"#7FB2FF"],[.6,"#FFA94D"]]},
+  {n:"CLICK", v:.58, val:"58"},
+  {n:"DRIVE", v:.22, val:"22"},
+  {n:"TONE", v:.48, val:"48"},
+  {n:"LEVEL", v:.82, val:"-1.2", ghost:.75},
+]);
+</script></body></html>

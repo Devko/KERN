@@ -1,0 +1,130 @@
+// KERN: SAMPLER (docs/concept/15-sampler.md §2, SP3). Plays samples from the bank's SampleTable
+// (core/sample_data.hpp), 8 voices, stereo: a stereo sample keeps its image, a mono one sits in the
+// middle and the insert chain's PAN places it. Three modes (MODE): ONE plays zone 1 pitched from
+// its root, SLICE plays slice (note - 60) of zone 1 at its own pitch, MULTI the zone whose keys and
+// velocities hold the note. Four ways to play (PLAY): ONE SHOT to the end, GATE until the note's
+// length, LOOP until the note ends, REVERSE. 4-point Hermite read, an amp envelope (ADSR) and 2 ms
+// fades where a voice starts or ends inside the audio, or is cut.
+//
+// TrackParams bytes (the SOUND and FILTER banks, core/params.cpp kSampler):
+// MULTI also does round robin (zones of identical keys and velocities take turns, one a note) and
+// crossfades velocity layers over core/sample_data.hpp kLayerXfade (docs/concept/15-sampler.md §2a).
+//   0 TUNE  (byte * 49 / 128) - 24 semitones     1 FINE  +-50 cents, 0 at 64
+//   2 MODE  byte * 3 / 128: ONE SLICE MULTI       3 SLICES byte * 10 / 128: AUTO 2 4 8 12 16 24 32 48 64
+//   8 START  where in the region (slice in SLICE) the note starts, 0-100 %
+//   9 LENGTH how much of the rest it plays, 1-100 %
+//  10 PLAY  byte * 4 / 128: ONE SHOT GATE LOOP REVERSE
+//  11 VEL>LEVEL how much velocity sets the level
+//  24 ATTACK 0.5 ms x 2^(12 u)   25 DECAY 5 ms x 2^(10 u)   26 SUSTAIN   27 RELEASE 5 ms x 2^(10 u)
+// The insert chain reads 4-7 and 12-15 as on every track (CUTOFF, RESO, F.MODE, pan, sends).
+#pragma once
+#include <cstdint>
+
+#include "../core/sample_data.hpp"
+#include "polypool.hpp"
+
+namespace kern::mach {
+
+enum class SamplerMode : uint8_t { one = 0, slice = 1, multi = 2 };
+enum class SamplerPlay : uint8_t { one_shot = 0, gate = 1, loop = 2, reverse = 3 };
+constexpr int kSamplerModes = 3, kSamplerPlays = 4, kSamplerGrids = 10;
+constexpr int kSamplerGrid[kSamplerGrids] = {0, 2, 4, 8, 12, 16, 24, 32, 48, 64};   // 0: AUTO
+
+class Sampler : public PolyMachine {
+public:
+    // Four more for voices fading out when cut: three or more steals inside one 2 ms fade (a chord
+    // under note repeat) find a free slot before a fade is cut short (review AU-11).
+    static constexpr int kSlots = kVoices + 4;
+    static constexpr float kSeamMs = 10.0f;      // LOOP's seam crossfade (review AU-10)
+    static constexpr float kDeclickMs = 1.0f;    // a seam with no audio either side: the step decays
+
+    void init(float sample_rate) override;
+    void set_table(const SampleTable* table) { table_ = table; }
+    void set_map(const SampleMap& map) { map_ = map; }   // the audio thread (a command)
+    const SampleMap& map() const { return map_; }
+
+    void prepare(const TrackParams& params) override;
+    void trigger(const Trig& trig) override;
+    void release(uint8_t note) override;
+    void release_all() override;
+    void kill_all() override;
+    void render_add(float* out, int frames) override;
+    void render_add_stereo(float* left, float* right, int frames) override;
+    bool active() const override { return active_; }
+    int used_params() const override { return 12; }
+    const char* param_name(int index) const override;
+
+    int budget_voices() const override;
+    bool would_add_voice(uint8_t note) const override;
+    int quietest_voice(float& level) const override;
+    void choke(int slot) override;
+
+    // The bank slots this track's voices hold (engine: SampleStore::publish_use).
+    void add_use(SampleUse& use) const;
+    int sounding_voices() const;
+
+    SamplerMode mode() const { return mode_; }
+    SamplerPlay play() const { return play_; }
+
+private:
+    enum Stage : uint8_t { idle = 0, attack, decay, sustain, release_ };
+    struct Voice {
+        const SampleData* s = nullptr;
+        int slot = -1;               // the bank slot, for add_use
+        int note = -1;
+        bool pending = false;        // waiting `wait` frames into the block
+        int wait = 0;
+        int gate = -1;               // frames until the note ends; -1 none
+        bool gated = false;          // GATE and LOOP end on the note's end; ONE SHOT, REVERSE play out
+        bool loop_once = false;      // LOOP with no end coming: once round the loop, then release
+        double pos = 0.0;
+        double ratio = 1.0;          // file rate / engine rate x the note's pitch
+        int dir = 1;
+        uint32_t start = 0, end = 0; // the region, [start, end)
+        bool loop = false;
+        uint32_t lstart = 0, lend = 0;
+        // The loop's seam (review AU-10): 1 after each wrap, the audio past the loop end fades
+        // into the loop start; 2 before each wrap, the loop end fades into the audio before the
+        // loop start (which goes on into it); 3 neither exists (a loop over the whole file): the
+        // step at the wrap decays over kDeclickMs. xf: the crossfade in file frames.
+        uint8_t seam = 0;
+        bool wrapped = false;            // once round the loop (seam 1 starts after the first)
+        bool stepped = false;            // seam 3: the wrap was this frame's
+        double xf = 0.0;
+        float jump[2] = {0.0f, 0.0f};    // seam 3: the step left to decay
+        float prev[2] = {0.0f, 0.0f};    // seam 3: the last frame read
+        bool edge_in = false, edge_out = false;   // fades where the region starts / ends inside the audio
+        float gain = 1.0f;
+        Stage stage = idle;
+        float env = 0.0f;
+        float in = 1.0f;             // the start fade
+        float cut = 1.0f;            // the cut fade
+        bool choking = false;
+        bool busy() const { return pending || stage != idle; }
+    };
+
+    bool setup(Voice& v, const Trig& t, int zone, float zone_gain);
+    void note_off(Voice& v);
+    void render_voice(Voice& v, float* l, float* r, int frames, bool stereo);
+    int pick_slot(int avoid = -1);   // avoid: a slot just taken this trigger, never picked again
+
+    const SampleTable* table_ = nullptr;
+    SampleMap map_{};   // no zones: silent
+    float rate_ = 44100.0f;
+    float fade_step_ = 1.0f / 88.0f;   // 2 ms
+    float declick_ = 0.0f;              // seam 3's decay a frame
+
+    // From prepare.
+    float tune_ = 0.0f;                // semitones, TUNE + FINE
+    SamplerMode mode_ = SamplerMode::one;
+    SamplerPlay play_ = SamplerPlay::one_shot;
+    int grid_ = 0;
+    float start_ = 0.0f, length_ = 1.0f, vel_amt_ = 0.5f;
+    float atk_step_ = 1.0f, dec_coef_ = 0.0f, sus_ = 1.0f, rel_coef_ = 0.0f;
+
+    Voice v_[kSlots];
+    bool active_ = false;
+    uint32_t rr_[kSampleZones] = {};   // MULTI: each round-robin group's turn (by its first zone)
+};
+
+}  // namespace kern::mach

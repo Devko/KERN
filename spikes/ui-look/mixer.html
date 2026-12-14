@@ -1,0 +1,211 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<script src="common.js"></script>
+<style>.rg svg { overflow: visible; }</style></head><body><script>
+header("MIXER", {mode: "MIXER"});
+const B = document.body;
+
+// ---------- geometry ----------
+const SX0 = 48, SW = 116, SG = 8, ST = 72, SH = 600;      // channel strips
+const MX = SX0 + 8 * SW + 7 * SG + 16, MW = 1264 - MX;     // master strip
+const FT = 280, FB = 548;                                  // fader / meter travel (shared dB scale)
+const BAND_T = 244, BAND_B = 596;                          // Q-Link address band (LEVEL row)
+
+// dB -> 0..1 down the travel (piecewise, like a console scale)
+const DBP = [[6,0],[0,.13],[-6,.29],[-12,.45],[-24,.65],[-48,.87],[-96,1]];
+function dbPos(db) {
+  if (db >= DBP[0][0]) return 0;
+  for (let i = 1; i < DBP.length; ++i) if (db >= DBP[i][0]) {
+    const [d0,p0] = DBP[i-1], [d1,p1] = DBP[i];
+    return p0 + (p1 - p0) * (db - d0) / (d1 - d0);
+  }
+  return 1;
+}
+const dbY = db => FT + (FB - FT) * dbPos(db);
+const TICKS = [0, -6, -12, -24, -48];
+const fmtDb = d => (d > 0 ? "+" : "") + d.toFixed(1);
+const fmtPan = p => p === 0 ? "C" : (p < 0 ? "L" : "R") + Math.abs(p);
+
+// per-track mixer state (demo snapshot)
+const MIX = [
+  {db:-1.2, pan:0,   a:.18, b:.00, L:-1.6,  R:-2.3,  pk:-0.8},
+  {db:-3.5, pan:0,   a:.32, b:.08, L:-12.5, R:-13.4, pk:-8.2},
+  {db:-5.8, pan:12,  a:.46, b:.20, L:-15.0, R:-13.6, pk:-9.6},
+  {db:-8.4, pan:-18, a:.10, b:.34, L:-17.2, R:-19.0, pk:-13.1},
+  {db:-9.6, pan:24,  a:.22, b:.40, L:-96,   R:-96,   pk:-96},
+  {db:-7.1, pan:-30, a:.28, b:.52, L:-19.4, R:-16.2, pk:-12.4},
+  {db:-2.0, pan:0,   a:.06, b:.00, L:-2.9,  R:-3.4,  pk:-1.7},
+  {db:-6.5, pan:8,   a:.62, b:.44, L:-15.6, R:-14.1, pk:-10.3},
+];
+
+// ---------- layer 1: strip slabs ----------
+TRACKS.forEach((t, k) => {
+  const x = SX0 + k * (SW + SG), col = PAL[t.c];
+  const s = add(B, "div", "slab", `left:${x}px;top:${ST}px;width:${SW}px;height:${SH}px;border-radius:14px;` + (t.n === "HAT OP" ? "opacity:.4;" : ""));
+  if (k === 0) s.style.background = `linear-gradient(180deg, ${hex2rgba(col,.15)} 0%, ${hex2rgba(col,0)} 20%), linear-gradient(180deg, #1A1E24 0%, #13161A 40%, #101317 100%)`;
+});
+const ms = add(B, "div", "slab", `left:${MX}px;top:${ST}px;width:${MW}px;height:${SH}px;border-radius:16px;background:radial-gradient(220px 200px at 50% 0%, rgba(238,240,243,.05), rgba(0,0,0,0)), linear-gradient(180deg, #1A1E24 0%, #13161A 40%, #101317 100%)`);
+
+// ---------- layer 2: Q-Link address band across all eight strips ----------
+const BX = 16, BW = SX0 + 8 * SW + 7 * SG + 6 - BX;
+add(B, "div", "", `position:absolute;left:${BX}px;top:${BAND_T}px;width:${BW}px;height:${BAND_B-BAND_T}px;border-radius:14px;` +
+  `background:linear-gradient(180deg, rgba(238,240,243,.10) 0%, rgba(238,240,243,.055) 12%, rgba(238,240,243,.04) 100%);` +
+  `box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 -1px 0 rgba(255,255,255,.04), 0 0 24px rgba(238,240,243,.04)`);
+// band tab: the label sits on the band's top edge, left of the first strip
+add(B, "div", "", `position:absolute;left:${BX+10}px;top:${BAND_T+8}px;height:14px;display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:.1em;color:#EEF0F3`,
+  `<i style="width:6px;height:6px;border-radius:3px;background:#EEF0F3;box-shadow:0 0 6px #fff"></i><span class="mono" style="letter-spacing:0">Q1–Q8</span><span style="color:#7D8691">·</span>LEVEL`);
+// dB scale in the band, left of the first strip
+TICKS.forEach(d => {
+  const y = dbY(d);
+  add(B, "div", "mono", `position:absolute;left:14px;top:${y-6}px;width:28px;text-align:right;font-size:9px;line-height:12px;color:${d===0?'#7D8691':'#5E6772'}`, d === 0 ? "0" : d);
+});
+add(B, "div", "", `position:absolute;left:14px;top:${FB+6}px;width:28px;text-align:right;font-size:9px;font-weight:600;color:#3A414A`, "dB");
+
+// ---------- layer 3: strip contents ----------
+TRACKS.forEach((t, k) => {
+  const x = SX0 + k * (SW + SG), col = PAL[t.c], m = MIX[k];
+  const sel = k === 0, muted = t.n === "HAT OP", pendSolo = t.n === "PERC";
+  const hot = Math.max(m.L, m.R) > -6;
+  const sig = Math.max(m.L, m.R);
+  const w = add(B, "div", "", `position:absolute;left:${x}px;top:${ST}px;width:${SW}px;height:${SH}px;` + (muted ? "opacity:.4;" : ""));
+  const Y = y => y - ST; // page y -> wrapper y
+
+  // colour cap: glows with the signal
+  add(w, "div", "", `position:absolute;left:14px;top:0;width:34px;height:4px;border-radius:0 0 3px 3px;background:${col};` +
+    (muted ? "opacity:.75" : hot ? `box-shadow:0 0 12px ${col}, 0 0 24px ${hex2rgba(col,.6)}` : `box-shadow:0 0 8px ${hex2rgba(col,.45)}`));
+  add(w, "div", "mono", `position:absolute;right:12px;top:12px;font-size:10px;font-weight:700;color:#3A414A`, k + 1);
+  add(w, "div", "", `position:absolute;left:14px;top:16px;font-size:17px;font-weight:700;letter-spacing:.01em;color:${sel?'#fff':'#E3E6EA'}`, t.n);
+  add(w, "div", "lbl", `position:absolute;left:14px;top:40px;font-size:10px;color:#69727D`, t.m);
+
+  // PAN: bipolar bar with centre detent
+  const py = 70, pw = SW - 28, pcx = 14 + pw / 2;
+  add(w, "div", "lbl", `position:absolute;left:14px;top:${py}px;font-size:9px`, "PAN");
+  add(w, "div", "mono", `position:absolute;right:14px;top:${py-2}px;font-size:12px;font-weight:700;color:${m.pan?'#C9CED5':'#7D8691'}`, fmtPan(m.pan));
+  add(w, "div", "", `position:absolute;left:14px;top:${py+20}px;width:${pw}px;height:6px;border-radius:3px;background:#0A0C0F;box-shadow:inset 0 1px 2px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.04)`);
+  const pv = m.pan / 64 * (pw / 2);
+  if (m.pan) add(w, "div", "", `position:absolute;left:${pcx + Math.min(0, pv)}px;top:${py+21}px;width:${Math.abs(pv)}px;height:4px;border-radius:2px;background:linear-gradient(${col}, ${hex2rgba(col,.7)})`);
+  add(w, "div", "", `position:absolute;left:${pcx-1}px;top:${py+15}px;width:2px;height:16px;border-radius:1px;background:#4C545E`);
+  add(w, "div", "", `position:absolute;left:${pcx + pv - 2.5}px;top:${py+16}px;width:5px;height:14px;border-radius:2.5px;background:linear-gradient(#FFFFFF,#C9CED5);box-shadow:0 2px 5px rgba(0,0,0,.7)`);
+
+  // SEND A / B rings
+  const ry = 110;
+  [["A", m.a, 12], ["B", m.b, SW - 12 - 44]].forEach(([n, v, rx]) => {
+    add(w, "div", "rg", `position:absolute;left:${rx}px;top:${ry}px;width:44px;height:44px`, ring(44, v, col, {w: 3}));
+    add(w, "div", "", `position:absolute;left:${rx}px;top:${ry+15}px;width:44px;text-align:center;font-size:11px;line-height:14px;font-family:Mono;font-weight:700;color:#C9CED5`, Math.round(v * 100));
+    add(w, "div", "lbl", `position:absolute;left:${rx}px;top:${ry+44}px;width:44px;text-align:center;font-size:9px;letter-spacing:.1em`, "SEND " + n);
+  });
+
+  // Q number on the band
+  add(w, "div", "mono", `position:absolute;right:12px;top:${Y(BAND_T)+8}px;font-size:9px;color:#7D8691`, "Q" + (k + 1));
+
+  // FADER
+  const fx = 46;                              // slot centre
+  add(w, "div", "", `position:absolute;left:${fx-3}px;top:${Y(FT)-4}px;width:6px;height:${FB-FT+8}px;border-radius:3px;background:#07080A;box-shadow:inset 0 1px 3px rgba(0,0,0,.9), inset 0 -1px 0 rgba(255,255,255,.05)`);
+  const ty = dbY(m.db);
+  add(w, "div", "", `position:absolute;left:${fx-2}px;top:${Y(ty)}px;width:4px;height:${FB-ty+2}px;border-radius:2px;background:linear-gradient(${hex2rgba(col,.55)}, ${hex2rgba(col,.18)})`);
+  // scale ticks beside the slot (both sides) and between fader and meter
+  TICKS.forEach(d => {
+    const yy = Y(dbY(d));
+    add(w, "div", "", `position:absolute;left:${fx-16}px;top:${yy}px;width:7px;height:1px;background:${d===0?'#5E6772':'#2E343C'}`);
+    add(w, "div", "", `position:absolute;left:${fx+9}px;top:${yy}px;width:7px;height:1px;background:${d===0?'#5E6772':'#2E343C'}`);
+  });
+  // METER: two thin bars, track-colour gradient, peak-hold tick
+  const mx0 = 78;
+  [m.L, m.R].forEach((lv, i) => {
+    const bx = mx0 + i * 7;
+    add(w, "div", "", `position:absolute;left:${bx}px;top:${Y(FT)}px;width:5px;height:${FB-FT}px;border-radius:2.5px;background:#0A0C0F;box-shadow:inset 0 1px 2px rgba(0,0,0,.8)`);
+    if (lv > -90) {
+      const top = dbY(lv);
+      add(w, "div", "", `position:absolute;left:${bx}px;top:${Y(top)}px;width:5px;height:${FB-top}px;border-radius:2.5px;` +
+        (hot ? `background:linear-gradient(#FFFFFF 0px, ${col} 10px, ${hex2rgba(col,.55)} 100%);box-shadow:0 0 10px ${hex2rgba(col,.75)}, 0 0 22px ${hex2rgba(col,.35)}`
+             : `background:linear-gradient(${col}, ${hex2rgba(col,.45)});box-shadow:0 0 6px ${hex2rgba(col,.35)}`));
+    }
+  });
+  if (m.pk > -90) {
+    const pky = Y(dbY(m.pk));
+    add(w, "div", "", `position:absolute;left:${mx0-1}px;top:${pky-1}px;width:14px;height:2px;border-radius:1px;background:${hot?'#fff':'#C9CED5'};` + (hot ? `box-shadow:0 0 6px rgba(255,255,255,.8)` : ""));
+  }
+  // fader cap: light metal, like the crossfader knob (laid horizontal)
+  add(w, "div", "", `position:absolute;left:${fx-19}px;top:${Y(ty)-13}px;width:38px;height:26px;border-radius:7px;background:linear-gradient(#F4F6F8,#C9CED5);box-shadow:0 7px 14px rgba(0,0,0,.75), 0 1px 2px rgba(0,0,0,.6), inset 0 -2px 0 rgba(0,0,0,.15), inset 0 1px 0 rgba(255,255,255,.9)`);
+  add(w, "div", "", `position:absolute;left:${fx-11}px;top:${Y(ty)-2}px;width:22px;height:3px;border-radius:1.5px;background:${col};box-shadow:inset 0 1px 0 rgba(0,0,0,.25)`);
+
+  // dB readout
+  add(w, "div", "", `position:absolute;left:0;width:${SW}px;top:${Y(FB)+16}px;text-align:center;white-space:nowrap`,
+    `<span class="mono" style="font-size:17px;font-weight:700;color:${sel?'#fff':'#E3E6EA'}">${fmtDb(m.db)}</span><span style="font-size:10px;font-weight:600;color:#5E6772;margin-left:4px">dB</span>`);
+
+  // M / S
+  const btn = (bx, lbl, on, pend) => add(B, "div", "", `position:absolute;left:${x+bx}px;top:${ST+SH-52}px;width:44px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;` +
+    (on ? `background:linear-gradient(#F4F6F8,#DDE1E6);color:#0A0C0F;box-shadow:0 0 14px rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.12)`
+        : pend ? `color:#FFB020;background:rgba(255,176,32,.06);box-shadow:inset 0 0 0 1.5px #FFB020, 0 0 14px rgba(255,176,32,.35)`
+        : `color:#4C545E;background:linear-gradient(#171A1F,#131619);box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 4px 10px rgba(0,0,0,.45)` ) + (muted && !on ? "opacity:.4;" : ""), lbl);
+  btn(12, "M", muted, false);
+  btn(SW - 56, "S", false, pendSolo);
+});
+
+// ---------- MASTER ----------
+(() => {
+  const x = MX, W = MW, wcol = "#EEF0F3";
+  const w = add(B, "div", "", `position:absolute;left:${x}px;top:${ST}px;width:${W}px;height:${SH}px`);
+  const Y = y => y - ST;
+  add(w, "div", "", `position:absolute;left:16px;top:0;width:44px;height:4px;border-radius:0 0 3px 3px;background:${wcol};box-shadow:0 0 10px rgba(255,255,255,.6), 0 0 22px rgba(255,255,255,.25)`);
+  add(w, "div", "", `position:absolute;left:16px;top:16px;font-size:17px;font-weight:700;letter-spacing:.01em;color:#fff`, "MASTER");
+  add(w, "div", "lbl", `position:absolute;left:16px;top:40px;font-size:10px;color:#69727D`, "OUT 1·2 · STEREO");
+  add(w, "div", "mono", `position:absolute;right:16px;top:18px;font-size:10px;font-weight:700;color:#5E6772`, "48k");
+
+  // scope
+  const scX = 14, scY = 70, scW = W - 28, scH = 92;
+  const sc = add(w, "div", "recess", `left:${scX}px;top:${scY}px;width:${scW}px;height:${scH}px;overflow:hidden`);
+  let pts = [], pts2 = [];
+  for (let i = 0; i <= 120; ++i) {
+    const u = i / 120, ph = u * Math.PI * 2;
+    const tt = (u * 2 + .08) % 1;                                       // two kick hits across the window
+    const v = .78 * Math.exp(-tt * 3.4) * Math.sin(tt * Math.PI * 2 * 3.1) + .16 * Math.sin(ph * 5 + 1) + .03 * Math.sin(ph * 17 + .3);
+    const yy = scH / 2 - v * (scH / 2 - 16);
+    pts.push(`${(u * scW).toFixed(1)},${yy.toFixed(1)}`);
+  }
+  sc.innerHTML = `<svg width="${scW}" height="${scH}" style="position:absolute;left:0;top:0">
+    <line x1="0" y1="${scH/2}" x2="${scW}" y2="${scH/2}" stroke="#1C2026" stroke-width="1"/>
+    ${[.25,.5,.75].map(f => `<line x1="${scW*f}" y1="6" x2="${scW*f}" y2="${scH-6}" stroke="#14171B" stroke-width="1"/>`).join("")}
+    <polyline points="${pts.join(" ")}" fill="none" stroke="rgba(238,240,243,.14)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="#EEF0F3" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+  add(sc, "div", "lbl", `position:absolute;left:8px;top:6px;font-size:8px;color:#3A414A`, "SCOPE");
+
+  // big stereo meter on the shared dB scale
+  const mx0 = 52, bw = 14;
+  TICKS.forEach(d => {
+    const yy = Y(dbY(d));
+    add(w, "div", "mono", `position:absolute;left:14px;top:${yy-6}px;width:28px;text-align:right;font-size:9px;line-height:12px;color:${d===0?'#7D8691':'#5E6772'}`, d === 0 ? "0" : d);
+    add(w, "div", "", `position:absolute;left:${mx0-7}px;top:${yy}px;width:4px;height:1px;background:${d===0?'#5E6772':'#3A414A'}`);
+  });
+  const lv = [-3.1, -3.7], pk = [-1.1, -1.4];
+  lv.forEach((l, i) => {
+    const bx = mx0 + i * (bw + 4);
+    add(w, "div", "", `position:absolute;left:${bx}px;top:${Y(FT)}px;width:${bw}px;height:${FB-FT}px;border-radius:5px;background:#0A0C0F;box-shadow:inset 0 2px 4px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.03)`);
+    const top = dbY(l);
+    add(w, "div", "", `position:absolute;left:${bx}px;top:${Y(top)}px;width:${bw}px;height:${FB-top}px;border-radius:5px;` +
+      `background:linear-gradient(#FFFFFF 0px, #DDE2E8 14px, rgba(190,198,208,.55) 60%, rgba(150,160,172,.28) 100%);box-shadow:0 0 12px rgba(255,255,255,.28), 0 0 26px rgba(255,255,255,.10)`);
+    add(w, "div", "", `position:absolute;left:${bx-1}px;top:${Y(dbY(pk[i]))-1}px;width:${bw+2}px;height:2px;border-radius:1px;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.9)`);
+    add(w, "div", "lbl", `position:absolute;left:${bx}px;top:${Y(FB)+8}px;width:${bw}px;text-align:center;font-size:9px`, i ? "R" : "L");
+  });
+  // readouts
+  const rx = 126;
+  [["PEAK", "-1.1", "#fff", 22], ["RMS", "-9.6", "#C9CED5", 18], ["GR", "-2.1", "#C9CED5", 18], ["LUFS", "-8.3", "#9AA3AE", 18]].forEach(([n, v, c, fs], i) => {
+    const yy = Y(FT) - 2 + i * 62;
+    add(w, "div", "lbl", `position:absolute;left:${rx}px;top:${yy}px;font-size:9px`, n);
+    add(w, "div", "mono", `position:absolute;left:${rx}px;top:${yy+14}px;font-size:${fs}px;font-weight:700;color:${c};` + (i === 0 ? "text-shadow:0 0 12px rgba(255,255,255,.25)" : ""), v);
+  });
+
+  // master rings
+  const RS = 44, gap = (W - 16 - 4 * RS) / 3;
+  [["VOLUME", .78, "-2.0"], ["COMP", .42, "42"], ["LIMIT", .66, "-0.3"], ["WIDTH", .55, "110"]].forEach(([n, v, val], i) => {
+    const rx = 8 + i * (RS + gap), ry = Y(FB) + 26;
+    add(w, "div", "rg", `position:absolute;left:${rx}px;top:${ry}px;width:${RS}px;height:${RS}px`, ring(RS, v, "#C9D2DC", {w: 3}));
+    add(w, "div", "mono", `position:absolute;left:${rx-8}px;top:${ry+RS+1}px;width:${RS+16}px;text-align:center;font-size:12px;font-weight:700;color:#E3E6EA`, val);
+    add(w, "div", "lbl", `position:absolute;left:${rx-10}px;top:${ry+RS+19}px;width:${RS+20}px;text-align:center;font-size:8px;letter-spacing:.08em`, n);
+  });
+})();
+
+// ---------- Q-Link strip: LEVEL bank ----------
+strip("MIXER · LEVEL", "#EEF0F3", ["LEVEL","PAN","SEND A","SEND B"], 0,
+  TRACKS.map((t, k) => ({n: t.n, v: dbPos(MIX[k].db) < 1 ? 1 - dbPos(MIX[k].db) : 0, val: fmtDb(MIX[k].db), col: PAL[t.c]})));
+</script></body></html>

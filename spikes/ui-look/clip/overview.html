@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 5. Overview (NAVIGATE held = peek, G3): the whole session, 16 tracks x 24 scenes. Each pad is one 8 x 8 block;
+//    the white frame is the pads' window (tracks 1-8, scenes 9-16). Scene 10 HOOK plays.
+cheader({mode: "NAVIGATE", modeTone: "amber", pads: "↩ CLIP · PADS = BLOCKS", bar: "071.1", beat: 0});
+const NT = 16, NSC = 24;
+const GX = 168, CW = 52, CG = 4, TG = 14, GY = 104, RH = 19, RG = 3, SG = 12;
+const cx = t => GX + t * (CW + CG) + (t >= 8 ? TG - CG : 0);
+const cy = s => GY + s * (RH + RG) + Math.floor(s / 8) * (SG - RG);
+const PLAYS = 9, WIN = {tb: 0, sb: 1};
+// track names
+for (let t = 0; t < NT; ++t) {
+  const tr = CT[t], col = PAL[tr.c], live = clipOf(t, PLAYS);
+  add(B, "div", "", `position:absolute;left:${cx(t)}px;top:66px;width:${CW}px;height:3px;border-radius:2px;background:${col};${live ? `box-shadow:0 0 8px ${col}` : "opacity:.5"}`);
+  add(B, "div", "", `position:absolute;left:${cx(t)}px;top:74px;width:${CW}px;font-size:10px;font-weight:700;letter-spacing:.02em;color:${t < 8 ? "#E3E6EA" : "#9AA3AE"};white-space:nowrap;overflow:hidden`, tr.n);
+  add(B, "div", "mono", `position:absolute;left:${cx(t)}px;top:88px;font-size:9px;color:#3A414A`, t + 1);
+}
+// scene names
+for (let s = 0; s < NSC; ++s) {
+  const sc = SC[s], y = cy(s), play = s === PLAYS;
+  add(B, "div", "mono", `position:absolute;left:18px;top:${y + 3}px;width:22px;text-align:right;font-size:10px;font-weight:700;color:${play ? "#fff" : "#3A414A"}`, s + 1);
+  if (!sc) continue;
+  add(B, "div", "", `position:absolute;left:48px;top:${y + 4}px;width:3px;height:${RH - 8}px;border-radius:2px;background:${PAL[sc.c]};${play ? `box-shadow:0 0 8px ${PAL[sc.c]}` : "opacity:.7"}`);
+  add(B, "div", "", `position:absolute;left:58px;top:${y + 2}px;font-size:12px;font-weight:700;letter-spacing:.02em;color:${play ? "#fff" : "#9AA3AE"}`, sc.n + (play ? ` <span style="color:${PAL[sc.c]};font-size:9px">▶</span>` : ""));
+}
+// bank labels
+[0, 1, 2].forEach(b => add(B, "div", "lbl", `position:absolute;left:130px;top:${cy(b * 8) + 3}px;font-size:8px;color:#3A414A;writing-mode:vertical-rl;transform:rotate(180deg);height:${8 * (RH + RG)}px;text-align:center`, `SCENES ${b * 8 + 1}–${b * 8 + 8}`));
+// cells
+for (let s = 0; s < NSC; ++s) for (let t = 0; t < NT; ++t) {
+  const cl = clipOf(t, s), x = cx(t), y = cy(s), col = PAL[CT[t].c];
+  const inWin = Math.floor(t / 8) === WIN.tb && Math.floor(s / 8) === WIN.sb;
+  const c = add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;width:${CW}px;height:${RH}px;border-radius:5px;overflow:hidden;`);
+  if (!cl) { c.style.cssText += "background:#0A0C0F;box-shadow:inset 0 2px 3px rgba(0,0,0,.6)"; continue; }
+  const play = s === PLAYS;
+  if (play) c.style.cssText += `background:linear-gradient(${hex2rgba(col, .95)},${hex2rgba(col, .7)});box-shadow:0 0 12px ${hex2rgba(col, .5)}, inset 0 1px 0 rgba(255,255,255,.5)`;
+  else c.style.cssText += `background:${hex2rgba(col, inWin ? .30 : .2)};box-shadow:inset 0 1px 0 rgba(255,255,255,.06)`;
+  add(c, "div", "", `position:absolute;left:5px;top:3px;font-size:9px;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:${play ? "rgba(0,0,0,.65)" : inWin ? "#C9CED5" : "#7D8691"}`, cl.n);
+}
+// the pads' window: the hand
+(() => {
+  const x0 = cx(0) - 5, y0 = cy(8) - 5, x1 = cx(7) + CW + 5, y1 = cy(15) + RH + 5;
+  add(B, "div", "", `position:absolute;left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px;border-radius:10px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), 0 0 14px rgba(255,255,255,.28), 0 0 34px rgba(255,255,255,.10)`);
+  add(B, "div", "", `position:absolute;left:${x0 + 12}px;top:${y1 - 2}px;height:18px;padding:0 9px;border-radius:0 0 7px 7px;background:#F2F4F6;color:#0A0C0F;font-size:10px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;box-shadow:0 0 14px rgba(255,255,255,.3)`, "PADS");
+})();
+// ---- right panel: the pads as blocks ----
+const RX = 1090, RP = add(B, "div", "slab", `left:${RX}px;top:64px;width:174px;height:616px;border-radius:14px`);
+add(RP, "div", "lbl", "position:absolute;left:16px;top:16px;font-size:10px", "PADS ADDRESS");
+add(RP, "div", "", "position:absolute;left:16px;top:34px;font-size:18px;font-weight:700;color:#fff;line-height:24px", `<span class="mono">T 1–8</span><br><span class="mono">S 9–16</span>`);
+add(RP, "div", "lbl", "position:absolute;left:16px;top:94px;font-size:9px;color:#69727D;line-height:14px", "ONE PAD = ONE 8 × 8 BLOCK<br>COLUMNS = TRACK BANKS<br>ROWS = SCENE BANKS");
+pads(RP, 16, 146, 15, 3, (i, j) => {
+  if (i > 1 || j > 2) return "background:#111316";
+  if (i === WIN.tb && j === WIN.sb) return "background:#fff;box-shadow:0 0 10px rgba(255,255,255,.7)";
+  const playing = j === Math.floor(PLAYS / 8);
+  return playing ? "background:rgba(31,224,176,.75);box-shadow:0 0 6px rgba(31,224,176,.6)" : "background:#3A414A";
+});
+add(RP, "div", "lbl", "position:absolute;left:16px;top:310px;font-size:9px;color:#69727D;line-height:14px", "<span style='color:#fff'>WHITE</span> = THE WINDOW<br><span style='color:#1FE0B0'>LIT</span> = A CLIP PLAYS THERE<br>GREY = HAS CLIPS");
+const key = (x, y, dir) => {
+  const k = add(RP, "div", "", `position:absolute;left:${x}px;top:${y}px;width:30px;height:30px;border-radius:8px;background:linear-gradient(#22272E,#1A1E24);box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 4px 10px rgba(0,0,0,.55)`);
+  const tri = {l: "border-right:8px solid #C9CED5;border-top:5px solid transparent;border-bottom:5px solid transparent",
+               r: "border-left:8px solid #C9CED5;border-top:5px solid transparent;border-bottom:5px solid transparent",
+               u: "border-bottom:8px solid #C9CED5;border-left:5px solid transparent;border-right:5px solid transparent",
+               d: "border-top:8px solid #C9CED5;border-left:5px solid transparent;border-right:5px solid transparent"}[dir];
+  add(k, "div", "", `position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:0;height:0;${tri}`);
+};
+key(16, 380, "l"); key(50, 380, "r");
+add(RP, "div", "", "position:absolute;left:92px;top:380px;font-size:11px;font-weight:700;color:#E3E6EA;line-height:14px", "TRACKS<br><span class='lbl' style='font-size:8px;color:#69727D'>8 AT A TIME</span>");
+key(16, 420, "u"); key(50, 420, "d");
+add(RP, "div", "", "position:absolute;left:92px;top:420px;font-size:11px;font-weight:700;color:#E3E6EA;line-height:14px", "SCENES<br><span class='lbl' style='font-size:8px;color:#69727D'>8 AT A TIME</span>");
+add(RP, "div", "", "position:absolute;left:16px;top:470px;width:142px;height:1px;background:rgba(255,255,255,.06)");
+add(RP, "div", "", "position:absolute;left:16px;top:484px;font-size:12px;font-weight:700;color:#E3E6EA;line-height:16px", "PRESS A PAD<br><span class='lbl' style='font-size:8px;color:#69727D'>THE WINDOW JUMPS</span>");
+add(RP, "div", "", "position:absolute;left:16px;top:526px;font-size:12px;font-weight:700;color:#E3E6EA;line-height:16px", "RELEASE NAVIGATE<br><span class='lbl' style='font-size:8px;color:#69727D'>BACK TO CLIP, NEW WINDOW</span>");
+add(RP, "div", "", "position:absolute;left:16px;top:568px;font-size:12px;font-weight:700;color:#E3E6EA;line-height:16px", "TAP / DRAG HERE<br><span class='lbl' style='font-size:8px;color:#69727D'>SAME, ON THE SCREEN</span>");
+
+cstrip({col: "#FFFFFF", banks: ["CLIP", "SOUND", "FX / SENDS"], bankOn: 1,
+  prompt: {pill: "NAVIGATE", tone: "hand", text: "press a pad to move the window · release returns to CLIP", ctx: "16 TRACKS · 19 SCENES"},
+  cells: [{n: "CUTOFF", v: .64, val: "1.9k", col: PAL[4]}, {n: "RESO", v: .52, val: "52", col: PAL[4]}, {n: "ENV AMT", v: .58, val: "+18", bip: true, col: PAL[4]},
+  {n: "DECAY", v: .42, val: "180ms", col: PAL[4]}, {n: "DRIVE", v: .55, val: "55", col: PAL[4]}, {n: "SUB", v: .46, val: "46", col: PAL[4]},
+  {n: "GLIDE", v: .2, val: "20", col: PAL[4]}, {n: "LEVEL", v: .8, val: "-1.2", col: PAL[4]}]});
+</script></body></html>

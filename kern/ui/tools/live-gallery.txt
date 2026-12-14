@@ -1,0 +1,58 @@
+# kern-ui --script: the live gallery against a running kern-engine (factory project).
+# Shots go to $OUT (tools/live-gallery.sh substitutes it). Times in seconds.
+0.3   tap play
+2.5   shot OUT/ui-live-01-perform-playing.png
+# Q-Link 1 touched and turned: the knob card drops out of the header.
+3.0   touch q1
+3.1   turn q1 6
+3.4   turn q1 4
+3.6   shot OUT/ui-live-02-qlink-card.png
+3.9   untouch q1
+# Queue A2: countdown ring, NEXT in its colour.
+4.6   cmd queue a=1
+4.9   shot OUT/ui-live-03-queued.png
+# Hold step 5 of the selected track on its pad (G1) and lock two parameters.
+7.0   press pad4 100
+7.3   touch q2
+7.4   turn q2 12
+7.6   turn q5 -8
+7.9   shot OUT/ui-live-04-held-step-lock.png
+8.3   untouch q2
+8.4   release pad4
+# MIXER: level, then KNOBS to PAN.
+9.0   tap mixer
+9.3   touch q3
+9.4   turn q3 -6
+9.7   shot OUT/ui-live-05-mixer-level.png
+9.9   untouch q3
+10.2  tap knobs
+10.4  touch q2
+10.5  turn q2 -9
+10.6  turn q6 7
+10.9  shot OUT/ui-live-06-mixer-pan.png
+11.1  untouch q2
+11.3  tap knobs
+11.5  turn q1 10
+11.8  shot OUT/ui-live-07-mixer-send-a.png
+12.2  tap stepseq
+# Record, quantized mute (assign row = MUTE), tempo nudge.
+12.6  tap rec
+12.8  tap assign4
+13.0  cmd nudgetempo f=2
+13.1  cmd nudgetempo f=1
+13.4  shot OUT/ui-live-08-rec-tempo.png
+13.8  tap rec
+# A second bank, then over to it.
+14.2  cmd addbank
+14.9  tap right
+15.6  shot OUT/ui-live-09-bank-2.png
+15.8  tap left
+# EDIT: SOUND page focuses the knob in the hand.
+16.4  tap edit
+16.8  touch q4
+16.9  turn q4 8
+17.3  shot OUT/ui-live-10-sound-focus.png
+17.5  untouch q4
+17.6  tap edit
+18.0  tap assign4
+18.2  shot OUT/ui-live-11-perform-end.png

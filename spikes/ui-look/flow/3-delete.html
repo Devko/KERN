@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 3: DELETE held, the playing pattern's pad pressed once. Today that clears A1 at once; proposed
+// (11 §4 item 2, decision D2): armed, cleared by a second press within 3 s.
+hdr({mode: "DELETE", pads: "CLIP", pillTone: "red", project: "LIVE SET 12-12", playing: true, bar: "012.2"});
+lanes({pos: 6, sel: 0, dim: .75});
+nowCard({nowName: "INTRO", nowSlot: "A1", nowCol: PAL[7], nextLabel: "NEXT · SONG 02/08 · A2 · AT BAR 13", nextName: "GROOVE", nextCol: PAL[6], ring: {n: 4, left: 2, label: "2"}});
+patternGrid({now: 0, armed: 0});
+scenes();
+perfButtons();
+// The DELETE layer (as built: compact, dropped from the header), rows as the control map would give them.
+const L = add(document.body, "div", "float", "left:156px;top:64px;width:700px;height:150px;z-index:4");
+add(L, "div", "", `position:absolute;left:20px;top:16px;height:30px;padding:0 16px;border-radius:8px;background:${RED};color:#fff;font-size:14px;font-weight:700;letter-spacing:.08em;display:flex;align-items:center;box-shadow:0 0 16px rgba(255,45,45,.5)`, "DELETE");
+add(L, "div", "", "position:absolute;left:126px;top:21px;font-size:16px;font-weight:600;color:#C9CED5", "Hold + target: clear");
+add(L, "div", "lbl", "position:absolute;right:22px;top:26px", "CLIP");
+[["PATTERN PADS", "Clear pattern: press twice", true], ["TRACK SELECT", "Clear track: press twice", false], ["LAUNCH 4-5", "Clear scene A / B", false]].forEach(([k, t, hot], i) => {
+  const x = 20 + i * 226;
+  add(L, "div", "", `position:absolute;left:${x}px;top:62px;width:214px;height:30px;border-radius:7px;background:linear-gradient(#262B33,#1C2026);font-size:11px;font-weight:700;letter-spacing:.1em;display:flex;align-items:center;padding-left:12px;color:${hot ? "#fff" : "#C9CED5"};box-shadow:inset 0 1px 0 rgba(255,255,255,.1)${hot ? ",0 0 0 1.5px #fff" : ""}`, k);
+  add(L, "div", "", `position:absolute;left:${x}px;top:100px;width:214px;font-size:14px;font-weight:600;color:${hot ? "#EEF0F3" : "#9AA3AE"}`, t);
+});
+// The armed tile's note, beside the pattern bank.
+add(document.body, "div", "", `position:absolute;left:${RX}px;top:410px;width:${RW}px;height:0`);
+const n = add(document.body, "div", "float", `left:${RX - 6}px;top:248px;width:250px;height:40px;border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 14px;z-index:4;box-shadow:inset 0 0 0 1px rgba(255,45,45,.5),0 10px 30px rgba(0,0,0,.7)`);
+add(n, "div", "", `width:10px;height:10px;border-radius:5px;background:${RED};box-shadow:0 0 8px ${RED}`);
+add(n, "div", "", "font-size:12px;font-weight:700;letter-spacing:.08em;color:#FFB4B4", "A1 AGAIN: CLEAR · 2.4 S");
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "DELETE A1 INTRO", tone: "red", text: "press A1 again to clear · it is playing", ctx: "UNDO RESTORES IT · LET GO OF DELETE TO KEEP IT"});
+panel({n: 3, title: "DELETE + the playing pattern: armed, not cleared",
+  hands: "Hold DELETE, press A1 (the pattern that plays). Today: cleared at once, silence until UNDO. Proposed: armed; A1 again within 3 s clears.",
+  gap: "GAP 2 · D2",
+  pads: clipPads(0, {armed: 0}), launch: LAUNCH_STEP,
+  leds: [["PLAY", "on", GREEN], ["DELETE", "on", RED], ["UNDO", "dim"], ["CLIP", "on"], ["STEP SEQ", "dim"], ["STOP ALL", "dim"], ["SAVE", "off"], ["TAP TEMPO", "dim"], ["MENU", "dim"]],
+  oleds: KICK_OLEDS,
+  note: "Pads: A1 flashes red fast while armed (as MENU's armed load flashes), the rest of the bank as it was. The music does not change until the second press. After a clear, UNDO's toast says what came back: “UNDO · CLEAR PATTERN A1”."});
+</script></body></html>

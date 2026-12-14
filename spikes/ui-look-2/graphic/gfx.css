@@ -1,0 +1,33 @@
+/* KERN direction C, "Graphic". Flat fields, hard edges, thick strokes, two typefaces.
+   Every primitive is a NanoVG rect, line, path or text; the only pattern (probability hatch) is an
+   nvgImagePattern of a 8x8 stripe tile. No gradients, no shadows, no blur, no radii. */
+@font-face { font-family: "Display";  src: url(fonts/Archivo-ExpandedExtraBold.ttf); }
+@font-face { font-family: "Grotesk";  src: url(fonts/Archivo-Bold.ttf); }
+@font-face { font-family: "Narrow";   src: url(fonts/Archivo-CondensedBold.ttf); }
+@font-face { font-family: "Text"; font-weight: 500; src: url(fonts/PublicSans-Medium.ttf); }
+@font-face { font-family: "Text"; font-weight: 700; src: url(fonts/PublicSans-Bold.ttf); }
+
+:root {
+  --ground: #161B23;   /* ink blue, the page */
+  --plinth: #0F1319;   /* the Q-Link strip base */
+  --field:  #1F2631;   /* a control or an empty step */
+  --field2: #2A3240;   /* a raised field, an off-step mark, a rule */
+  --paper:  #EEEAE2;   /* text; the hand (held / touched) as a solid fill */
+  --g1: #A9B0BC;       /* secondary text, trigs at rest */
+  --g2: #6E7787;       /* tertiary text */
+  --g3: #444D5D;       /* step numbers, off marks */
+  --ink: #0D1015;      /* text on a colour field */
+  --amber: #FFAE1A;    /* queued / pending, only */
+  --red: #FF3B30;      /* record / delete, only */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 800px; overflow: hidden; }
+body { background: var(--ground); color: var(--paper); font-family: "Text"; font-weight: 500;
+  -webkit-font-smoothing: antialiased; position: relative; }
+div { position: absolute; }
+.d  { font-family: "Display"; line-height: 1; white-space: nowrap; }
+.g  { font-family: "Grotesk"; line-height: 1; white-space: nowrap; }
+.n  { font-family: "Narrow";  line-height: 1; white-space: nowrap; }
+.t  { font-family: "Text"; font-weight: 500; line-height: 1.15; white-space: nowrap; }
+.tb { font-family: "Text"; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.flex { display: flex; align-items: center; justify-content: center; }

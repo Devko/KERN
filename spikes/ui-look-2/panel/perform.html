@@ -1,0 +1,176 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="panel.css">
+<script src="panel.js"></script></head><body><script>
+// PERFORM, same content as look-impl/impl-01: BASS step 09 held, RESO locked on Q2, A2 GROOVE queued at bar 9.
+header({mode: "STEP SEQ", bar: "008.3", beat: 2,
+        hand: {q: "Q2", ctx: "BASS STEP 09", n: "RESO", tag: "LOCK", v: "100", pos: 1.0, ghost: .82}});
+
+// ---------- lanes: [0,880) x [56,688) ----------
+const G = 28;                                     // global sixteenth (0-based): polymeter per lane
+const LY = 88, LH = 64;
+const SX = 264, CW = 13, P = 17, BG = 6;
+const sx = i => SX + i * P + Math.floor(i / 4) * BG;
+const SEL = 6, HELD = 8;                           // BASS selected; its step 09 held by the hand
+// step ruler: an engraved scale, a tick per step, numerals on beats, bar numerals stronger
+for (let i = 0; i < 32; ++i) {
+  const x = sx(i) + Math.floor(CW / 2), beat = i % 4 === 0;
+  R(x, beat ? 76 : 80, 1, beat ? 8 : 4, beat ? "var(--ink3)" : "var(--ink4)");
+  if (beat) TC(x, 30, 64, 11, i + 1, `color:${i % 16 === 0 ? "var(--ink2)" : "var(--ink3)"}`, "m");
+}
+T(16, 66, 12, "TRACK", "", "lg");
+T(144, 66, 12, "MUTE · SOLO", "", "lg");
+HL(0, 87, 880);
+
+TRACKS.forEach((t, k) => {
+  const y = LY + k * LH, col = ID(t.c);
+  const muted = t.n === "PERC", pendSolo = t.n === "HAT OP", sel = k === SEL;
+  const pos = G % t.len, hit = t.steps.includes(pos) && !muted;
+  if (k) HL(0, y, 880, "var(--faint)");
+  // selected track: an ink tab on the panel edge
+  if (sel) R(0, y + 8, 4, LH - 16, "var(--ink)");
+  // ID numeral in the track colour (the pad colour, printed), name in ink
+  T(16, y + 15, 13, String(k + 1).padStart(2, "0"), `font-weight:700;color:${muted ? "var(--ink4)" : col}`);
+  T(40, y + 12, 24, t.n, `font-weight:${sel ? 700 : 600};color:${muted ? "var(--ink4)" : "var(--ink)"}`);
+  const sx0 = t.arp ? 70 : 40;
+  if (t.arp) { R(40, y + 40, 26, 15, "var(--ink2)"); TC(53, 26, y + 43, 11, "ARP", "color:var(--ground);font-weight:700;letter-spacing:.04em"); }
+  T(sx0, y + 42, 13, `${t.m} · ${t.len}`, `font-weight:500;color:var(--ink3)`);
+  // M / S: full-height cells, 56 x 63 (the old ones were 28 x 28)
+  VL(144, y + 1, LH - 1, "var(--faint)"); VL(200, y + 1, LH - 1, "var(--faint)"); VL(256, y + 1, LH - 1, "var(--faint)");
+  const ms = (x, l, on, pend) => {
+    if (on) R(x + 1, y + 1, 55, LH - 1, "var(--ink)");
+    if (pend) R(x + 3, y + 3, 51, LH - 5, "transparent", "box-shadow:inset 0 0 0 2px var(--sig)");
+    TC(x + 28, 56, y + 25, 18, l, `font-weight:700;color:${on ? "var(--ground)" : pend ? "var(--sig)" : "var(--ink4)"}`);
+  };
+  ms(144, "M", muted, false); ms(200, "S", false, pendSolo);
+  // steps
+  for (let i = 0; i < 32; ++i) {
+    const x = sx(i), ghost = i >= t.len, on = t.steps.includes(i % t.len);
+    const play = i === pos;
+    if (play) { R(x + 5, y + 4, 3, 7, muted ? "var(--ink4)" : "var(--ink)"); R(x + 5, y + LH - 11, 3, 7, muted ? "var(--ink4)" : "var(--ink)"); }  // the playhead: a cursor caret above and below
+    if (!on) { R(x, y + 14, CW, 36, play && !muted ? "var(--ink3)" : i % 4 === 0 ? "#211F1B" : "var(--field)", ghost ? "opacity:.45" : ""); continue; }
+    if (muted) { R(x, y + 14, CW, 36, "transparent", "box-shadow:inset 0 0 0 1.5px var(--ink4)"); continue; }
+    if (ghost && !play) { R(x, y + 14, CW, 36, col, "opacity:.32"); continue; }
+    R(x, y + 14, CW, 36, play ? "var(--ink)" : col);
+    if (t.lock && t.lock.includes(i)) R(x + 4, y + 18, 5, 5, play ? col : "var(--ground)");
+    if (t.n === "BASS" && i === 25) R(x + 6, y + 14, 1, 36, "var(--ground)");      // retrig: a split
+  }
+  // lane length: an engraved stop with its numeral
+  if (t.len < 32) { const bx = sx(t.len) - 4; R(bx, y + 8, 2, LH - 16, "var(--ink3)"); }
+  // meter: a printed well, ink level, peak tick
+  const m = muted ? 0 : (hit ? t.lvl : t.lvl * .4);
+  R(856, y + 14, 6, 36, "var(--field)");
+  R(856, y + 14 + Math.round(36 * (1 - m)), 6, Math.round(36 * m), "var(--ink2)");
+  R(854, y + 14 + Math.round(36 * (1 - Math.min(1, t.lvl * 1.06))), 10, 1, "var(--ink)");
+});
+// the hand on BASS step 09
+HAND(sx(HELD), LY + SEL * LH + 14, CW, 36, 4, 7);
+HL(0, 600, 880);
+
+// ---------- bottom row [600,688): track banks, arp ----------
+T(16, 610, 12, "PAD BANK", "", "lg");
+[[TRACKS.map(t => t.c), true], [BANK2, false]].forEach(([cs, on], b) => {
+  const x = 16 + b * 152;
+  R(x, 632, 32, 40, on ? "var(--ink)" : "transparent", on ? "" : "box-shadow:inset 0 0 0 1px var(--rule)");
+  TC(x + 16, 32, 645, 18, b + 1, `font-weight:700;color:${on ? "var(--ground)" : "var(--ink3)"}`);
+  cs.forEach((c, i) => R(x + 42 + i * 12, 632, 8, 40, on && TRACKS[i].n === "PERC" ? "var(--ink4)" : ID(c), on ? "" : "opacity:.45"));
+});
+R(320, 632, 80, 40, "transparent", "box-shadow:inset 0 0 0 1px var(--rule)");
+TC(360, 80, 646, 15, "+ BANK", "font-weight:600;color:var(--ink3);letter-spacing:.03em");
+VL(416, 600, 88);
+T(432, 610, 12, "ARP · BASS", "", "lg");
+T(432, 637, 24, "UPDOWN", "font-weight:600");
+T(528, 637, 24, "1/16", "font-weight:600");
+T(584, 637, 24, "2 OCT", "font-weight:600");
+T(656, 640, 15, "LATCH", "font-weight:600;color:var(--ink2);letter-spacing:.03em");
+keys(716, 632, [0, 7, 12, 15, 19], ID(4));
+
+// ---------- right column [880,1280) ----------
+VL(880, 56, 632);
+const RX = 896, RR = 1264;
+const now = PATTERNS[0], nxt = PATTERNS[1];
+// NOW
+R(RX, 72, 8, 8, ID(now.c));
+T(RX + 16, 71, 12, "NOW&nbsp;&nbsp;A1", "", "lg");
+T(RX - 4, 94, 96, now.n, "font-weight:700;letter-spacing:-.01em");
+// NEXT: the queued state is the one thing printed in the signal colour
+T(RX, 188, 12, "NEXT&nbsp;&nbsp;A2&nbsp;&nbsp;·&nbsp;&nbsp;AT BAR 9", "color:var(--sig)", "lg");
+T(RX - 2, 206, 44, nxt.n, "font-weight:700;color:var(--sig)");
+// countdown: big numeral + four beat cells of the launch bar
+VL(1168, 72, 176, "var(--faint)");
+TR(RR, 71, 12, "BEATS", "", "lg");
+TR(RR + 2, 94, 96, "2", "font-weight:600;color:var(--sig)");
+for (let i = 0; i < 4; ++i) R(1184 + i * 20, 232, 16, 12, i >= 2 ? "var(--sig)" : "var(--field)");
+HL(880, 264, 400);
+// patterns: a ruled 4 x 2 table, 92 x 56
+T(RX, 280, 12, "PATTERNS", "", "lg");
+["A", "B"].forEach((b, i) => {
+  const x = RR - 64 + i * 32;
+  R(x, 272, 32, 24, i === 0 ? "var(--ink)" : "transparent", i ? "box-shadow:inset 0 0 0 1px var(--rule)" : "");
+  TC(x + 16, 32, 279, 13, b, `font-weight:700;color:${i === 0 ? "var(--ground)" : "var(--ink3)"}`);
+});
+const PW = 92, PY = 304, PH = 56;
+for (let r = 0; r <= 2; ++r) HL(RX, PY + r * PH, PW * 4, "var(--rule)");
+for (let c = 0; c <= 4; ++c) VL(RX + c * PW, PY, PH * 2 + 1, "var(--rule)");
+PATTERNS.forEach((p, i) => {
+  const x = RX + (i % 4) * PW, y = PY + Math.floor(i / 4) * PH;
+  const isNow = i === 0, isNext = i === 1;
+  if (isNow) R(x, y, PW + 1, PH + 1, "var(--ink)");
+  if (isNext) R(x + 2, y + 2, PW - 3, PH - 3, "transparent", "box-shadow:inset 0 0 0 2px var(--sig)");
+  const ink = isNow ? "var(--ground)" : isNext ? "var(--sig)" : "var(--ink)";
+  T(x + 10, y + 10, 11, "A" + (i + 1), `color:${isNow ? "var(--ground)" : p ? "var(--ink3)" : "var(--ink4)"}`, "m");
+  if (!p) return;
+  R(x + PW - 16, y + 10, 6, 6, ID(p.c));
+  T(x + 10, y + 28, 20, p.n, `font-weight:600;color:${ink}`);
+});
+HL(880, 424, 400);
+// scenes: two letters and an engraved fader scale between them
+T(RX, 440, 12, "SCENES", "", "lg");
+TR(RR, 440, 12, "MORPH", "", "lg");
+TR(RR, 458, 20, "0%", "font-weight:600");
+T(RX, 488, 64, "A", "font-weight:700");
+T(RX, 548, 13, "3 PARAMS", "font-weight:500;color:var(--ink3)");
+TR(RR, 488, 64, "B", "font-weight:700;color:var(--ink2)");
+TR(RR, 548, 13, "5 PARAMS", "font-weight:500;color:var(--ink3)");
+(() => {
+  const x0 = 960, w = 224, y = 528;
+  HL(x0, y, w + 1, "var(--ink3)");
+  for (let i = 0; i <= 20; ++i) {
+    const tx = x0 + Math.round(w * i / 20), maj = i % 10 === 0, mid = i % 5 === 0;
+    R(tx, y + 4, 1, maj ? 12 : mid ? 8 : 4, maj ? "var(--ink2)" : "var(--ink3)");
+  }
+  [[0, "0"], [.5, "50"], [1, "100"]].forEach(([v, s]) => TC(x0 + w * v, 40, y + 22, 11, s, "color:var(--ink3)", "m"));
+  // fader cap: a flat ink block with a ground index line
+  R(x0 - 7, y - 26, 15, 34, "var(--ink)");
+  R(x0 - 7, y - 1, 15, 2, "var(--ground)");
+})();
+// perf buttons: five 80 x 88 cells on the module
+HL(880, 600, 400);
+["FILL", "1/8", "1/16", "1/32", "REC"].forEach((n, i) => {
+  const x = 880 + i * 80;
+  if (i) VL(x, 600, 88);
+  if (n === "REC") {
+    el(B, "", `left:${x + 33}px;top:621px;width:14px;height:14px;border-radius:7px;box-shadow:inset 0 0 0 2px var(--sig)`);
+    TC(x + 40, 80, 650, 16, "REC", "font-weight:700;letter-spacing:.04em;color:var(--ink2)");
+  } else TC(x + 40, 80, 636, 20, n, `font-weight:${n === "FILL" ? 700 : 600};color:var(--ink2)`);
+});
+REG(880, 56); REG(880, 688); REG(880, 600); REG(880, 264, 4); REG(880, 424, 4); REG(416, 688, 4); REG(416, 600, 4);
+
+// ---------- strip ----------
+strip({bank: 1, touch: 1,
+  band: () => {
+    R(0, 689, 176, 23, "var(--ink)");
+    T(16, 695, 13, "LOCK&nbsp;&nbsp;STEP 09", "font-weight:700;letter-spacing:.05em;color:var(--ground)");
+    R(128, 696, 8, 8, ID(4));
+    T(140, 695, 13, "BASS", "font-weight:700;letter-spacing:.05em;color:var(--ground)");
+    T(192, 695, 13, "Turn a Q-Link to lock it to the step · a key sets the note", "font-weight:500;color:var(--ink2);letter-spacing:.02em");
+  },
+  cells: [
+    {n: "CUTOFF", val: "91", u: "Hz", v: .22},
+    {n: "RESO", val: "100", v: 1.0, ghost: .82},
+    {n: "ENV AMT", val: "-22", v: .39, bip: 1},
+    {n: "TYPE", val: "LP24", v: .25},
+    {n: "ATTACK", val: "5", u: "ms", v: .04},
+    {n: "DECAY", val: "125", u: "ms", v: .31},
+    {n: "SUSTAIN", val: "60", v: .60},
+    {n: "RELEASE", val: "180", u: "ms", v: .36},
+  ]});
+</script></body></html>

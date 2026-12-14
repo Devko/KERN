@@ -1,0 +1,441 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 990" width="297mm" height="210mm" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<rect width="1400" height="990" fill="#ffffff"/>
+<text x="20.0" y="34.0" font-size="24" font-weight="700" fill="#111111" text-anchor="start">KERN STEP on the Force</text>
+<text x="348.2" y="34.0" font-size="12" fill="#555555" text-anchor="start">every button, knob and fader. Tap a mode button = latch it, hold = peek.</text>
+<text x="1380.0" y="34.0" font-size="12" font-weight="700" fill="#555555" text-anchor="end">KERN STEP  1 / 3</text>
+<text x="645.1999999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#c26a00">SHIFT</tspan><tspan fill="#555555"> SHIFT held</tspan></text>
+<text x="766.0049999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#1f5fbf">HOLD</tspan><tspan fill="#555555"> this held + ...</tspan></text>
+<text x="887.2299999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#c0262d">DELETE</tspan><tspan fill="#555555"> DELETE held</tspan></text>
+<text x="1022.3149999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#2f7d32">COPY</tspan><tspan fill="#555555"> COPY / SELECT / EDIT held</tspan></text>
+<text x="1220.3999999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#7b3fa0">BROWSER</tspan><tspan fill="#555555"> preset browser open</tspan></text>
+<line x1="20" y1="66" x2="1380" y2="66" stroke="#999" stroke-width="0.8"/>
+<rect x="350.0" y="76.0" width="678.0" height="186.0" rx="8" fill="#f6f6f6" stroke="#bbbbbb" stroke-width="1"/>
+<text x="360.0" y="93.0" font-size="12.5" font-weight="700" fill="#111111" text-anchor="start">Q-LINKS 1-8</text>
+<text x="442.5" y="93.0" font-size="10.5" fill="#555555" text-anchor="start">touch-sensitive, endless, an OLED above each</text>
+<rect x="363.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="386.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q1</text>
+<circle cx="386.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="386" y1="124" x2="386" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="415.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="438.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q2</text>
+<circle cx="438.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="438" y1="124" x2="438" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="467.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="490.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q3</text>
+<circle cx="490.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="490" y1="124" x2="490" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="519.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="542.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q4</text>
+<circle cx="542.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="542" y1="124" x2="542" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="571.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="594.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q5</text>
+<circle cx="594.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="594" y1="124" x2="594" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="623.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="646.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q6</text>
+<circle cx="646.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="646" y1="124" x2="646" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="675.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="698.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q7</text>
+<circle cx="698.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="698" y1="124" x2="698" y2="132" stroke="#333" stroke-width="2"/>
+<rect x="727.0" y="102.0" width="46.0" height="15.0" rx="2" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="750.0" y="113.0" font-size="9" font-weight="700" fill="#ffffff" text-anchor="middle">Q8</text>
+<circle cx="750.0" cy="137.0" r="15.0" fill="#ffffff" stroke="#333333" stroke-width="1.4"/>
+<line x1="750" y1="124" x2="750" y2="132" stroke="#333" stroke-width="2"/>
+<text x="360.0" y="167.7" font-size="9.6" fill="#111111" text-anchor="start">Turn: the page&#x27;s parameter (SHIFT: fine). Track banks SOUND, FILTER/AMP,</text>
+<text x="360.0" y="179.4" font-size="9.6" fill="#111111" text-anchor="start">FX/SENDS, TRIG, INSERT 1 / 2 (KNOBS: next); MIXER, MASTER, PERFORM and the</text>
+<text x="360.0" y="191.1" font-size="9.6" fill="#111111" text-anchor="start">rest: page 3.</text>
+<text x="360.0" y="202.8" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">TOUCH </tspan><tspan fill="#111111">show the value</tspan></text>
+<text x="360.0" y="214.6" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">+ touch, let go unturned: the saved value (step: lock)</tspan></text>
+<text x="360.0" y="226.3" font-size="9.6"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">+ touch: clear that knob&#x27;s recorded moves</tspan></text>
+<text x="790.0" y="111.7" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">steps + turn: lock on them</tspan></text>
+<text x="790.0" y="123.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">track button + turn: that track</tspan></text>
+<text x="790.0" y="135.1" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">scene (LAUNCH 4 / 5, ASSIGN A / B) +</tspan></text>
+<text x="790.0" y="146.8" font-size="9.6" fill="#111111" text-anchor="start">turn: edit it</text>
+<text x="790.0" y="158.6" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">NOTE, TAP TEMPO or ARP + turn: their</tspan></text>
+<text x="790.0" y="170.3" font-size="9.6" fill="#111111" text-anchor="start">page</text>
+<text x="790.0" y="182.0" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">KNOBS + touch Q-Link n: bank n; Q8 =</tspan></text>
+<text x="790.0" y="193.7" font-size="9.6" fill="#111111" text-anchor="start">PERFORM</text>
+<text x="790.0" y="205.4" font-size="9.6" fill="#111111" text-anchor="start">Recording: turns record locks; SHIFT + touch</text>
+<text x="790.0" y="217.1" font-size="9.6" fill="#111111" text-anchor="start">erases them as the playhead passes</text>
+<rect x="20.0" y="76.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,82.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="27.0" y="90.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">NAVIGATE</text>
+<text x="26.0" y="106.7" font-size="9.6" fill="#111111" text-anchor="start">the chain (song) on the pads</text>
+<text x="26.0" y="118.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ pattern: append it</tspan></text>
+<text x="26.0" y="130.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">XYFX: XY on the pads</tspan></text>
+<rect x="185.0" y="76.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,82.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="192.0" y="90.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">KNOBS</text>
+<text x="191.0" y="106.7" font-size="9.6" fill="#111111" text-anchor="start">next bank (PERFORM: back)</text>
+<text x="191.0" y="118.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ touch Q-Link n: bank n</tspan></text>
+<text x="191.0" y="130.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">macro learns</tspan></text>
+<text x="191.0" y="141.8" font-size="9.6"><tspan font-weight="700" fill="#2f7d32">COPY </tspan><tspan fill="#111111">AUTO MACROS</tspan></text>
+<rect x="20.0" y="154.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,160.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="27.0" y="168.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">MENU</text>
+<text x="26.0" y="184.7" font-size="9.6" fill="#111111" text-anchor="start">projects, set list, settings;</text>
+<text x="26.0" y="196.4" font-size="9.6" fill="#111111" text-anchor="start">again: back</text>
+<text x="26.0" y="208.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">next song at the line;</tspan></text>
+<text x="26.0" y="219.8" font-size="9.6" fill="#111111" text-anchor="start">again: cancel</text>
+<rect x="185.0" y="154.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,160.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="192.0" y="168.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">EDIT</text>
+<text x="191.0" y="184.7" font-size="9.6" fill="#111111" text-anchor="start">tap: editor on the screen</text>
+<text x="191.0" y="196.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ track: its settings</tspan></text>
+<text x="191.0" y="208.1" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ scene button: capture</tspan></text>
+<text x="191.0" y="219.8" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">SAMPLE EDIT page</tspan></text>
+<rect x="20.0" y="232.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,238.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="27.0" y="246.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">LOAD</text>
+<text x="26.0" y="262.7" font-size="9.6" fill="#111111" text-anchor="start">project list (as MENU)</text>
+<text x="26.0" y="274.4" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">preset browser</tspan></text>
+<text x="26.0" y="286.1" font-size="9.6"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">load and close</tspan></text>
+<rect x="185.0" y="232.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,238.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="192.0" y="246.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">SAVE</text>
+<text x="191.0" y="262.7" font-size="9.6" fill="#111111" text-anchor="start">save the project</text>
+<text x="191.0" y="274.4" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">save as PROJECT nn</tspan></text>
+<text x="191.0" y="286.1" font-size="9.6"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">save user preset</tspan></text>
+<rect x="20.0" y="310.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,316.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="27.0" y="324.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">UNDO</text>
+<text x="26.0" y="340.7" font-size="9.6" fill="#111111" text-anchor="start">undo</text>
+<text x="26.0" y="352.4" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">redo</tspan></text>
+<rect x="185.0" y="310.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,316.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c0262d"/>
+<text x="192.0" y="324.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">DELETE</text>
+<text x="191.0" y="340.7" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ target: clear it</tspan></text>
+<text x="191.0" y="352.4" font-size="9.6" fill="#111111" text-anchor="start">(track, pattern: twice)</text>
+<text x="191.0" y="364.1" font-size="9.6" fill="#111111" text-anchor="start">+ MASTER, MUTE, REC, touch:</text>
+<text x="191.0" y="375.8" font-size="9.6" fill="#111111" text-anchor="start">there</text>
+<rect x="20.0" y="388.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,394.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#2f7d32"/>
+<text x="27.0" y="402.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">COPY</text>
+<text x="26.0" y="418.7" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ source, then targets:</tspan></text>
+<text x="26.0" y="430.4" font-size="9.6" fill="#111111" text-anchor="start">step, track, pattern</text>
+<text x="26.0" y="442.1" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ REC: CAPTURE the</tspan></text>
+<text x="26.0" y="453.8" font-size="9.6" fill="#111111" text-anchor="start">notes played</text>
+<rect x="185.0" y="388.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,394.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#2f7d32"/>
+<text x="192.0" y="402.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">SELECT</text>
+<text x="191.0" y="418.7" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ target: hold it, no</tspan></text>
+<text x="191.0" y="430.4" font-size="9.6" fill="#111111" text-anchor="start">toggle or launch</text>
+<text x="191.0" y="442.1" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ REC: QUANTIZE</tspan></text>
+<text x="191.0" y="453.8" font-size="9.6" fill="#111111" text-anchor="start">(EDIT: HUMANIZE)</text>
+<rect x="20.0" y="466.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,472.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c26a00"/>
+<text x="27.0" y="480.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">SHIFT</text>
+<text x="26.0" y="496.7" font-size="9.6" fill="#111111" text-anchor="start">hold: the second functions,</text>
+<text x="26.0" y="508.4" font-size="9.6" fill="#111111" text-anchor="start">listed on the screen; + turn:</text>
+<text x="26.0" y="520.1" font-size="9.6" fill="#111111" text-anchor="start">fine</text>
+<rect x="185.0" y="466.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,472.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="192.0" y="480.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">TAP TEMPO</text>
+<text x="191.0" y="496.7" font-size="9.6" fill="#111111" text-anchor="start">tap</text>
+<text x="191.0" y="508.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ Q1-Q4: tempo, ramp</tspan></text>
+<text x="191.0" y="520.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">tempo, click, clock</tspan></text>
+<text x="191.0" y="531.8" font-size="9.6" fill="#111111" text-anchor="start">page</text>
+<rect x="20.0" y="544.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,550.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="27.0" y="558.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">ARP</text>
+<text x="26.0" y="574.7" font-size="9.6" fill="#111111" text-anchor="start">tap: arp on / off</text>
+<text x="26.0" y="586.4" font-size="9.6"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">arp page on the Q-Links</tspan></text>
+<text x="26.0" y="598.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">arp page latched</tspan></text>
+<rect x="185.0" y="544.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,550.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c0262d"/>
+<text x="192.0" y="558.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">STOP ALL</text>
+<text x="191.0" y="574.7" font-size="9.6" fill="#111111" text-anchor="start">tracks stop at the line; again:</text>
+<text x="191.0" y="586.4" font-size="9.6" fill="#111111" text-anchor="start">cancel</text>
+<text x="191.0" y="598.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">PANIC, keeps playing</tspan></text>
+<rect x="20.0" y="622.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,628.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c0262d"/>
+<text x="27.0" y="636.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">REC</text>
+<text x="26.0" y="652.7" font-size="9.6" fill="#111111" text-anchor="start">replace a cycle, then add;</text>
+<text x="26.0" y="664.4" font-size="9.6" fill="#111111" text-anchor="start">again: out</text>
+<text x="26.0" y="676.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">record settings</tspan></text>
+<text x="26.0" y="687.8" font-size="9.6"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">clear recorded moves</tspan></text>
+<rect x="185.0" y="622.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,628.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#333333"/>
+<text x="192.0" y="636.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">STOP</text>
+<text x="191.0" y="652.7" font-size="9.6" fill="#111111" text-anchor="start">stop; stopped: PANIC, to the</text>
+<text x="191.0" y="664.4" font-size="9.6" fill="#111111" text-anchor="start">top</text>
+<text x="191.0" y="676.1" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">stop, panic, to the top</tspan></text>
+<rect x="20.0" y="700.0" width="159.0" height="73.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,706.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#2f7d32"/>
+<text x="27.0" y="714.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">PLAY</text>
+<text x="26.0" y="730.7" font-size="9.6" fill="#111111" text-anchor="start">play / continue</text>
+<text x="26.0" y="742.4" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">play from the top</tspan></text>
+<rect x="20.0" y="784.0" width="159.0" height="100.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M20.0,790.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c26a00"/>
+<text x="27.0" y="798.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">MUTE   SOLO</text>
+<text x="26.0" y="814.7" font-size="9.6" fill="#111111" text-anchor="start">the assign row&#x27;s function;</text>
+<text x="26.0" y="826.4" font-size="9.6" fill="#111111" text-anchor="start">hold: peek</text>
+<text x="26.0" y="838.1" font-size="9.6"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">clear every mute /</tspan></text>
+<text x="26.0" y="849.8" font-size="9.6" fill="#111111" text-anchor="start">solo at the line</text>
+<text x="26.0" y="861.6" font-size="9.6"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">SOLO: the row sets</tspan></text>
+<text x="26.0" y="873.3" font-size="9.6" fill="#111111" text-anchor="start">the cue (3/4)</text>
+<rect x="185.0" y="784.0" width="159.0" height="88.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M185.0,790.0 a6,6 0 0 1 6,-6 h147.0 a6,6 0 0 1 6,6 v12 h-159.0 z" fill="#c26a00"/>
+<text x="192.0" y="798.0" font-size="11" font-weight="700" fill="#ffffff" text-anchor="start">REC ARM   CLIP STOP</text>
+<text x="191.0" y="814.7" font-size="9.6" fill="#111111" text-anchor="start">the assign row&#x27;s function;</text>
+<text x="191.0" y="826.4" font-size="9.6" fill="#111111" text-anchor="start">hold: peek</text>
+<text x="191.0" y="838.1" font-size="9.6" fill="#111111" text-anchor="start">REC ARM: the row picks the</text>
+<text x="191.0" y="849.8" font-size="9.6" fill="#111111" text-anchor="start">record target</text>
+<rect x="350.0" y="270.0" width="442.0" height="444.0" rx="6" fill="#f3f3f3" stroke="#bbbbbb" stroke-width="1"/>
+<rect x="354.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="274.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="329.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="384.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="439.0" width="49.0" height="49.0" rx="4" fill="#e3ecf7" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="494.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="549.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="604.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="354.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="409.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="464.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="519.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="574.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="629.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="684.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="739.0" y="659.0" width="49.0" height="49.0" rx="4" fill="#f7efe0" stroke="#9aa4b0" stroke-width="0.8"/>
+<rect x="420.0" y="354.0" width="300.0" height="58.0" rx="6" fill="#ffffff" stroke="#9aa4b0" stroke-width="1"/>
+<text x="570.0" y="378.0" font-size="17" font-weight="700" fill="#223" text-anchor="middle">PADS 8 x 8</text>
+<text x="570.0" y="400.0" font-size="11.5" fill="#223" text-anchor="middle">what they do in each mode: page 2</text>
+<rect x="400.0" y="574.0" width="340.0" height="58.0" rx="6" fill="#ffffff" stroke="#9aa4b0" stroke-width="1"/>
+<text x="570.0" y="596.0" font-size="11.5" fill="#223" text-anchor="middle">STEP SEQ: rows 1-4 steps, rows 5-8 keys</text>
+<text x="570.0" y="617.0" font-size="10.5" fill="#223" text-anchor="middle">any mode: hold LAUNCH 4 / 5 + pad 1-8 = stored scene</text>
+<rect x="800.0" y="274.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,280.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="284.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 1</text>
+<text x="806.0" y="300.2" font-size="9.2" fill="#111111" text-anchor="start">steps 1-32; hold + step: length</text>
+<text x="806.0" y="311.4" font-size="9.2"><tspan font-weight="700" fill="#555555">NOTE </tspan><tspan fill="#111111">note repeat; NAV: chain, SHIFT: end</tspan></text>
+<text x="806.0" y="322.7" font-size="9.2"><tspan font-weight="700" fill="#555555">CLIP </tspan><tspan fill="#111111">HOLD; SHIFT ARR REC; EDIT AUTO</tspan></text>
+<rect x="800.0" y="329.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,335.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="339.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 2</text>
+<text x="806.0" y="355.2" font-size="9.2" fill="#111111" text-anchor="start">steps 33-64; hold + step: length</text>
+<text x="806.0" y="366.4" font-size="9.2"><tspan font-weight="700" fill="#555555">NOTE </tspan><tspan fill="#111111">repeat rate up (SHIFT: down)</tspan></text>
+<text x="806.0" y="377.7" font-size="9.2"><tspan font-weight="700" fill="#555555">CLIP </tspan><tspan fill="#111111">NEXT (SHIFT now); DEL: clear AUTO</tspan></text>
+<rect x="800.0" y="384.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,390.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="394.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 3</text>
+<text x="806.0" y="410.2" font-size="9.2" fill="#111111" text-anchor="start">FILL while held</text>
+<text x="806.0" y="421.4" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">FILL latched</tspan></text>
+<rect x="800.0" y="439.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,445.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="449.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 4</text>
+<text x="806.0" y="465.2" font-size="9.2" fill="#111111" text-anchor="start">scene A at the line (SHIFT: now)</text>
+<text x="806.0" y="476.4" font-size="9.2"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ Q-Link: edit; + pad 1-8: stored</tspan></text>
+<rect x="800.0" y="494.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,500.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="504.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 5</text>
+<text x="806.0" y="520.2" font-size="9.2" fill="#111111" text-anchor="start">scene B, as LAUNCH 4</text>
+<text x="806.0" y="531.4" font-size="9.2"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">+ 4 / 5: clear; EDIT +: capture</tspan></text>
+<rect x="800.0" y="549.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,555.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="559.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 6</text>
+<text x="806.0" y="575.2" font-size="9.2" fill="#111111" text-anchor="start">beat repeat 1/8 while held</text>
+<text x="806.0" y="586.4" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">an octave down (6-8)</tspan></text>
+<rect x="800.0" y="604.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,610.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="614.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 7</text>
+<text x="806.0" y="630.2" font-size="9.2" fill="#111111" text-anchor="start">beat repeat 1/16</text>
+<text x="806.0" y="641.4" font-size="9.2"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ LEFT / RIGHT: rate</tspan></text>
+<rect x="800.0" y="659.0" width="228.0" height="52.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M800.0,665.0 a6,6 0 0 1 6,-6 h216.0 a6,6 0 0 1 6,6 v8 h-228.0 z" fill="#555555"/>
+<text x="807.0" y="669.0" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH 8</text>
+<text x="806.0" y="685.2" font-size="9.2" fill="#111111" text-anchor="start">beat repeat 1/32</text>
+<rect x="354.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="378.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 1</text>
+<text x="378.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">NONE</text>
+<rect x="354.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="378.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 1</text>
+<rect x="409.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="433.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 2</text>
+<text x="433.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">8 BAR</text>
+<rect x="409.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="433.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 2</text>
+<rect x="464.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="488.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 3</text>
+<text x="488.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">4 BAR</text>
+<rect x="464.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="488.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 3</text>
+<rect x="519.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="543.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 4</text>
+<text x="543.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">2 BAR</text>
+<rect x="519.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="543.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 4</text>
+<rect x="574.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="598.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 5</text>
+<text x="598.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">1 BAR</text>
+<rect x="574.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="598.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 5</text>
+<rect x="629.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="653.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 6</text>
+<text x="653.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">1/4</text>
+<rect x="629.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="653.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 6</text>
+<rect x="684.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="708.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 7</text>
+<text x="708.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">1/8</text>
+<rect x="684.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="708.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 7</text>
+<rect x="739.0" y="720.0" width="49.0" height="30.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="763.5" y="733.0" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">TRACK 8</text>
+<text x="763.5" y="745.0" font-size="8.6" font-weight="700" fill="#c26a00" text-anchor="middle">1/16</text>
+<rect x="739.0" y="755.0" width="49.0" height="22.0" rx="4" fill="#eef6ee" stroke="#333333" stroke-width="1.1"/>
+<text x="763.5" y="770.0" font-size="8.6" fill="#111" text-anchor="middle">ROW 8</text>
+<text x="800.0" y="725.5" font-size="9.4" fill="#111111" text-anchor="start">TRACK: select (bank of 8)</text>
+<text x="800.0" y="736.9" font-size="9.4"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">launch quantize, printed</tspan></text>
+<text x="800.0" y="748.4" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">+ Q-Link: that track</tspan></text>
+<text x="800.0" y="759.9" font-size="9.4"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">clear (twice); COPY: copy</tspan></text>
+<text x="800.0" y="771.3" font-size="9.4"><tspan font-weight="700" fill="#111">ASSIGN A / B </tspan><tspan fill="#111111">held: that track on the</tspan></text>
+<text x="800.0" y="782.8" font-size="9.4" fill="#111111" text-anchor="start">crossfader side (again: off)</text>
+<text x="354.0" y="792.2" font-size="10" fill="#111111" text-anchor="start">Assign row (lower): MUTE, SOLO, REC ARM or CLIP STOP the track, as MUTE / SOLO / REC ARM / CLIP STOP set it. Mutes and solos</text>
+<text x="354.0" y="804.4" font-size="10" fill="#111111" text-anchor="start">wait for the launch line.</text>
+<rect x="1040.0" y="76.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1040.0,82.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1047.0" y="90.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">LAUNCH</text>
+<text x="1046.0" y="106.2" font-size="9.2" fill="#111111" text-anchor="start">patterns, as CLIP</text>
+<text x="1046.0" y="117.4" font-size="9.2" fill="#111111" text-anchor="start">[A62]</text>
+<rect x="1156.0" y="76.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1156.0,82.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1163.0" y="90.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">MATRIX</text>
+<text x="1162.0" y="106.2" font-size="9.2" fill="#111111" text-anchor="start">8 tracks x 8 steps</text>
+<rect x="1272.0" y="76.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1272.0,82.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1279.0" y="90.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">CLIP</text>
+<text x="1278.0" y="106.2" font-size="9.2" fill="#111111" text-anchor="start">patterns, perform</text>
+<text x="1278.0" y="117.4" font-size="9.2" fill="#111111" text-anchor="start">pads</text>
+<text x="1278.0" y="128.7" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">track</tspan></text>
+<text x="1278.0" y="139.9" font-size="9.2" fill="#111111" text-anchor="start">settings</text>
+<rect x="1040.0" y="156.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1040.0,162.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1047.0" y="170.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">NOTE</text>
+<text x="1046.0" y="186.2" font-size="9.2" fill="#111111" text-anchor="start">keys or drums</text>
+<text x="1046.0" y="197.4" font-size="9.2"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">note page</tspan></text>
+<text x="1046.0" y="208.7" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">latched</tspan></text>
+<rect x="1156.0" y="156.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1156.0,162.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1163.0" y="170.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">STEP SEQ</text>
+<text x="1162.0" y="186.2" font-size="9.2" fill="#111111" text-anchor="start">steps (home)</text>
+<text x="1162.0" y="197.4" font-size="9.2"><tspan font-weight="700" fill="#111">TWICE </tspan><tspan fill="#111111">note grid</tspan></text>
+<text x="1162.0" y="208.7" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">velocity,</tspan></text>
+<text x="1162.0" y="219.9" font-size="9.2" fill="#111111" text-anchor="start">speed, play</text>
+<rect x="1272.0" y="156.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1272.0,162.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1279.0" y="170.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">MIXER</text>
+<text x="1278.0" y="186.2" font-size="9.2" fill="#111111" text-anchor="start">levels; KNOBS: pan,</text>
+<text x="1278.0" y="197.4" font-size="9.2" fill="#111111" text-anchor="start">sends</text>
+<text x="1278.0" y="208.7" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">MOD page</tspan></text>
+<rect x="1040.0" y="236.0" width="108.0" height="74.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1040.0,242.0 a6,6 0 0 1 6,-6 h96.0 a6,6 0 0 1 6,6 v12 h-108.0 z" fill="#444444"/>
+<text x="1047.0" y="250.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">MASTER</text>
+<text x="1046.0" y="266.2" font-size="9.2" fill="#111111" text-anchor="start">master, perform</text>
+<text x="1046.0" y="277.4" font-size="9.2"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">RESAMPLE</tspan></text>
+<text x="1046.0" y="288.7" font-size="9.2"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">RESET</tspan></text>
+<text x="1046.0" y="299.9" font-size="9.2" fill="#111111" text-anchor="start">PERFORM</text>
+<text x="1158.0" y="245.5" font-size="9.4" fill="#111111" text-anchor="start">Mode buttons: tap = latch, hold = peek, SHIFT =</text>
+<text x="1158.0" y="256.9" font-size="9.4" fill="#111111" text-anchor="start">the mode&#x27;s settings.</text>
+<text x="1158.0" y="268.4" font-size="9.4"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">a mode button cancels: the sound as</tspan></text>
+<text x="1158.0" y="279.9" font-size="9.4" fill="#111111" text-anchor="start">it was</text>
+<rect x="1040.0" y="316.0" width="166.0" height="80.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1040.0,322.0 a6,6 0 0 1 6,-6 h154.0 a6,6 0 0 1 6,6 v12 h-166.0 z" fill="#c26a00"/>
+<text x="1047.0" y="330.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">ASSIGN A / B</text>
+<text x="1046.0" y="346.5" font-size="9.4" fill="#111111" text-anchor="start">scene A / B, as LAUNCH 4 / 5</text>
+<text x="1046.0" y="357.9" font-size="9.4"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">that scene now</tspan></text>
+<text x="1046.0" y="369.4" font-size="9.4"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">clear</tspan></text>
+<rect x="1214.0" y="316.0" width="166.0" height="80.0" rx="6" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<path d="M1214.0,322.0 a6,6 0 0 1 6,-6 h154.0 a6,6 0 0 1 6,6 v12 h-166.0 z" fill="#444444"/>
+<text x="1221.0" y="330.0" font-size="10" font-weight="700" fill="#ffffff" text-anchor="start">-  /  +</text>
+<text x="1220.0" y="346.5" font-size="9.4" fill="#111111" text-anchor="start">previous / next preset of the</text>
+<text x="1220.0" y="357.9" font-size="9.4" fill="#111111" text-anchor="start">selected track</text>
+<text x="1220.0" y="369.4" font-size="9.4"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">category</tspan></text>
+<rect x="1090.0" y="412.0" width="46.0" height="29.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="1113.0" y="430.5" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">UP</text>
+<rect x="1042.0" y="445.0" width="46.0" height="29.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="1065.0" y="463.5" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">LEFT</text>
+<rect x="1138.0" y="445.0" width="46.0" height="29.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="1161.0" y="463.5" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">RIGHT</text>
+<rect x="1090.0" y="478.0" width="46.0" height="29.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.1"/>
+<text x="1113.0" y="496.5" font-size="8.6" font-weight="700" fill="#111" text-anchor="middle">DOWN</text>
+<text x="1192.0" y="411.5" font-size="9.4" fill="#111111" text-anchor="start">L / R: track bank; U / D: octave (STEP,</text>
+<text x="1192.0" y="422.9" font-size="9.4" fill="#111111" text-anchor="start">NOTE keys)</text>
+<text x="1192.0" y="434.4" font-size="9.4"><tspan font-weight="700" fill="#555555">MATRIX </tspan><tspan fill="#111111">L / R steps, U / D tracks</tspan></text>
+<text x="1192.0" y="445.9" font-size="9.4"><tspan font-weight="700" fill="#555555">CLIP </tspan><tspan fill="#111111">UP / DOWN: pattern bank</tspan></text>
+<text x="1192.0" y="457.3" font-size="9.4"><tspan font-weight="700" fill="#555555">NAVIGATE </tspan><tspan fill="#111111">L / R patterns, U / D slots</tspan></text>
+<text x="1192.0" y="468.8" font-size="9.4"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">first / last, add bank; keys U /</tspan></text>
+<text x="1192.0" y="480.3" font-size="9.4" fill="#111111" text-anchor="start">D: root</text>
+<text x="1192.0" y="491.7" font-size="9.4"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">sample machine: L folder up</tspan></text>
+<text x="1192.0" y="503.2" font-size="9.4" fill="#111111" text-anchor="start">(top: presets), R samples / open</text>
+<circle cx="1102.0" cy="598.0" r="58.0" fill="#f3f3f3" stroke="#333333" stroke-width="1.6"/>
+<circle cx="1102.0" cy="598.0" r="22.0" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<text x="1102.0" y="602.0" font-size="9" font-weight="700" fill="#111" text-anchor="middle">PUSH</text>
+<text x="1102.0" y="560.0" font-size="11" font-weight="700" fill="#111" text-anchor="middle">JOG</text>
+<text x="1170.0" y="539.5" font-size="9.4" fill="#111111" text-anchor="start">turn: select track; MENU: the list; after a</text>
+<text x="1170.0" y="550.9" font-size="9.4" fill="#111111" text-anchor="start">screen touch: that value</text>
+<text x="1170.0" y="562.4" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">TAP: tempo; steps: micro-timing; a</tspan></text>
+<text x="1170.0" y="573.9" font-size="9.4" fill="#111111" text-anchor="start">pattern (CLIP, NAVIGATE): colour</text>
+<text x="1170.0" y="585.3" font-size="9.4"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">presets (SHIFT: category);</tspan></text>
+<text x="1170.0" y="596.8" font-size="9.4" fill="#111111" text-anchor="start">sample machine: files, heard</text>
+<text x="1170.0" y="608.3" font-size="9.4" fill="#111111" text-anchor="start">PUSH: MENU confirm; ends the value the jog</text>
+<text x="1170.0" y="619.7" font-size="9.4" fill="#111111" text-anchor="start">edits</text>
+<text x="1170.0" y="631.2" font-size="9.4"><tspan font-weight="700" fill="#7b3fa0">BROWSER </tspan><tspan fill="#111111">PUSH: load the preset; samples:</tspan></text>
+<text x="1170.0" y="642.7" font-size="9.4" fill="#111111" text-anchor="start">open folder / assign file</text>
+<text x="1170.0" y="654.1" font-size="9.4"><tspan font-weight="700" fill="#c26a00">SHIFT </tspan><tspan fill="#111111">EDIT page open, PUSH: run the edit</tspan></text>
+<rect x="1040.0" y="678.0" width="340.0" height="24.0" rx="12" fill="#f3f3f3" stroke="#333333" stroke-width="1.2"/>
+<rect x="1192.0" y="672.0" width="36.0" height="36.0" rx="4" fill="#ffffff" stroke="#333333" stroke-width="1.2"/>
+<text x="1040.0" y="726.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">CROSSFADER: scene A to B, and the tracks on A / B</text>
+<text x="20.0" y="978.0" font-size="9" fill="#777777" text-anchor="start">KERN STEP. Schematic panel, positions approximate (laid out as kern-vsurface). Generated by docs/tools/cheatsheet.py from the control map (docs/cheatsheet/bindings.txt). [A61-A63]: labels the panel photo still has to confirm.</text>
+</svg>

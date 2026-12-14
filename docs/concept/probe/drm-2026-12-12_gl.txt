@@ -1,0 +1,191 @@
+no kern
+sh: timeout: not found
+== 2588.10 start, mode gl; MPC pid 11444
+== 2588.10 /dev/dri holders while MPC runs:
+  pid 11444 MPC 3 Main: /dev/dri/card0 
+== 2589.09 kern-drm gl (render node, no display; MPC keeps running)
+[2589.097557] kern-drm gl, pid 13877
+[2589.097706] mode gl: Mesa on /dev/dri/renderD128, no display, no master; 120 frames
+[2589.097782] /dev/dri/renderD128: driver "panfrost" 1.4.0 (0) "panfrost DRM"
+[2589.098470] dlopen gbm /usr/lib/libgbm.so.1: loaded (/usr/lib/libgbm.so.1.0.0)
+[2589.099184] dlopen EGL /usr/lib/libEGL.so.1: loaded (/usr/lib/libEGL.so.1.0.0)
+[2589.099360] dlopen GLESv2 /usr/lib/libGLESv2.so.2: loaded (/usr/lib/libGLESv2.so.2.0.0)
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+[2589.123167] gbm_create_device: ok in 23.7 ms, backend drm
+[2589.123192] gbm XRGB8888 scanout+rendering supported: 1
+[2589.123199] gbm_surface_create 800x1280 XRGB8888 usage 0x4: ok
+[2589.123217] EGL client extensions: EGL_EXT_client_extensions EGL_EXT_device_base EGL_EXT_device_enumeration EGL_EXT_device_query EGL_EXT_platform_base EGL_KHR_client_get_all_proc_addresses EGL_KHR_debug EGL_EXT_platform_device EGL_EXT_explicit_device EGL_MESA_platform_gbm EGL_KHR_platform_gbm EGL_MESA_platform_surfaceless
+[2589.123242] eglGetPlatformDisplay(GBM): ok
+libEGL debug: MESA-LOADER: dlopen(/usr/lib/dri/panfrost_dri.so)
+
+libEGL debug: did not find extension DRI_Kopper version 1
+
+libEGL debug: No DRI config supports native format R8  
+libEGL debug: No DRI config supports native format R16 
+libEGL debug: No DRI config supports native format GR88
+libEGL debug: No DRI config supports native format GR32
+libEGL debug: No DRI config supports native format AR15
+libEGL debug: No DRI config supports native format XB24
+libEGL debug: No DRI config supports native format AB24
+libEGL debug: No DRI config supports native format XB30
+libEGL debug: No DRI config supports native format AB30
+libEGL debug: No DRI config supports native format XB48
+libEGL debug: No DRI config supports native format AB48
+[2589.127555] eglInitialize: EGL 1.4 in 4.3 ms
+[2589.127569] EGL_VENDOR: Mesa Project
+[2589.127575] EGL_VERSION: 1.4
+[2589.127580] EGL_CLIENT_APIS: OpenGL OpenGL_ES 
+[2589.127587] EGL driver (EGL_MESA_query_driver): panfrost
+[2589.127594] EGL extensions: 774 bytes, 31 names
+[2589.127601] EGL   EGL_KHR_platform_gbm no
+[2589.127607] EGL   EGL_MESA_platform_gbm no
+[2589.127614] EGL   EGL_KHR_surfaceless_context yes
+[2589.127619] EGL   EGL_KHR_fence_sync yes
+[2589.127625] EGL   EGL_KHR_wait_sync yes
+[2589.127631] EGL   EGL_ANDROID_native_fence_sync yes
+[2589.127636] EGL   EGL_KHR_image_base yes
+[2589.127642] EGL   EGL_EXT_image_dma_buf_import yes
+[2589.127647] EGL   EGL_EXT_image_dma_buf_import_modifiers yes
+[2589.127652] EGL   EGL_KHR_create_context yes
+[2589.127658] EGL   EGL_KHR_no_config_context yes
+[2589.127664] EGL   EGL_EXT_buffer_age yes
+[2589.127669] EGL   EGL_KHR_swap_buffers_with_damage no
+[2589.127675] EGL   EGL_MESA_query_driver yes
+libEGL debug: ---------------
+libEGL debug: Configurations:
+libEGL debug: cho       bf lv colourbuffer dp st  ms           vis  cav  bi     renderable           supported
+libEGL debug: sen    id sz  l  r  g  b  a  th cl ns b           id  eat  nd  gl es es2 es3 vg         surfaces
+libEGL debug: ---------------
+libEGL debug:     0x001 32  0 10 10 10  2   0  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x002 32  0 10 10 10  2  16  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x003 32  0 10 10 10  2  24  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:   2 0x004 32  0 10 10 10  2  24  8  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x005 32  0 10 10 10  2   0  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x006 32  0 10 10 10  2  16  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x007 32  0 10 10 10  2  24  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:   3 0x008 32  0 10 10 10  2  24  8  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x009 30  0 10 10 10  0   0  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00a 30  0 10 10 10  0  16  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00b 30  0 10 10 10  0  24  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:   0 0x00c 30  0 10 10 10  0  24  8  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00d 30  0 10 10 10  0   0  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00e 30  0 10 10 10  0  16  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00f 30  0 10 10 10  0  24  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:   1 0x010 30  0 10 10 10  0  24  8  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x011 32  0  8  8  8  8   0  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x012 32  0  8  8  8  8  16  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x013 32  0  8  8  8  8  24  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:   6 0x014 32  0  8  8  8  8  24  8  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x015 32  0  8  8  8  8   0  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x016 32  0  8  8  8  8  16  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x017 32  0  8  8  8  8  24  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:   7 0x018 32  0  8  8  8  8  24  8  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x019 24  0  8  8  8  0   0  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01a 24  0  8  8  8  0  16  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01b 24  0  8  8  8  0  24  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:   4 0x01c 24  0  8  8  8  0  24  8  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01d 24  0  8  8  8  0   0  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01e 24  0  8  8  8  0  16  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01f 24  0  8  8  8  0  24  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:   5 0x020 24  0  8  8  8  0  24  8  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x021 16  0  5  6  5  0   0  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x022 16  0  5  6  5  0  16  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x023 16  0  5  6  5  0  24  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x024 16  0  5  6  5  0  24  8  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x025 16  0  5  6  5  0   0  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x026 16  0  5  6  5  0  16  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x027 16  0  5  6  5  0  24  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x028 16  0  5  6  5  0  24  8  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x029 64  0 16 16 16 16   0  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02a 64  0 16 16 16 16  16  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02b 64  0 16 16 16 16  24  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02c 64  0 16 16 16 16  24  8  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02d 64  0 16 16 16 16   0  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02e 64  0 16 16 16 16  16  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02f 64  0 16 16 16 16  24  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x030 64  0 16 16 16 16  24  8  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x031 48  0 16 16 16  0   0  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x032 48  0 16 16 16  0  16  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x033 48  0 16 16 16  0  24  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x034 48  0 16 16 16  0  24  8  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x035 48  0 16 16 16  0   0  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x036 48  0 16 16 16  0  16  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x037 48  0 16 16 16  0  24  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x038 48  0 16 16 16  0  24  8  4 1 0x48344258--            y  y   y   y                win,
+[2589.128073] eglChooseConfig(stencil 8): 8 configs
+[2589.128086]   config 0: visual XR30 rgba 1010100 depth 24 stencil 8 samples 0 renderable 0x4d
+[2589.128095]   config 1: visual XR30 rgba 1010100 depth 24 stencil 8 samples 4 renderable 0x4d
+[2589.128103]   config 2: visual AR30 rgba 1010102 depth 24 stencil 8 samples 0 renderable 0x4d
+[2589.128111]   config 3: visual AR30 rgba 1010102 depth 24 stencil 8 samples 4 renderable 0x4d
+[2589.128120]   config 4: visual XR24 rgba 8880 depth 24 stencil 8 samples 0 renderable 0x4d  <- picked
+[2589.128128]   config 5: visual XR24 rgba 8880 depth 24 stencil 8 samples 4 renderable 0x4d
+[2589.128135]   config 6: visual AR24 rgba 8888 depth 24 stencil 8 samples 0 renderable 0x4d
+[2589.128143]   config 7: visual AR24 rgba 8888 depth 24 stencil 8 samples 4 renderable 0x4d
+[2589.130471] eglCreateContext(GLES 3): ok
+[2589.140404] GL_VENDOR: Mesa
+[2589.140462] GL_RENDERER: Mali-T760 (Panfrost)
+[2589.140472] GL_VERSION: OpenGL ES 3.1 Mesa 24.0.7
+[2589.140477] GL_SHADING_LANGUAGE_VERSION: OpenGL ES GLSL ES 3.10
+[2589.140689] GL extensions: 3181 bytes, 121 names
+[2589.140702] GL   GL_OES_EGL_image yes
+[2589.140711] GL   GL_OES_EGL_image_external yes
+[2589.140717] GL   GL_OES_texture_npot yes
+[2589.140724] GL   GL_OES_rgb8_rgba8 yes
+[2589.140730] GL   GL_OES_packed_depth_stencil yes
+[2589.140736] GL   GL_OES_depth24 yes
+[2589.140743] GL   GL_OES_vertex_array_object yes
+[2589.140749] GL   GL_OES_mapbuffer yes
+[2589.140755] GL   GL_EXT_texture_format_BGRA8888 yes
+[2589.140761] GL   GL_EXT_discard_framebuffer yes
+[2589.140770] GL   GL_EXT_multisampled_render_to_texture yes
+[2589.140777] GL   GL_KHR_debug yes
+[2589.140784] GL   GL_EXT_texture_rg yes
+[2589.140790] GL   GL_OES_standard_derivatives yes
+[2589.142843] GL limits: max texture 8192, max renderbuffer 8192, max viewport 8192x8192, stencil bits 8, vertex attribs 16, texture units 32; error 0x0
+[2589.143071] shared objects loaded now:
+[2589.143173]   loaded: linux-vdso.so.1
+[2589.143260]   loaded: /usr/lib/libdl.so.2
+[2589.143362]   loaded: /usr/lib/libc.so.6
+[2589.143372]   loaded: /lib/ld-linux-armhf.so.3
+[2589.143378]   loaded: /usr/lib/libgbm.so.1
+[2589.143383]   loaded: /usr/lib/libdrm.so.2
+[2589.143388]   loaded: /usr/lib/libexpat.so.1
+[2589.143392]   loaded: /usr/lib/libm.so.6
+[2589.143397]   loaded: /usr/lib/libEGL.so.1
+[2589.143402]   loaded: /usr/lib/libglapi.so.0
+[2589.143406]   loaded: /usr/lib/libgcc_s.so.1
+[2589.143411]   loaded: /usr/lib/libGLESv2.so.2
+[2589.143415]   loaded: /usr/lib/dri/panfrost_dri.so
+[2589.143420]   loaded: /usr/lib/libz.so.1
+[2589.143424]   loaded: /usr/lib/libstdc++.so.6
+[2589.149711] readback after a red clear: 255 0 0 255 (expect 255 0 0 255), GL error 0x0
+[2589.166435] shader program: compiled and linked in 16.7 ms
+[2590.118534] GL error after the loop: 0x0
+[2590.118585] gl draw+glFinish (4 layers): n 120 mean 7.839 ms min 7.537 p50 7.583 p99 12.234 max 33.169
+[2590.118618] gl eglSwapBuffers: n 120 mean 0.091 ms min 0.076 p50 0.090 p99 0.128 max 0.142
+[2590.118629] RESULT gl renderer "Mali-T760 (Panfrost)" version "OpenGL ES 3.1 Mesa 24.0.7" context ES 3
+[2590.137926] GL torn down
+exit 0
+== 2590.14 kernel messages (panfrost)
+rockchip-drm display-subsystem: assigned reserved memory node framebuffer
+rockchip-drm display-subsystem: bound ff940000.vop (ops 0xc0a68cc8)
+rockchip-drm display-subsystem: bound ff960000.mipi (ops 0xc0a6d190)
+[drm] Initialized rockchip 1.0.0 for display-subsystem on minor 0
+rockchip-drm display-subsystem: framebugger sg_size=12582912 size=12288000
+rockchip-drm display-subsystem: [drm] fb0: rockchipdrmfb frame buffer device
+panfrost ffa30000.gpu: clock rate = 400000000
+panfrost ffa30000.gpu: Looking up mali-supply from device node /gpu@ffa30000
+panfrost ffa30000.gpu: mali-t760 id 0x750 major 0x1 minor 0x0 status 0x0
+panfrost ffa30000.gpu: features: 00000000,00000407, issues: 00000000,24040400
+panfrost ffa30000.gpu: Features: L2:0x07120206 Shader:0x00000000 Tiler:0x00000809 Mem:0x1 MMU:0x00002830 AS:0xff JS:0x7
+panfrost ffa30000.gpu: shader_present=0xf l2_present=0x1
+[drm] Initialized panfrost 1.4.0 for ffa30000.gpu on minor 1
+== 2590.15 done
+MPC 11444 acvs active

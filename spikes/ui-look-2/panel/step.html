@@ -1,0 +1,153 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="panel.css">
+<script src="panel.js"></script></head><body><script>
+// STEP, same content as look-impl/impl-02: BASS, 32 steps, 11 trigs, 7 locks; ENV AMT touched on Q3.
+header({mode: "NOTE", bar: "013.4", beat: 3, cpu: 27,
+        hand: {q: "Q3", ctx: "BASS", n: "ENV AMT", v: "-22", pos: .39, bip: 1}});
+const COL = ID(4), PH = 14;                        // BASS green, the step playing (15)
+const STEPS = {
+  0: {n: "A1", vel: .78}, 3: {n: "A1", vel: .66, lock: 1, micro: -.35},
+  8: {n: "A1", vel: .70, lock: 1, rtg: 2}, 11: {n: "G2", vel: .40, lock: 1, micro: .5},
+  14: {n: "G1", vel: .92, lock: 1, cond: "F"}, 16: {n: "A1", vel: .74, micro: -.2},
+  19: {n: "A1", vel: .62, lock: 1, micro: -.6}, 24: {n: "C2", vel: .70, rtg: 2},
+  27: {n: "G2", vel: .52, lock: 1, cond: "1ST"}, 29: {n: "A1", vel: .50, prob: 40},
+  30: {n: "G1", vel: .60, lock: 1, cond: "3:4"},
+};
+
+// ---------- title row [56,120) on the module: track | pattern | arp | track select ----------
+for (const x of [320, 480, 880]) VL(x, 56, 64);
+T(16, 72, 14, "07", `font-weight:700;color:${COL}`);
+T(42, 66, 40, "BASS", "font-weight:700");
+T(150, 68, 12, "VA MONO", "", "lg");
+T(150, 86, 15, "32 STEPS · 11 TRIGS · 7 LOCKS", "font-weight:500;color:var(--ink2)");
+T(336, 66, 12, "PATTERN", "", "lg");
+R(336, 87, 8, 8, ID(6));
+T(352, 84, 20, "A2 GROOVE", "font-weight:600");
+T(496, 66, 12, "ARP", "", "lg");
+T(496, 84, 20, "UPDOWN", "font-weight:600");
+T(572, 84, 20, "1/16", "font-weight:600");
+T(616, 84, 20, "2 OCT", "font-weight:600");
+T(672, 86, 15, "LATCH", "font-weight:600;color:var(--ink2);letter-spacing:.03em");
+keys(728, 70, [0, 7, 12, 15, 19], COL);
+T(896, 66, 12, "TRACK&nbsp;&nbsp;7 / 16", "", "lg");
+[...TRACKS.map(t => t.c), ...BANK2].forEach((c, i) => {
+  const x = 896 + i * 23, sel = i === 6;
+  R(x, sel ? 80 : 86, 15, sel ? 28 : 22, ID(c), i >= 8 ? "opacity:.45" : "");
+  if (sel) R(x - 2, 111, 19, 3, "var(--ink)");
+});
+HL(0, 120, 1280);
+
+// ---------- step grid [120,424): 2 x 16, the bar in the gutter ----------
+const X0 = 80, CW = 64, P = 72, BG = 8, CH = 104, ROW = [148, 292];
+const cx = i => X0 + (i % 16) * P + Math.floor((i % 16) / 4) * BG;
+const cy = i => ROW[i >> 4];
+[0, 1].forEach(r => {
+  T(16, ROW[r] + 4, 12, "BAR", "", "lg");
+  T(16, ROW[r] + 22, 40, r + 1, `font-weight:600;color:${r === 0 ? "var(--ink)" : "var(--ink3)"}`);
+  for (let i = r * 16; i < r * 16 + 16; ++i) {
+    const x = cx(i), beat = i % 4 === 0;
+    TC(x + CW / 2, 40, cy(i) - 18, 12, String(i + 1).padStart(2, "0"),
+       `color:${i === PH ? "var(--ink)" : beat ? "var(--ink2)" : "var(--ink4)"};font-weight:${i === PH ? 700 : 400}`, "m");
+  }
+});
+VL(64, 120, 304, "var(--faint)");
+for (let i = 0; i < 32; ++i) {
+  const x = cx(i), y = cy(i), s = STEPS[i], play = i === PH;
+  if (play) { R(x + CW / 2 - 1, y - 6, 3, 4, "var(--ink)"); R(x + CW / 2 - 1, y + CH + 2, 3, 4, "var(--ink)"); }
+  R(x, y, CW, CH, play && !s ? "var(--ink3)" : (i % 4 === 0 ? "#211F1B" : "var(--field)"));
+  if (!s) continue;
+  const bg = play ? "var(--ink)" : "var(--field)", ink = play ? "var(--ground)" : "var(--ink)";
+  if (play) R(x, y, CW, CH, "var(--ink)");
+  // velocity: a flat level in the track colour from the bottom of the cell
+  const VH = 52, vh = Math.round(VH * s.vel), vy = y + CH - 4 - vh;
+  R(x + 4, y + CH - 4 - VH, CW - 8, VH, play ? "#D2CBBC" : "#262420");
+  const fill = COL;
+  if (s.prob) R(x + 4, vy, CW - 8, vh, "transparent", `background:${HATCH(COL, 5)};box-shadow:inset 0 0 0 1.5px ${COL}`);
+  else if (s.rtg) { const n = s.rtg, w = (CW - 8 - (n - 1) * 3) / n; for (let k = 0; k < n; ++k) R(x + 4 + k * (w + 3), vy, w, vh, fill); }
+  else R(x + 4, vy, CW - 8, vh, fill);
+  // note, lock, condition / probability
+  T(x + 8, y + 10, 22, s.n, `font-weight:600;color:${ink}`);
+  if (s.lock) R(x + CW - 14, y + 10, 7, 7, ink);
+  const tag = s.cond || (s.prob ? s.prob + "%" : "");
+  if (tag) T(x + 8, y + 36, 13, tag, `font-weight:700;letter-spacing:.03em;color:${play ? "var(--ground)" : "var(--ink2)"}`);
+  // micro-timing: an engraved ±1/2-step scale under the cell, only where it is set
+  if (s.micro !== undefined) {
+    const sy = y + CH + 10, w = CW - 8;
+    HL(x + 4, sy, w + 1, "var(--ink3)");
+    R(x + 4 + w / 2, sy - 3, 1, 7, "var(--ink3)");
+    R(x + 4, sy - 2, 1, 5, "var(--ink4)"); R(x + 4 + w, sy - 2, 1, 5, "var(--ink4)");
+    const nx = Math.round(x + 4 + w / 2 + s.micro * w / 2);
+    R(Math.min(nx, x + 4 + w / 2), sy - 1, Math.abs(nx - (x + 4 + w / 2)) || 1, 3, "var(--ink)");
+    R(nx - 1, sy - 5, 3, 10, "var(--ink)");
+  }
+}
+HL(0, 424, 1280);
+
+// ---------- lock lanes [424,688) x [0,880) ----------
+T(16, 440, 12, "LOCK LANES", "", "lg");
+T(96, 440, 12, "3", "font-weight:700;color:var(--ink2)");
+const LX = 176, LP = 20, LBG = 6;
+const lx = i => LX + i * LP + Math.floor(i / 4) * LBG;
+for (let i = 0; i < 32; ++i) {
+  const x = lx(i) + 7, beat = i % 4 === 0;
+  R(x, beat ? 446 : 450, 1, beat ? 8 : 4, beat ? "var(--ink3)" : "var(--ink4)");
+  if (beat) TC(x, 30, 434, 11, i + 1, `color:${i % 16 === 0 ? "var(--ink2)" : "var(--ink3)"}`, "m");
+}
+const LANES = [
+  {n: "SUB", bv: "63%", base: .30, locks: {14: .85}},
+  {n: "CUTOFF", bv: "91Hz", base: .45, locks: {3: .80, 11: .25, 19: .90, 27: .15}},
+  {n: "RESO", bv: "82", base: .20, locks: {8: .62, 14: .40, 30: .78}},
+];
+LANES.forEach((L, k) => {
+  const y = 464 + k * 72, H = 56, base = y + H - Math.round(H * L.base);
+  HL(0, y - 4, 880, "var(--faint)");
+  const nl = Object.keys(L.locks).length;
+  T(16, y + 10, 20, L.n, "font-weight:600");
+  T(16, y + 36, 13, nl + (nl === 1 ? " LOCK" : " LOCKS"), "font-weight:500;color:var(--ink3)");
+  // the base value as a dotted level, a tick per step on it
+  HL(LX, base, lx(31) + 14 - LX, "var(--ink4)");
+  for (let i = 0; i < 32; ++i) if (STEPS[i]) R(lx(i) + 6, base - 2, 3, 5, "var(--ink4)");
+  TR(876, base - 12, 11, L.bv, "color:var(--ink3)", "m");
+  // locks: stems from the base level to the locked value, a bar head (a stem plot, as on a spectrum display)
+  for (const [i, v] of Object.entries(L.locks)) {
+    const x = lx(+i), vy = y + H - Math.round(H * v);
+    R(x + 6, Math.min(vy, base), 3, Math.abs(base - vy) || 1, +i === PH ? "var(--ink)" : COL);
+    R(x - 1, vy - 2, 17, 4, +i === PH ? "var(--ink)" : COL);
+  }
+});
+R(lx(PH) + 7, 458, 1, 214, "var(--ink3)");
+VL(880, 424, 264);
+
+// ---------- instruction plate [880,1280) x [424,688): hold a step, and the key to the marks ----------
+T(896, 440, 12, "HOLD A STEP", "", "lg");
+[["1", "Hold a pad, or press a step"], ["2", "Turn a Q-Link: the value"], ["", "locks to that step"],
+ ["3", "TRIG bank: condition, retrig,"], ["", "micro-timing, probability"]].forEach(([n, t], i) => {
+  T(896, 466 + i * 26, 18, n, "font-weight:700;color:var(--ink)");
+  T(920, 466 + i * 26, 18, t, "font-weight:500;color:var(--ink2)");
+});
+HL(896, 604, 368, "var(--faint)");
+T(896, 616, 12, "KEY", "", "lg");
+const key = (x, draw, lab) => { draw(x, 640); T(x + 28, 642, 13, lab, "font-weight:500;color:var(--ink2)"); };
+key(896, (x, y) => R(x + 4, y + 2, 7, 7, "var(--ink)"), "LOCK");
+key(968, (x, y) => { R(x, y, 9, 14, COL); R(x + 12, y, 9, 14, COL); }, "RETRIG");
+key(1048, (x, y) => R(x, y, 20, 14, "transparent", `background:${HATCH(COL, 5)};box-shadow:inset 0 0 0 1.5px ${COL}`), "PROB");
+key(1120, (x, y) => { HL(x, y + 8, 21, "var(--ink3)"); R(x + 10, y + 5, 1, 7, "var(--ink3)"); R(x + 5, y + 3, 3, 10, "var(--ink)"); }, "MICRO");
+REG(880, 424); REG(880, 688); REG(320, 120, 4); REG(480, 120, 4); REG(880, 120, 4); REG(64, 424, 4);
+
+// ---------- strip ----------
+strip({bank: 1, touch: 2,
+  band: () => {
+    R(16, 696, 8, 8, COL);
+    T(30, 695, 13, "07&nbsp;&nbsp;BASS", "font-weight:700;letter-spacing:.05em");
+    T(104, 695, 13, "Track sound · a held step turns these into locks", "font-weight:500;color:var(--ink3);letter-spacing:.02em");
+  },
+  cells: [
+    {n: "CUTOFF", val: "91", u: "Hz", v: .22},
+    {n: "RESO", val: "82", v: .82},
+    {n: "ENV AMT", val: "-22", v: .39, bip: 1},
+    {n: "TYPE", val: "LP24", v: .25},
+    {n: "ATTACK", val: "5", u: "ms", v: .04},
+    {n: "DECAY", val: "125", u: "ms", v: .31},
+    {n: "SUSTAIN", val: "60", v: .60},
+    {n: "RELEASE", val: "180", u: "ms", v: .36},
+  ]});
+</script></body></html>

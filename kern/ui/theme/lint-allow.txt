@@ -1,0 +1,2 @@
+# Files in ui/app the token lint (tests/test_ui_theme.cpp) skips for now: pages written before they
+# moved onto theme tokens. Remove a line once its file reads tokens only.

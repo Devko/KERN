@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 2: A2 GROOVE was queued for bar 9; the player taps A2 again before the line. The engine cancels
+// today (engine.cpp QueuePattern); proposed: the cancel gets a receipt, a toast and, before it, a prompt
+// (11 §4 item 6).
+hdr({mode: "CLIP", pads: "PATTERNS", project: "LIVE SET 12-12", playing: true, bar: "008.3"});
+lanes({pos: 10, sel: 0});
+nowCard({nowName: "INTRO", nowSlot: "A1", nowCol: PAL[7], nextLabel: "CANCELLED · INTRO PLAYS ON", nextLabelCol: "#9AA3AE", nextName: "GROOVE", nextCol: PAL[6], struck: true});
+patternGrid({now: 0, struck: 1});
+scenes();
+perfButtons();
+toast("A2 GROOVE CANCELLED · A1 INTRO PLAYS ON", "#FFFFFF");
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "A2 GROOVE", tone: "hand", struck: true, text: "cancelled · A1 INTRO plays on", ctx: "A MOMENT AGO: “A2 GROOVE AT BAR 9 · TAP A2 AGAIN TO CANCEL”"});
+panel({n: 2, title: "A queued pattern cancelled: tap it again before the line",
+  hands: "CLIP. A2 was tapped at 7.4 (queued for bar 9, pulsing amber); a second tap on A2 at 8.3 cancels. A tap on A1, the playing pattern, would too.",
+  gap: "GAP 6",
+  pads: clipPads(0, {hand: 1}), launch: LAUNCH_STEP,
+  leds: [["PLAY", "on", GREEN], ["STOP", "dim"], ["REC", "dim", RED], ["STEP SEQ", "dim"], ["CLIP", "on"], ["MENU", "dim"], ["SAVE", "off"], ["TAP TEMPO", "dim"], ["STOP ALL", "dim"]],
+  oleds: KICK_OLEDS,
+  note: "Pads: CLIP, patterns in columns A and B; A1 bright (playing), A2 back to dim, ringed for the hand. Before the second tap A2 pulsed amber on the beat and the chip carried an amber 1; both drop with the cancel."});
+</script></body></html>

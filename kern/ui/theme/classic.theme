@@ -1,0 +1,287 @@
+# KERN UI theme "classic": the look before Graphite & Light (2026-12-12), every key at its old value.
+#   kern-ui --theme kern/ui/theme/classic.theme
+# Graphite & Light changed defaults and added the "elevation and light" tokens; this file sets the
+# old colours and the 64 / 128 px header and strip back. New tokens keep their Graphite & Light value.
+# KERN UI theme (kern/ui/theme/README.md). key = value; '#' starts a comment.
+# Colours #RRGGBB or #RRGGBB/alpha, springs "omega zeta", sizes in logical px.
+# Keys left out keep their graphite.theme value (base, below).
+
+base = graphite.theme                # Graphite & Light underneath: this file lists what differs
+
+# ---- colour: text
+colour.text                      = #E8EAED            # primary text, values, selected tab
+colour.text2                     = #8A929C            # secondary text, units, idle labels
+colour.text3                     = #5A626C            # tertiary text, captions, inactive tabs
+colour.faint                     = #3A414B            # quietest marks: empty slots, NEXT label, tick marks
+colour.ink                       = #0B0D10            # dark text and marks on bright fills (chips, inverted cells)
+colour.tempo                     = #CFD4DA            # BPM digits between beats (pulse to colour.light on the beat)
+colour.badge_off_text            = #6A727C            # letter of an off M / S badge
+
+# ---- colour: surfaces and elevation (dark to light)
+colour.bg                        = #0B0D10            # screen background, page backdrop
+colour.shadow                    = #000000            # scrims under sheets and menus, drop shadows, OLED frame
+colour.overlay_scrim             = #07080A            # SHIFT overlay backdrop
+colour.scope_bg                  = #0D0F12            # MIXER scope well
+colour.well                      = #0E1013            # sunken areas: Q-Link strip, sheet text field
+colour.qlink_cell                = #15181D            # Q-Link strip cell
+colour.qlink_cell_hi             = #1F242C            # Q-Link strip cell, touched or glowing
+colour.header_top                = #15181D            # header gradient, top
+colour.header_bottom             = #0F1115            # header gradient, bottom
+colour.surface                   = #111418            # panels: lanes, SOUND frames, MIXER strips, XY field
+colour.surface_alt               = #121519            # NOW / NEXT panel, ARP bar, STEP inspector
+colour.surface_hi                = #161A20            # active SOUND row, selected MIXER strip (mixed with the track colour)
+colour.row_hi                    = #222831            # focused SOUND parameter cell
+colour.panel                     = #14171C            # CHAIN played blocks, STEP trig tiles
+colour.raised                    = #232831            # raised controls: toast, sheet buttons, badge on-base
+colour.menu_bg                   = #1D2129            # context menu
+colour.callout_bg                = #1C2129            # Q-Link callout over the tabs
+colour.sheet_bg                  = #15181D            # pattern sheet
+colour.key_bg                    = #1D2128            # touch keyboard keys
+colour.line                      = #232830            # hairlines, outlines of empty cells
+colour.cell                      = #1A1E24            # pattern / chain cell base, empty strip outline
+colour.cell_held                 = #1A1E25            # STEP inspector while a step is held (mixed with the track colour)
+colour.chip                      = #20252D            # mode chip, off toggles, beat columns of the lanes
+colour.groove                    = #1F242B            # fader and pan grooves, SOUND plot midline
+colour.tick                      = #2E343D            # fader scale ticks
+colour.track_off                 = #2A3038            # slider tracks, off beat dots, chain markers
+colour.progress_bg               = #22272F            # NOW / NEXT ring and bar track
+colour.progress                  = #9AA3AD            # NOW / NEXT bars-left fill when nothing is queued
+colour.cpu_bg                    = #242A32            # CPU bar track
+colour.meter_bg                  = #1C2027            # level meter track
+colour.ring_track                = #262B33            # parameter ring track
+colour.badge_off                 = #1E232A            # off M / S badge
+colour.pill_off                  = #171A20            # PERFORM pills (FILL, repeat) when off
+colour.bank_frame                = #1F242C            # bank overview: current bank frame
+colour.band                      = #1A2029            # MIXER: the band behind the Q-Link row
+colour.toggle_on                 = #163A26            # CHAIN loop toggle on
+colour.play_bg                   = #16361F            # PLAY button while playing
+colour.stop_bg                   = #1E232B            # PLAY button while stopped
+
+# ---- colour: lanes, steps and grids
+colour.lane_tint                 = #181C23            # selected lane base (mixed with 7 % of the track colour)
+colour.step_off                  = #14171B            # PERFORM step cell outside the track length
+colour.step_cell                 = #191D23            # PERFORM step cell, off
+colour.step_cur                  = #2C323B            # PERFORM step cell under the playhead / held
+colour.step_bg_0                 = #16191E            # STEP page cell, off
+colour.step_bg_1                 = #1D2229            # STEP page cell, beat
+colour.step_bg_2                 = #262C35            # STEP page cell under the playhead
+colour.row_focus                 = #1C2129            # STEP lock list: focused row
+colour.pattern_cell              = #262B33            # pattern grid: used slot base
+colour.grid_line                 = #1D2229            # XY field grid
+colour.plot_grid                 = #1B2027            # SOUND filter plot grid
+colour.plot_zero                 = #262C35            # SOUND filter plot 0 dB line
+colour.key_white                 = #C9CED6            # ARP keyboard white key
+colour.key_black                 = #1A1D22            # ARP keyboard black key
+
+# ---- colour: light, accents and state
+colour.light                     = #FFFFFF            # light: glows, playhead, focus rings, handles, lock dots
+colour.invert                    = #F2F3F5            # inverted fills: current pattern, held-step strip band
+colour.control                   = #E8EAED            # neutral controls: fader caps, crossfader, scope and envelope strokes
+colour.rec                       = #FF3B3B            # record, count-in, DELETE, CPU overload
+colour.warn                      = #FFB020            # SHIFT, pinned page, tempo moved, mute
+colour.queue                     = #FFB020            # queued (pattern, mute, chain jump): amber everywhere
+colour.ok                        = #3DDC84            # confirmations
+colour.play                      = #3DDC84            # PLAY
+colour.cyan                      = #22C3F0            # solo, note repeat, SELECT / COPY, send A
+colour.send_b                    = #B79CFF            # send B ring
+colour.fill                      = #F2D43A            # FILL pill
+colour.xy                        = #1ED6C0            # XY FX puck and trail
+colour.scene_a                   = #7FB2FF            # scene A (marks, tiles, crossfader side)
+colour.scene_b                   = #FFA94D            # scene B
+colour.mode_peek_bg              = #3A3020            # mode chip while a mode button is held (peek)
+colour.mode_select_bg            = #1B2E3A            # mode chip under SELECT / COPY
+colour.mode_delete_bg            = #4A1414            # mode chip under DELETE
+colour.knob_master               = #E8EAED            # Q-Link rings on the master bank
+colour.knob_note                 = #9B6BFF            # Q-Link rings for NOTE settings
+colour.knob_tempo                = #FFB020            # Q-Link ring for tempo
+colour.knob_click                = #1FE0B0            # Q-Link rings for the click
+
+# ---- type: faces and tracking
+font.sans                        = Inter-Medium.ttf   # kSans
+font.sans_semi                   = Inter-SemiBold.ttf # kSansSemi
+font.sans_bold                   = Inter-Bold.ttf     # kSansBold: names, labels
+font.mono                        = JetBrainsMono-Medium.ttf # kMono
+font.mono_bold                   = JetBrainsMono-Bold.ttf # kMonoBold: tempo, bar, values
+type.tracking.sans               = 0                  # px letter spacing, kSans
+type.tracking.sans_semi          = 0                  # px letter spacing, kSansSemi
+type.tracking.sans_bold          = 0                  # px letter spacing, kSansBold
+type.tracking.mono               = 0                  # px letter spacing, kMono
+type.tracking.mono_bold          = 0                  # px letter spacing, kMonoBold
+type.tracking.wordmark           = 5                  # px letter spacing of the KERN wordmark in the header
+type.tracking.splash             = 28                 # px letter spacing of the start splash (closes by 10 px)
+type.fit_min                     = 14                 # px: smallest size fit_size() shrinks a name to
+type.fit_squeeze                 = 0.6                # text_fit() never shrinks below this factor of the size
+type.size.tempo                  = 4e+01              # header BPM digits
+type.size.title                  = 22                 # overlay titles (SHIFT)
+
+# ---- type.size: px, text size step (scale named after its default)
+type.size.7                      = 7                  # perform
+type.size.10                     = 1e+01              # perform, strip
+type.size.11                     = 11                 # chain, header, mixer, overlays, perform, step
+type.size.12                     = 12                 # chain, header, overlays, perform, sound, step, strip
+type.size.13                     = 13                 # chain, header, perform, sheet, sound, step, strip
+type.size.14                     = 14                 # chain, draw, mixer, perform, sheet, sound, step, strip
+type.size.15                     = 15                 # app, chain, header, overlays, perform, step
+type.size.16                     = 16                 # app, chain, sheet, step
+type.size.17                     = 17                 # chain, overlays, perform, sheet
+type.size.18                     = 18                 # app, mixer
+type.size.19                     = 19                 # overlays
+type.size.20                     = 2e+01              # app, chain, perform, sheet, step, strip
+type.size.22                     = 22                 # chain, header, step
+type.size.24                     = 24                 # chain
+type.size.26                     = 26                 # header, sound
+type.size.28                     = 28                 # app, chain
+type.size.30                     = 3e+01              # chain, sheet, step
+type.size.32                     = 32                 # step
+type.size.34                     = 34                 # perform, step
+type.size.36                     = 36                 # perform
+type.size.38                     = 38                 # overlays
+type.size.44                     = 44                 # chain
+type.size.52                     = 52                 # sheet
+type.size.58                     = 58                 # perform
+type.size.72                     = 72                 # app
+
+# ---- radius: px, corner radius step
+radius.1.5                       = 1.5                # app, header, perform, step, strip
+radius.2                         = 2                  # chain, draw, header, mixer, overlays, perform, sheet, step
+radius.2.5                       = 2.5                # header, perform
+radius.3                         = 3                  # mixer, overlays, perform, step
+radius.4                         = 4                  # draw, mixer, perform, sheet, sound, step, strip
+radius.5                         = 5                  # draw, overlays, perform, step
+radius.6                         = 6                  # mixer, overlays, perform, step
+radius.7                         = 7                  # mixer, perform
+radius.8                         = 8                  # mixer, perform, sound, step, strip
+radius.9                         = 9                  # chain
+radius.10                        = 1e+01              # chain, header, mixer, overlays, perform, sheet, sound, step
+radius.11                        = 11                 # header
+radius.12                        = 12                 # chain, sheet
+radius.13                        = 13                 # chain
+radius.14                        = 14                 # app, chain, header
+radius.18                        = 18                 # sheet
+radius.20                        = 24                 # toast receipts (the old toast: 48 px high, radius 24)
+radius.24                        = 24                 # app
+
+# ---- stroke: px, outline / line width step
+stroke.1                         = 1                  # app, mixer, overlays, perform, sound, step
+stroke.1.5                       = 1.5                # chain, mixer, perform, strip
+stroke.1.6                       = 1.6                # sound
+stroke.2                         = 2                  # draw, header, mixer, perform, sheet, step
+stroke.2.5                       = 2.5                # chain, sound, step
+stroke.3                         = 3                  # perform, sheet
+stroke.3.5                       = 3.5                # sound: small parameter rings
+stroke.4                         = 4                  # mixer, sound: parameter rings
+stroke.5                         = 5                  # strip: Q-Link rings
+stroke.6                         = 6                  # sound: large parameter rings
+stroke.7                         = 7                  # perform: NOW / NEXT bars-left ring
+
+# ---- glow: px, additive light falloff (glow_rect / glow_circle spread) step
+glow.6                           = 6                  # perform, step
+glow.8                           = 8                  # draw, header
+glow.10                          = 1e+01              # chain, header, overlays, perform, step
+glow.12                          = 12                 # mixer, perform, sound, step
+glow.14                          = 14                 # chain, header, mixer, perform, sheet, step
+glow.16                          = 16                 # chain, overlays, perform, sheet, strip
+glow.18                          = 18                 # app, perform, step
+glow.22                          = 22                 # chain
+glow.26                          = 26                 # perform
+glow.30                          = 3e+01              # app, sheet
+
+# ---- glow: shape of the additive light (kit/gfx.cpp)
+glow.shape.inner                 = 0.5                # glow_rect: radius grows by spread * this
+glow.shape.feather               = 2                  # glow_rect: feather = spread * this
+glow.shape.extent                = 1.5                # glow_rect: the lit quad reaches spread * this beyond the shape
+glow.shape.core                  = 0.6                # glow_circle: full intensity inside r * this
+glow.shape.cutoff                = 0.003              # glows and light columns below this alpha are skipped
+
+# ---- motion: springs (omega rad/s, zeta; critically damped = 1, settles in ~6.6 / omega s)
+motion.spring.nav                = 4e+01 1            # page slide, tab underline
+motion.spring.snap               = 4e+01 1            # crossfader, callout value, held-step strip invert, SHIFT overlay
+motion.spring.ui                 = 3e+01 1            # default: selection, focus, dims, fades
+motion.spring.land               = 26 0.55            # things that land: held step, Q-Link rise
+motion.spring.land_soft          = 22 0.5             # pattern / chain block landing at the bar
+motion.spring.pop                = 3e+01 0.5          # header pops, sheet swatch
+motion.spring.pop_sheet          = 34 0.45            # sheet name pop
+motion.spring.sheet              = 26 0.86            # pattern sheet rising
+motion.spring.panel              = 34 0.8             # callout, menu, Q-Link tab
+motion.spring.toast              = 3e+01 0.8          # toast drop
+motion.spring.band               = 34 0.9             # MIXER band position and height
+motion.spring.glide              = 3e+01 0.9          # bank frame, STEP inspector growth
+motion.spring.follow             = 26 1               # PERFORM pattern fly, STEP inspector height
+motion.spring.scroll             = 22 1               # CHAIN scroll
+motion.spring.glow               = 24 1               # Q-Link touch glow
+motion.spring.swap               = 32 1               # callout content swap
+motion.spring.offline            = 2e+01 1            # engine-offline veil
+motion.spring.value              = 36 1               # MIXER level, pan and send values
+motion.spring.cpu                = 12 1               # CPU bar
+
+# ---- motion: decays and durations (seconds)
+motion.mute_fade                 = 0.08               # lane mute / solo fade
+motion.mute_ease                 = out_cubic          # curve of the lane mute fade
+motion.trig_tau                  = 0.06               # trig flash decay (gone after ~2.5 tau)
+motion.toast_s                   = 1.5                # toast on screen
+motion.pulse.beat                = 0.16               # beat pulse: NOW / NEXT, pattern grid, CHAIN
+motion.pulse.header              = 0.11               # beat pulse: BPM, beat dots, PLAY
+motion.pulse.lane                = 0.2                # beat pulse: lane playhead, bank frame
+motion.pulse.held                = 0.25               # beat pulse: held-track marker
+motion.pulse.bank                = 0.12               # bank overview trig flash
+motion.pulse.arp                 = 0.09               # ARP key flash
+motion.pulse.key                 = 0.08               # touch keyboard key hit
+
+# ---- layout: logical px on the 1280 x 800 panel
+layout.header_h                  = 64                 # header height; pages start below it
+layout.strip_h                   = 128                # Q-Link strip height; pages end above it
+layout.pad                       = 16                 # outer margin of pages
+layout.strip_band_h              = 26                 # Q-Link strip: title band
+layout.strip_rise                = 8                  # Q-Link strip: a touched cell rises 8 px (the old look)
+layout.tab_x                     = 258                # header: first page tab
+layout.tab_w                     = 90                 # header: page tab width (98 in the old look; the tabs end before the quantize chip)
+layout.play_x                    = 1098               # header: PLAY button
+layout.play_w                    = 52                 # header: PLAY button width
+layout.callout_x                 = 252                # Q-Link callout over the tabs
+layout.callout_w                 = 456                # Q-Link callout width (500 in the old look; ends before the quantize chip)
+layout.perform.lanes_r           = 864                # PERFORM: right edge of the lanes
+layout.perform.lane_head_w       = 172                # PERFORM: lane header (name, machine, M / S)
+layout.perform.lane_gap          = 6                  # PERFORM: gap between lanes (lane height follows)
+layout.perform.col_x             = 884                # PERFORM: right column
+layout.perform.banks_h           = 4e+01              # PERFORM: bank overview under the lanes
+layout.perform.step_gap          = 3                  # PERFORM: gap between step cells
+layout.perform.step_group_gap    = 8                  # PERFORM: gap between groups of four
+layout.step.grid_x               = 1.4e+02            # STEP: left edge of the step grid
+layout.step.gap                  = 4                  # STEP: gap between cells
+layout.step.group_gap            = 1e+01              # STEP: gap between groups of four
+layout.sound.left_w              = 8e+02              # SOUND: parameter column width
+layout.mixer.tracks_r            = 1.02e+03           # MIXER: right edge of the channel strips
+layout.mixer.pan_h               = 46                 # MIXER: pan row
+layout.mixer.send_h              = 64                 # MIXER: send rings row
+layout.chain.block_w             = 1.5e+02            # CHAIN: block width
+layout.chain.block_h             = 178                # CHAIN: block height
+layout.chain.block_gap           = 12                 # CHAIN: gap between blocks
+layout.sheet.y                   = 1.5e+02            # pattern sheet: top when open
+layout.sheet.key_w               = 98                 # pattern sheet: key width
+layout.sheet.key_h               = 8e+01              # pattern sheet: key height
+layout.sheet.key_gap             = 8                  # pattern sheet: key gap
+layout.sheet.swatch              = 74                 # pattern sheet: colour swatch
+layout.sheet.swatch_gap          = 4                  # pattern sheet: swatch gap
+layout.projects.top_h            = 56                 # PROJECTS: title row (count, busy, the open project) above the slabs
+layout.projects.row_h            = 84                 # PROJECTS: list row height
+layout.projects.row_gap          = 8                  # PROJECTS: gap between list rows
+layout.projects.chip             = 15                 # PROJECTS: pattern-colour chip of a row's preview (2 x 8)
+layout.toast_h                   = 48                 # toast receipt height (the old toast)
+
+# ---- colour: tracks (screen side of ipc/palette.hpp; the pads keep the palette)
+colour.track.0                   = #FF7A1A            # orange
+colour.track.1                   = #FFB000            # amber
+colour.track.2                   = #F5E50A            # yellow
+colour.track.3                   = #A6E22E            # lime
+colour.track.4                   = #2BD46B            # green
+colour.track.5                   = #1FE0B0            # mint
+colour.track.6                   = #18D4F0            # cyan
+colour.track.7                   = #3A9BFF            # sky
+colour.track.8                   = #4A63FF            # blue
+colour.track.9                   = #7A5CFF            # indigo
+colour.track.10                  = #A64DFF            # violet
+colour.track.11                  = #D445F0            # purple
+colour.track.12                  = #FF3DB8            # magenta
+colour.track.13                  = #FF7AA8            # pink
+colour.track.14                  = #E8C48A            # sand
+colour.track.15                  = #C8D8E8            # ice

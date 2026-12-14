@@ -1,0 +1,60 @@
+# What a card downloads. Manifests are tiny and must never be stale; an archive's name carries its release
+# number, so it never changes. Cloudflare Pages allows one `*` per rule (a rule with two never applies), so
+# every channel has its own block: a new channel (kern/update/release.sh --channel NAME) needs one here.
+# The two zips are no-cache, and the starter zip carries the release number in its name (kern-starter-abi<N>-r<seq>.zip), because the
+# einblick.dev zone's browser cache setting overrides this header: a fixed installer must not be served from a cache under an old name.
+/stable/manifest.json
+  Cache-Control: no-cache
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+/stable/manifest.json.sig
+  Cache-Control: no-cache
+  Content-Type: application/octet-stream
+  Access-Control-Allow-Origin: *
+/stable/kern-*.tar
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: application/x-tar
+  Access-Control-Allow-Origin: *
+/stable/card.json
+  Cache-Control: no-cache
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+/stable/card.json.sig
+  Cache-Control: no-cache
+  Content-Type: application/octet-stream
+  Access-Control-Allow-Origin: *
+/stable/kern-card-*.zip
+  Cache-Control: no-cache
+  Content-Type: application/zip
+/stable/kern-starter-abi*.zip
+  Cache-Control: no-cache
+  Content-Type: application/zip
+/dev/manifest.json
+  Cache-Control: no-cache
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+/dev/manifest.json.sig
+  Cache-Control: no-cache
+  Content-Type: application/octet-stream
+  Access-Control-Allow-Origin: *
+/dev/kern-*.tar
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: application/x-tar
+  Access-Control-Allow-Origin: *
+/dev/card.json
+  Cache-Control: no-cache
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+/dev/card.json.sig
+  Cache-Control: no-cache
+  Content-Type: application/octet-stream
+  Access-Control-Allow-Origin: *
+/dev/kern-card-*.zip
+  Cache-Control: no-cache
+  Content-Type: application/zip
+/dev/kern-starter-abi*.zip
+  Cache-Control: no-cache
+  Content-Type: application/zip
+/release.pub
+  Cache-Control: no-cache
+  Content-Type: text/plain

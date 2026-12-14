@@ -1,0 +1,292 @@
+== 2780.74 start, mode draw; MPC pid 11444
+== 2780.74 /dev/dri holders while MPC runs:
+  pid 11444 MPC 3 Main: /dev/dri/card0 
+== 2782.12 read-only listing first
+info exit 0 (in /tmp/drm-info.log)
+== 2782.14 stop acvs
+systemctl stop: exit 0
+== 2782.40 MPC gone after 0 s: pid ''
+== 2782.41 /dev/dri holders with MPC stopped (expected: none):
+== 2786.24 kern-drm draw   (limit 90 s)
+[2786.244141] kern-drm draw, pid 15809
+[2786.244263] mode draw: /dev/dri/card0, 300 frames, hold 3.0 s, touch 12.0 s
+[2786.244325] /dev/dri/card0: driver "rockchip" 1.0.0 (0) "RockChip Soc DRM"
+[2786.244338] /dev/dri/card0: master right after open: yes
+[2786.244346] /dev/dri/card0: SET_MASTER: ok
+[2786.244354] /dev/dri/card0: master now: yes
+[2786.244378] /dev/dri/card0: caps DUMB_BUFFER=1 VBLANK_HIGH_CRTC=1 DUMB_PREFERRED_DEPTH=0 DUMB_PREFER_SHADOW=0 PRIME=3 TIMESTAMP_MONOTONIC=1 ASYNC_PAGE_FLIP=0 CURSOR_WIDTH=64 CURSOR_HEIGHT=64 ADDFB2_MODIFIERS=1 PAGE_FLIP_TARGET=0 CRTC_IN_VBLANK_EVENT=1 SYNCOBJ=0
+[2786.244393] /dev/dri/card0: KMS 1 crtcs, 1 connectors, 1 encoders; fb size 0x0..4096x4096
+[2786.244418]   connector 43 DSI-1: connected, 94 x 151 mm, encoder 42, 1 modes, subpixel 0
+[2786.244427]      mode "800x1280" 800x1280 vrefresh 60 (60.060 Hz exact) clock 73000 kHz h 800 877 901 925 v 1280 1292 1296 1314 flags 0x0 type 0x48 (preferred)
+[2786.244452]     connector 43 prop 1 "EDID" = 0 immutable (blob id)
+[2786.244468]     connector 43 prop 2 "DPMS" = 0 (On) of {On,Standby,Suspend,Off}
+[2786.244481]     connector 43 prop 5 "link-status" = 0 (Good) of {Good,Bad}
+[2786.244492]     connector 43 prop 6 "non-desktop" = 0 immutable range 0..1
+[2786.244501]     connector 43 prop 4 "TILE" = 0 immutable (blob id)
+[2786.244514]     connector 43 prop 44 "panel orientation" = 2 immutable (Left Side Up) of {Normal,Upside Down,Left Side Up,Right Side Up}
+[2786.244525]   encoder 42 DSI: crtc 37 possible_crtcs 0x1 possible_clones 0x1
+[2786.244535]   crtc 37 (index 0): fb 46 at 0,0, gamma 1024, mode valid
+[2786.244542]      mode "800x1280" 800x1280 vrefresh 60 (60.060 Hz exact) clock 73000 kHz h 800 877 901 925 v 1280 1292 1296 1314 flags 0x0 type 0x48 (preferred)
+[2786.244563]     crtc 37 prop 24 "VRR_ENABLED" = 0 range 0..1
+[2786.244573]     crtc 37 prop 28 "GAMMA_LUT" = 0 (blob id)
+[2786.244584]     crtc 37 prop 29 "GAMMA_LUT_SIZE" = 1024 immutable range 0..4294967295
+[2786.244595]   4 planes (universal planes on)
+[2786.244618]   plane 33: type primary, crtc 37, fb 46, possible_crtcs 0x1, 17 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16,NV12,NV21,NV16,NV61,NV24,NV42,NV15,NV20,NV30
+[2786.244637]     plane 33 prop 8 "type" = 1 immutable (Primary) of {Overlay,Primary,Cursor}
+[2786.244648]     plane 33 prop 30 "IN_FORMATS" = 34 immutable (blob id)
+[2786.244667]   plane 35: type cursor, crtc 0, fb 0, possible_crtcs 0x1, 8 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16
+[2786.244686]     plane 35 prop 8 "type" = 2 immutable (Cursor) of {Overlay,Primary,Cursor}
+[2786.244696]     plane 35 prop 30 "IN_FORMATS" = 36 immutable (blob id)
+[2786.244717]   plane 38: type overlay, crtc 0, fb 0, possible_crtcs 0x1, 17 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16,NV12,NV21,NV16,NV61,NV24,NV42,NV15,NV20,NV30
+[2786.244737]     plane 38 prop 8 "type" = 0 immutable (Overlay) of {Overlay,Primary,Cursor}
+[2786.244747]     plane 38 prop 30 "IN_FORMATS" = 39 immutable (blob id)
+[2786.244766]   plane 40: type overlay, crtc 0, fb 0, possible_crtcs 0x1, 8 formats: XR24,AR24,XB24,AB24,RG24,BG24,RG16,BG16
+[2786.244785]     plane 40 prop 8 "type" = 0 immutable (Overlay) of {Overlay,Primary,Cursor}
+[2786.244795]     plane 40 prop 30 "IN_FORMATS" = 41 immutable (blob id)
+[2786.244814] picked connector 43 DSI-1, crtc 37, 800x1280
+[2786.244822] picked mode "800x1280" 800x1280 vrefresh 60 (60.060 Hz exact) clock 73000 kHz h 800 877 901 925 v 1280 1292 1296 1314 flags 0x0 type 0x48 (preferred)
+[2786.251425] dumb: handle 1 fb 47 pitch 3200 size 4096000
+[2786.258147] dumb: handle 2 fb 48 pitch 3200 size 4096000
+[2786.260900] SHOW pattern 1 dot: CPU, rotate 270 (kern-ui's default)
+[2786.272699] SETCRTC fb 47: ok in 11.78 ms
+[2789.275499] SHOW pattern 2 dots: CPU, rotate 90
+[2789.286192] flip: ok, wait 10.67 ms
+[2792.286278] dumb flip timing: 120 frames, a full-frame CPU write each
+[2794.280974] dumb dumb vblank interval (event timestamps): n 119 mean 16.649 ms min 16.634 p50 16.649 p99 16.660 max 16.662
+[2794.281038] dumb dumb CPU full-frame write: n 120 mean 3.123 ms min 3.000 p50 3.091 p99 3.696 max 6.331
+[2794.281069] dumb dumb flip ioctl to event: n 120 mean 13.497 ms min 9.692 p50 13.555 p99 13.648 max 14.268
+[2794.281081] dumb: 0 vblanks missed (sequence gaps)
+[2794.281781] dlopen gbm /usr/lib/libgbm.so.1: loaded (/usr/lib/libgbm.so.1.0.0)
+[2794.282360] dlopen EGL /usr/lib/libEGL.so.1: loaded (/usr/lib/libEGL.so.1.0.0)
+[2794.282495] dlopen GLESv2 /usr/lib/libGLESv2.so.2: loaded (/usr/lib/libGLESv2.so.2.0.0)
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+[2794.310388] gbm_create_device: ok in 27.8 ms, backend drm
+[2794.310411] gbm XRGB8888 scanout+rendering supported: 1
+[2794.310419] gbm_surface_create 800x1280 XRGB8888 usage 0x5: ok
+[2794.310439] EGL client extensions: EGL_EXT_client_extensions EGL_EXT_device_base EGL_EXT_device_enumeration EGL_EXT_device_query EGL_EXT_platform_base EGL_KHR_client_get_all_proc_addresses EGL_KHR_debug EGL_EXT_platform_device EGL_EXT_explicit_device EGL_MESA_platform_gbm EGL_KHR_platform_gbm EGL_MESA_platform_surfaceless
+[2794.310466] eglGetPlatformDisplay(GBM): ok
+libGL: Can't open configuration file /etc/drirc: No such file or directory.
+libGL: Can't open configuration file /root/.drirc: No such file or directory.
+libEGL debug: MESA-LOADER: dlopen(/usr/lib/dri/rockchip_dri.so)
+
+libEGL debug: did not find extension DRI_Kopper version 1
+
+libEGL debug: No DRI config supports native format R8  
+libEGL debug: No DRI config supports native format R16 
+libEGL debug: No DRI config supports native format GR88
+libEGL debug: No DRI config supports native format GR32
+libEGL debug: No DRI config supports native format AR15
+libEGL debug: No DRI config supports native format XB24
+libEGL debug: No DRI config supports native format AB24
+libEGL debug: No DRI config supports native format XB30
+libEGL debug: No DRI config supports native format AB30
+libEGL debug: No DRI config supports native format XB48
+libEGL debug: No DRI config supports native format AB48
+[2794.320027] eglInitialize: EGL 1.4 in 9.6 ms
+[2794.320040] EGL_VENDOR: Mesa Project
+[2794.320046] EGL_VERSION: 1.4
+[2794.320052] EGL_CLIENT_APIS: OpenGL OpenGL_ES 
+[2794.320061] EGL driver (EGL_MESA_query_driver): rockchip
+[2794.320069] EGL extensions: 774 bytes, 31 names
+[2794.320077] EGL   EGL_KHR_platform_gbm no
+[2794.320084] EGL   EGL_MESA_platform_gbm no
+[2794.320091] EGL   EGL_KHR_surfaceless_context yes
+[2794.320098] EGL   EGL_KHR_fence_sync yes
+[2794.320105] EGL   EGL_KHR_wait_sync yes
+[2794.320111] EGL   EGL_ANDROID_native_fence_sync yes
+[2794.320118] EGL   EGL_KHR_image_base yes
+[2794.320124] EGL   EGL_EXT_image_dma_buf_import yes
+[2794.320131] EGL   EGL_EXT_image_dma_buf_import_modifiers yes
+[2794.320138] EGL   EGL_KHR_create_context yes
+[2794.320145] EGL   EGL_KHR_no_config_context yes
+[2794.320151] EGL   EGL_EXT_buffer_age yes
+[2794.320158] EGL   EGL_KHR_swap_buffers_with_damage no
+[2794.320165] EGL   EGL_MESA_query_driver yes
+libEGL debug: ---------------
+libEGL debug: Configurations:
+libEGL debug: cho       bf lv colourbuffer dp st  ms           vis  cav  bi     renderable           supported
+libEGL debug: sen    id sz  l  r  g  b  a  th cl ns b           id  eat  nd  gl es es2 es3 vg         surfaces
+libEGL debug: ---------------
+libEGL debug:     0x001 32  0 10 10 10  2   0  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x002 32  0 10 10 10  2  16  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x003 32  0 10 10 10  2  24  0  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:   2 0x004 32  0 10 10 10  2  24  8  0 0 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x005 32  0 10 10 10  2   0  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x006 32  0 10 10 10  2  16  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x007 32  0 10 10 10  2  24  0  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:   3 0x008 32  0 10 10 10  2  24  8  4 1 0x30335241--            y  y   y   y                win,
+libEGL debug:     0x009 30  0 10 10 10  0   0  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00a 30  0 10 10 10  0  16  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00b 30  0 10 10 10  0  24  0  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:   0 0x00c 30  0 10 10 10  0  24  8  0 0 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00d 30  0 10 10 10  0   0  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00e 30  0 10 10 10  0  16  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x00f 30  0 10 10 10  0  24  0  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:   1 0x010 30  0 10 10 10  0  24  8  4 1 0x30335258--            y  y   y   y                win,
+libEGL debug:     0x011 32  0  8  8  8  8   0  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x012 32  0  8  8  8  8  16  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x013 32  0  8  8  8  8  24  0  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:   6 0x014 32  0  8  8  8  8  24  8  0 0 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x015 32  0  8  8  8  8   0  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x016 32  0  8  8  8  8  16  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x017 32  0  8  8  8  8  24  0  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:   7 0x018 32  0  8  8  8  8  24  8  4 1 0x34325241--            y  y   y   y                win,
+libEGL debug:     0x019 24  0  8  8  8  0   0  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01a 24  0  8  8  8  0  16  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01b 24  0  8  8  8  0  24  0  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:   4 0x01c 24  0  8  8  8  0  24  8  0 0 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01d 24  0  8  8  8  0   0  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01e 24  0  8  8  8  0  16  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x01f 24  0  8  8  8  0  24  0  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:   5 0x020 24  0  8  8  8  0  24  8  4 1 0x34325258--            y  y   y   y                win,
+libEGL debug:     0x021 16  0  5  6  5  0   0  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x022 16  0  5  6  5  0  16  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x023 16  0  5  6  5  0  24  0  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x024 16  0  5  6  5  0  24  8  0 0 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x025 16  0  5  6  5  0   0  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x026 16  0  5  6  5  0  16  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x027 16  0  5  6  5  0  24  0  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x028 16  0  5  6  5  0  24  8  4 1 0x36314752--            y  y   y   y                win,
+libEGL debug:     0x029 64  0 16 16 16 16   0  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02a 64  0 16 16 16 16  16  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02b 64  0 16 16 16 16  24  0  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02c 64  0 16 16 16 16  24  8  0 0 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02d 64  0 16 16 16 16   0  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02e 64  0 16 16 16 16  16  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x02f 64  0 16 16 16 16  24  0  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x030 64  0 16 16 16 16  24  8  4 1 0x48344241--            y  y   y   y                win,
+libEGL debug:     0x031 48  0 16 16 16  0   0  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x032 48  0 16 16 16  0  16  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x033 48  0 16 16 16  0  24  0  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x034 48  0 16 16 16  0  24  8  0 0 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x035 48  0 16 16 16  0   0  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x036 48  0 16 16 16  0  16  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x037 48  0 16 16 16  0  24  0  4 1 0x48344258--            y  y   y   y                win,
+libEGL debug:     0x038 48  0 16 16 16  0  24  8  4 1 0x48344258--            y  y   y   y                win,
+[2794.320609] eglChooseConfig(stencil 8): 8 configs
+[2794.320620]   config 0: visual XR30 rgba 1010100 depth 24 stencil 8 samples 0 renderable 0x4d
+[2794.320630]   config 1: visual XR30 rgba 1010100 depth 24 stencil 8 samples 4 renderable 0x4d
+[2794.320640]   config 2: visual AR30 rgba 1010102 depth 24 stencil 8 samples 0 renderable 0x4d
+[2794.320649]   config 3: visual AR30 rgba 1010102 depth 24 stencil 8 samples 4 renderable 0x4d
+[2794.320658]   config 4: visual XR24 rgba 8880 depth 24 stencil 8 samples 0 renderable 0x4d  <- picked
+[2794.320668]   config 5: visual XR24 rgba 8880 depth 24 stencil 8 samples 4 renderable 0x4d
+[2794.320677]   config 6: visual AR24 rgba 8888 depth 24 stencil 8 samples 0 renderable 0x4d
+[2794.320686]   config 7: visual AR24 rgba 8888 depth 24 stencil 8 samples 4 renderable 0x4d
+[2794.322632] eglCreateContext(GLES 3): ok
+[2794.333804] GL_VENDOR: Mesa
+[2794.333833] GL_RENDERER: Mali-T760 (Panfrost)
+[2794.333841] GL_VERSION: OpenGL ES 3.1 Mesa 24.0.7
+[2794.333847] GL_SHADING_LANGUAGE_VERSION: OpenGL ES GLSL ES 3.10
+[2794.334073] GL extensions: 3181 bytes, 121 names
+[2794.334086] GL   GL_OES_EGL_image yes
+[2794.334095] GL   GL_OES_EGL_image_external yes
+[2794.334102] GL   GL_OES_texture_npot yes
+[2794.334109] GL   GL_OES_rgb8_rgba8 yes
+[2794.334116] GL   GL_OES_packed_depth_stencil yes
+[2794.334123] GL   GL_OES_depth24 yes
+[2794.334130] GL   GL_OES_vertex_array_object yes
+[2794.334137] GL   GL_OES_mapbuffer yes
+[2794.334143] GL   GL_EXT_texture_format_BGRA8888 yes
+[2794.334150] GL   GL_EXT_discard_framebuffer yes
+[2794.334158] GL   GL_EXT_multisampled_render_to_texture yes
+[2794.334166] GL   GL_KHR_debug yes
+[2794.334174] GL   GL_EXT_texture_rg yes
+[2794.334180] GL   GL_OES_standard_derivatives yes
+[2794.335649] GL limits: max texture 8192, max renderbuffer 8192, max viewport 8192x8192, stencil bits 8, vertex attribs 16, texture units 32; error 0x0
+[2794.335675] shared objects loaded now:
+[2794.335684]   loaded: linux-vdso.so.1
+[2794.335691]   loaded: /usr/lib/libdl.so.2
+[2794.335697]   loaded: /usr/lib/libc.so.6
+[2794.335703]   loaded: /lib/ld-linux-armhf.so.3
+[2794.335709]   loaded: /usr/lib/libgbm.so.1
+[2794.335715]   loaded: /usr/lib/libdrm.so.2
+[2794.335721]   loaded: /usr/lib/libexpat.so.1
+[2794.335727]   loaded: /usr/lib/libm.so.6
+[2794.335733]   loaded: /usr/lib/libEGL.so.1
+[2794.335739]   loaded: /usr/lib/libglapi.so.0
+[2794.335745]   loaded: /usr/lib/libgcc_s.so.1
+[2794.335751]   loaded: /usr/lib/libGLESv2.so.2
+[2794.335756]   loaded: /usr/lib/dri/rockchip_dri.so
+[2794.335762]   loaded: /usr/lib/libz.so.1
+[2794.335768]   loaded: /usr/lib/libstdc++.so.6
+[2794.336153] gbm bo 0: 800x1280 XR24 stride 3200 handle 3 modifier 0x0 -> fb 45
+[2794.347563] SHOW GL clear red: shown
+[2795.054054] gbm bo 1: 800x1280 XR24 stride 3200 handle 4 modifier 0x0 -> fb 50
+[2795.063473] SHOW GL clear green: shown
+[2795.779385] SHOW GL clear blue: shown
+[2796.483381] readback after a red clear: 255 0 0 255 (expect 255 0 0 255), GL error 0x0
+[2796.495311] SHOW pattern 3 dots: GL, rotate 270: shown
+[2799.508818] SHOW pattern 4 dots: GL, rotate 90: shown
+[2802.525101] shader program: compiled and linked in 16.2 ms
+[2802.525131] GL timing with glFinish: 30 frames, 4 blended full-screen layers
+[2803.055091] SHOW GL timing: 300 frames, pipelined (no glFinish), moving white bar
+[2808.049850] GL error after the loop: 0x0
+[2808.049884] gl draw+glFinish: n 30 mean 8.912 ms min 7.496 p50 7.514 p99 43.990 max 43.990
+[2808.049955] gl vblank interval (event timestamps): n 299 mean 16.649 ms min 16.634 p50 16.649 p99 16.656 max 16.666
+[2808.050048] gl loop period: n 299 mean 16.649 ms min 16.604 p50 16.649 p99 16.666 max 16.706
+[2808.050114] gl frame CPU (draw calls + eglSwapBuffers): n 300 mean 0.210 ms min 0.169 p50 0.196 p99 0.340 max 3.204
+[2808.050176] gl eglSwapBuffers: n 300 mean 0.113 ms min 0.092 p50 0.105 p99 0.170 max 0.772
+[2808.050237] gl flip ioctl to event: n 300 mean 16.439 ms min 13.427 p50 16.454 p99 16.482 max 16.485
+[2808.050248] gl: 300 of 300 frames shown, 0 vblanks missed (sequence gaps)
+[2808.066504] SETCRTC fb 47: ok in 14.55 ms
+[2808.066518] SHOW pattern 5 dots: CPU, rotate 270, touch targets: shown
+[2808.083946] GL torn down
+[2808.084030] input /dev/input/event0: "ILI2117 Touchscreen" (absolute axes)
+[2808.084057] input /dev/input/event1: "gpio-keys"
+[2808.090230] touch /dev/input/event0 "ILI2117 Touchscreen": bus 0x0018 vendor 0x0000 product 0x0000 version 0x0000
+[2808.090246] touch props: DIRECT 0 POINTER 0; BTN_TOUCH 1 BTN_TOOL_FINGER 0
+[2808.090255] touch ABS_X: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 282
+[2808.090263] touch ABS_Y: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 1133
+[2808.090270] touch ABS_MT_SLOT: min 0 max 9 fuzz 0 flat 0 resolution 0 value 0
+[2808.090277] touch ABS_MT_POSITION_X: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 0
+[2808.090285] touch ABS_MT_POSITION_Y: min 0 max 2048 fuzz 0 flat 0 resolution 0 value 0
+[2808.090292] touch ABS_MT_TRACKING_ID: min 0 max 65535 fuzz 0 flat 0 resolution 0 value 0
+[2808.090301] TOUCH NOW for 12 s: the red corner, then green, then blue, then white, about 1 s each; then a two-finger and a five-finger touch anywhere
+[2820.104508] touch capture: 0 reports, 0 while touching, max 0 contacts at once, report interval 0.00 ms (0 gaps)
+[2820.114027] RESULT draw master yes modeset yes dumb yes egl/gles yes renderer "Mali-T760 (Panfrost)" version "OpenGL ES 3.1 Mesa 24.0.7" ES 3
+[2820.124879] /dev/dri/card0: DROP_MASTER: ok
+[2820.137193] card closed; MPC sets its own mode when acvs restarts
+kern-drm exit 0 after 34 s
+== 2820.14 kernel messages since the stop
+rockchip-rga ff920000.rga: Registered rockchip-rga as /dev/video0
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+rockchip-rga ff920000.rga: [CAPTURE] fmt - BA24 little-endian (0x34324142) 800x1280 (stride 3200, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 3200
+rockchip-rga ff920000.rga: [OUTPUT] fmt - BA24 little-endian (0x34324142) 1280x800 (stride 5120, sizeimage 4096000)
+rockchip-rga ff920000.rga: plane[0]: size 4096000, bytesperline 5120
+== 2820.14 restart acvs
+systemctl start: exit 0
+== 2826.20 after restart (1 s + 5 s)
+active
+15835
+== 2826.24 /dev/dri holders now:
+  pid 15835 JUCE Message Th: /dev/dri/card0 
+== 2827.86 done

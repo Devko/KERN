@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="gfx.css">
+<style>body{height:440px} canvas{image-rendering:pixelated}</style>
+</head><body><script src="gfx.js"></script><script>
+// The Q-Link OLEDs (128 x 32, 1 bit) in the same grammar: name small, value as the big numeral,
+// a solid run for the value, inversion for the hand. Drawn on a canvas and thresholded to 1 bit.
+const S = 4;
+function oled(x, y, draw, cap) {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 32;
+  const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 128, 32); g.fillStyle = "#fff"; g.strokeStyle = "#fff";
+  draw(g);
+  const d = g.getImageData(0, 0, 128, 32);
+  const o = document.createElement("canvas"); o.width = 128 * S; o.height = 32 * S;
+  const q = o.getContext("2d"); q.fillStyle = "#06080A"; q.fillRect(0, 0, o.width, o.height);
+  for (let j = 0; j < 32; ++j) for (let i = 0; i < 128; ++i)
+    if (d.data[(j * 128 + i) * 4] > 110) { q.fillStyle = "#E6F2FF"; q.fillRect(i * S, j * S, S - 1, S - 1); }
+  const f = $(null, x, y, 128 * S + 24, 32 * S + 24, "background:#000");
+  o.style.cssText = "position:absolute;left:12px;top:12px"; f.appendChild(o);
+  $(null, x, y + 32 * S + 34, null, null, "font-size:13px;color:var(--g1)", cap, "t");
+}
+const T = (g, s, x, y, font, al = "left") => { g.font = font; g.textAlign = al; g.textBaseline = "alphabetic"; g.fillText(s, x, y); };
+Promise.all(["22px Display","10px Narrow","700 10px Text","10px Grotesk"].map(f => document.fonts.load(f))).then(() => {
+  $(null, 32, 20, null, null, "font-size:20px", "Q-Link OLEDs, 128 x 32, 1 bit (shown at 4x)", "g");
+  oled(32, 60, g => {            // at rest: name, value numeral, run
+    T(g, "CUTOFF", 1, 10, "700 10px Text"); T(g, "Q1", 127, 10, "700 10px Narrow", "right");
+    T(g, "91Hz", 1, 29, "22px Display");
+    g.fillRect(84, 26, 44 * .30, 4); g.fillRect(84, 27, 44, 1); g.fillRect(84 + 44 * .12, 20, 1, 4); g.fillRect(84 + 44 * .86, 20, 1, 4);
+  }, "At rest: name, value as the numeral, the run; scene A / B as ticks");
+  oled(616, 60, g => {           // the hand: inverted, lock tag
+    g.fillRect(0, 0, 128, 32); g.fillStyle = "#000";
+    T(g, "RESO", 2, 10, "700 10px Text"); T(g, "LOCK 09", 126, 10, "700 10px Narrow", "right");
+    T(g, "100", 2, 30, "24px Display"); g.fillRect(70, 22, 56, 6);
+  }, "Touched / locking: the whole OLED inverts, like the paper field on screen");
+  oled(32, 250, g => {           // bipolar
+    T(g, "ENV AMT", 1, 10, "700 10px Text"); T(g, "Q3", 127, 10, "700 10px Narrow", "right");
+    T(g, "-22", 1, 29, "22px Display");
+    g.fillRect(70, 27, 56, 1); g.fillRect(98, 20, 1, 12); g.fillRect(98 - 28 * .44, 25, 28 * .44, 5);
+  }, "Bipolar: the run grows from the centre mark");
+  oled(616, 250, g => {          // queued: a pending pattern
+    g.fillRect(0, 0, 28, 32); g.fillStyle = "#000"; T(g, "A2", 14, 22, "15px Display", "center"); g.fillStyle = "#fff";
+    T(g, "NEXT  BAR 9", 34, 10, "700 10px Text"); T(g, "GROOVE", 34, 29, "15px Display");
+  }, "Queued (no amber on a 1-bit OLED): the slot in a solid box, the name");
+});
+</script></body></html>

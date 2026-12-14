@@ -1,0 +1,54 @@
+# First boot from the KERN card, 2026-12-12 (owner's go-ahead, 14:39 UTC). MPC never ran on this boot.
+# Read from the card with MPC running after the owner powered off (no SSH in KERN mode: Akai's sshd refused root with 'Permission denied (publickey)' from 14:40 to 14:42 UTC).
+# Owner, 14:41 UTC: "yes works"; 14:43 UTC: "yes all seem to work" (pads make sound, touch works, relayed); 14:44 UTC: "i cannot shut down"; 14:45 UTC: "mpc is back".
+
+lrwxrwxrwx    1 root     root            10 Dec 12 15:46 /dev/disk/by-label/KERN -> ../../sdb1
+/dev/sdb1 /media/KERN exfat
+/media/KERN/KERN-DATA:
+drwxr-xr-x    6 root     root         32768 Dec 12 15:42 .
+drwxr-xr-x    5 root     root         32768 Dec 12 15:46 ..
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 Projects
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 Trash
+drwxr-xr-x    2 root     root         32768 Dec 12 15:42 autosave
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 logs
+-rwxr-xr-x    1 root     root            37 Dec 12 15:42 session.cfg
+
+/media/KERN/KERN-DATA/Projects:
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 .
+drwxr-xr-x    6 root     root         32768 Dec 12 15:42 ..
+
+/media/KERN/KERN-DATA/Trash:
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 .
+drwxr-xr-x    6 root     root         32768 Dec 12 15:42 ..
+
+/media/KERN/KERN-DATA/autosave:
+drwxr-xr-x    2 root     root         32768 Dec 12 15:42 .
+drwxr-xr-x    6 root     root         32768 Dec 12 15:42 ..
+-rwxr-xr-x    1 root     root          3597 Dec 12 15:42 auto-1.kern
+
+/media/KERN/KERN-DATA/logs:
+drwxr-xr-x    2 root     root         32768 Dec 12 15:40 .
+drwxr-xr-x    6 root     root         32768 Dec 12 15:42 ..
+-rwxr-xr-x    1 root     root          1160 Dec 12 15:40 kern.log
+=== /media/KERN/KERN-DATA/logs/kern.log
+[launch 6] mode force, binaries in /run/kern/card/KERN/bin, pid 344, data /run/kern/card/KERN-DATA
+[launch 6] kern-engine pid 353
+[launch 6] kern-ui pid 362
+[platform] sys: memory locked (mlockall current+future)
+kern-engine: factory project
+[platform] shm: created /kern-79b5f84c (51520 bytes)
+[platform] audio: ADA2 (card 1): 44100 Hz, 2 ch S32_LE, period 128 x 3 (buffer 384 frames, 8.71 ms), msbits 32
+Failed to create /root/.cache for shader cache (Read-only file system)---disabling.
+kern-engine: audio alsa:ADA2, 44100 Hz, 128-frame period
+[platform] sys: kern-audio: SCHED_FIFO 80
+[platform] sys: kern-audio: pinned to core 3
+[platform] sys: kern-surface: SCHED_FIFO 70
+[platform] sys: kern-surface: pinned to core 0
+[platform] surface: opened rawmidi Force (card 0)
+[surface] panel: rawmidi Force (card 0)
+[surface] panel answered the identity request (Force)
+kern-ui: kmsdrm 800x1280, rotate 270
+[platform] shm: attached /kern-79b5f84c (engine pid 353)
+kern-ui: touch: /dev/input/event0 "ILI2117 Touchscreen" multitouch x 0..2048 y 0..2048 slots 0..9; swap_xy 0 flip_x 0 flip_y 0
+[surface] panel: full state resent
+[surface] panel: full state resent

@@ -1,0 +1,228 @@
+# spikes/latency on the owner's Force, 2026-12-12 16:00-16:03 UTC, owner's go 15:58; mono cable from a rear output to an input. USB serial numbers redacted.
+
+## lat.sh info
+== 2471.05 start, mode info ; limit 30 s; MPC pid 3718
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 2471.60 stop acvs
+systemctl stop: exit 0
+== 2471.88 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 2471.89 context (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 74166
+  gpu-thermal: 71666
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0     164267 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 2475.22 kern-lat info   (limit 30 s)
+kern-lat spike 1; card 'ADA2' is card 1
+playback pcmC1D0p, 4 ch, S32_LE, 44100 Hz, RW interleaved:
+  period 1..16384 frames, periods 2..32768, buffer 2..32768 frames
+  test settings: 128x3 yes 128x2 yes 64x3 yes 64x2 yes 32x3 yes 32x2 yes
+capture pcmC1D0c, 2 ch, S32_LE, 44100 Hz, RW interleaved:
+  period 1..32768 frames, periods 2..65536, buffer 2..65536 frames
+  test settings: 128x3 yes 128x2 yes 64x3 yes 64x2 yes 32x3 yes 32x2 yes
+ALSA controls on the card: 0 (read only; this tool changes none)
+RESULT info: see above
+kern-lat exit 0 after 1 s
+== 2475.22 context after the run (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 73333
+  gpu-thermal: 70833
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0     164267 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 2475.57 kernel messages since the stop
+dwmmc_rockchip ff0c0000.dwmmc: IDMAC supports 32-bit address mode.
+dwmmc_rockchip ff0c0000.dwmmc: Using internal DMA controller.
+dw-apb-uart ff690000.serial: forbid DMA for kernel console
+jp07-audio sound: jp07_get_dai_fmt: gpio_val=-1, fmt=0x00001001
+jp07-codec sound-codec: jp07_codec_set_bias_level: 0 -> 1; mute=1
+brcmfmac mmc2:0001:1: Direct firmware load for brcm/brcmfmac43456-sdio.inmusic,ada2.bin failed with error -2
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 2475.57 restart acvs
+systemctl start: exit 0
+
+## lat.sh rt
+== 2499.44 start, mode rt ; limit 300 s; MPC pid 4535
+pcm0p/sub0/status: state: RUNNING
+pcm0c/sub0/status: state: RUNNING
+== 2499.94 stop acvs
+systemctl stop: exit 0
+== 2500.22 MPC gone after 0 s: pid ''
+pcm0p/sub0/status: closed
+pcm0c/sub0/status: closed
+== 2500.23 context (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 75000
+  gpu-thermal: 72500
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0     174055 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 2503.55 kern-lat rt   (limit 300 s)
+kern-lat spike 1; card 'ADA2' is card 1
+rt: SCHED_FIFO 80, pinned to core 3
+memory locked (mlockall current+future)
+== scan: 93 ms burst at -20 dBFS on each output in turn, 128x3
+  output 1 -> input 1: not found, lag  3531.03 frames, pnr      3.1, ncc 0.041, gain  -87.3 dB, capture peak  -96.8 dBFS
+  output 1 -> input 2: FOUND    , lag    40.79 frames, pnr     67.1, ncc 0.775, gain  -63.8 dB, capture peak  -74.0 dBFS
+  output 2 -> input 1: not found, lag   566.09 frames, pnr      3.3, ncc 0.044, gain  -87.5 dB, capture peak  -97.5 dBFS
+  output 2 -> input 2: FOUND    , lag    40.70 frames, pnr     67.1, ncc 0.770, gain  -15.2 dB, capture peak  -28.0 dBFS
+  output 3 -> input 1: not found, lag  -132.85 frames, pnr      3.5, ncc 0.046, gain  -87.6 dB, capture peak  -97.1 dBFS
+  output 3 -> input 2: FOUND    , lag    41.14 frames, pnr     37.8, ncc 0.515, gain  -86.0 dB, capture peak  -94.6 dBFS
+  output 4 -> input 1: not found, lag  1498.23 frames, pnr      3.2, ncc 0.042, gain  -87.4 dB, capture peak  -96.8 dBFS
+  output 4 -> input 2: FOUND    , lag    42.14 frames, pnr     39.1, ncc 0.531, gain  -85.8 dB, capture peak  -95.3 dBFS
+loop: output 2 -> input 2 (strongest in the scan)
+== 128x3: buffer 384 frames (8.71 ms), 10 takes
+  take  1: buffer part 384 frames, remainder    41.70 frames, total   425.70 frames =  9.65 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 384 frames, remainder    41.70 frames, total   425.70 frames =  9.65 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 384 frames, remainder    40.70 frames, total   424.70 frames =  9.63 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 384 frames, remainder    41.70 frames, total   425.70 frames =  9.65 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 384 frames, remainder    40.70 frames, total   424.70 frames =  9.63 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 384 frames, remainder    41.70 frames, total   425.70 frames =  9.65 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 384 frames, remainder    41.70 frames, total   425.70 frames =  9.65 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 384 frames, remainder    40.70 frames, total   424.70 frames =  9.63 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 384 frames, remainder    40.70 frames, total   424.70 frames =  9.63 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 384 frames, remainder    40.70 frames, total   424.70 frames =  9.63 ms; pnr 67, gain -15.2 dB
+== 128x2: buffer 256 frames (5.80 ms), 10 takes
+  take  1: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 256 frames, remainder    41.70 frames, total   297.70 frames =  6.75 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 256 frames, remainder    41.70 frames, total   297.70 frames =  6.75 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 256 frames, remainder    40.70 frames, total   296.70 frames =  6.73 ms; pnr 67, gain -15.2 dB
+== 64x3: buffer 192 frames (4.35 ms), 10 takes
+  take  1: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 192 frames, remainder    41.70 frames, total   233.70 frames =  5.30 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 192 frames, remainder    40.70 frames, total   232.70 frames =  5.28 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 192 frames, remainder    41.70 frames, total   233.70 frames =  5.30 ms; pnr 67, gain -15.2 dB
+== 64x2: buffer 128 frames (2.90 ms), 10 takes
+  take  1: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 128 frames, remainder    41.70 frames, total   169.70 frames =  3.85 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 128 frames, remainder    41.70 frames, total   169.70 frames =  3.85 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 128 frames, remainder    40.70 frames, total   168.70 frames =  3.83 ms; pnr 67, gain -15.2 dB
+== 32x3: buffer 96 frames (2.18 ms), 10 takes
+  take  1: buffer part 96 frames, remainder    41.70 frames, total   137.70 frames =  3.12 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 96 frames, remainder    41.70 frames, total   137.70 frames =  3.12 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 96 frames, remainder    41.70 frames, total   137.70 frames =  3.12 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 96 frames, remainder    40.70 frames, total   136.70 frames =  3.10 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 96 frames, remainder    41.70 frames, total   137.70 frames =  3.12 ms; pnr 67, gain -15.2 dB
+== 32x2: buffer 64 frames (1.45 ms), 10 takes
+  take  1: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  2: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  3: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  4: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  5: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  6: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  7: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  8: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take  9: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+  take 10: buffer part 64 frames, remainder    40.70 frames, total   104.70 frames =  2.37 ms; pnr 67, gain -15.2 dB
+RESULT rt: loop output 2 -> input 2, SCHED_FIFO 80 core 3 mlockall, RW interleaved S32_LE; frames at 44100 Hz; buffer part = playback queue at wake-up + capture period = N x P
+RESULT setting  linked  takes  ok  xruns  buffer part      remainder min/med/max (ms)      total min/med/max (ms)       target
+RESULT  128x3   yes        10  10      0   384 ( 8.71 ms)   40.70/ 41.20/ 41.70 (0.923/0.934/0.946)   424.7/ 425.2/ 425.7 (9.63/9.64/9.65)  over 8 ms
+RESULT  128x2   yes        10  10      0   256 ( 5.80 ms)   40.70/ 40.70/ 41.70 (0.923/0.923/0.946)   296.7/ 296.7/ 297.7 (6.73/6.73/6.75)  5-8 ms
+RESULT   64x3   yes        10  10      0   192 ( 4.35 ms)   40.70/ 40.70/ 41.70 (0.923/0.923/0.946)   232.7/ 232.7/ 233.7 (5.28/5.28/5.30)  5-8 ms
+RESULT   64x2   yes        10  10      0   128 ( 2.90 ms)   40.70/ 40.70/ 41.70 (0.923/0.923/0.946)   168.7/ 168.7/ 169.7 (3.83/3.83/3.85)  under 5 ms
+RESULT   32x3   yes        10  10      0    96 ( 2.18 ms)   40.70/ 40.70/ 41.70 (0.923/0.923/0.946)   136.7/ 136.7/ 137.7 (3.10/3.10/3.12)  under 5 ms
+RESULT   32x2   yes        10  10      0    64 ( 1.45 ms)   40.70/ 40.70/ 40.70 (0.923/0.923/0.923)   104.7/ 104.7/ 104.7 (2.37/2.37/2.37)  under 5 ms
+RESULT remainder (converters, I2S, start skew; both directions together, A05): 0.934 ms median at 128x3; A05 expects at most about 3 ms round trip: holds; loop gain -15.2 dB
+kern-lat exit 0 after 45 s
+== 2548.18 context after the run (read only)
+  /sys/devices/system/cpu/cpu0: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu1: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu2: performance 1800000 kHz
+  /sys/devices/system/cpu/cpu3: performance 1800000 kHz
+  cpu-thermal: 74166
+  gpu-thermal: 71666
+   39:        331          0          0          0 GIC-0  34 Level     ff250000.dma-controller
+   40:          0          0          0          0 GIC-0  35 Level     ff250000.dma-controller
+   41:     715207          0          0     233219 GIC-0  32 Level     ffb20000.dma-controller
+   42:          0          0          0          0 GIC-0  33 Level     ffb20000.dma-controller
+  pid 71 irq/39-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 72 irq/40-ff250000.dma-controller: cpu rtprio policy 0 50 1
+  pid 73 irq/41-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+  pid 74 irq/42-ffb20000.dma-controller: cpu rtprio policy 3 50 1
+== 2548.51 kernel messages since the stop
+jp07-codec sound-codec: jp07_codec_set_bias_level: 0 -> 1; mute=1
+brcmfmac mmc2:0001:1: Direct firmware load for brcm/brcmfmac43456-sdio.inmusic,ada2.bin failed with error -2
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 3 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 1; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 1 -> 2; mute=1
+jp07-codec sound-codec: jp07_codec_set_bias_level: 2 -> 3; mute=1
+== 2548.51 restart acvs
+systemctl start: exit 0

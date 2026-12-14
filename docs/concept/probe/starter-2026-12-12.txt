@@ -1,0 +1,303 @@
+# spikes/starter on the owner's Force, 2026-12-12, with the owner's go-ahead (decision card 14:28 UTC). Redacted.
+
+## before (read-only)
+# target directory of the symlink, the two target paths, Akai files that must stay unchanged, free space
+firmware 20261106132031
+Sat Dec 12 15:29:58 CET 2026
+drwxr-xr-x    2 root     root          1024 Nov  6 14:20 .
+drwxr-xr-x   19 root     root         10240 Nov  6 14:20 ..
+lrwxrwxrwx    1 root     root            15 Nov  6 14:20 dbus.service -> ../dbus.service
+lrwxrwxrwx    1 root     root            15 Nov  6 14:20 getty.target -> ../getty.target
+lrwxrwxrwx    1 root     root            33 Nov  6 14:20 systemd-ask-password-wall.path -> ../systemd-ask-password-wall.path
+lrwxrwxrwx    1 root     root            39 Nov  6 14:20 systemd-update-utmp-runlevel.service -> ../systemd-update-utmp-runlevel.service
+ls: /usr/lib/systemd/system/acvs.service.d: No such file or directory
+ls: /data/kern: No such file or directory
+878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66  /usr/lib/systemd/system/acvs.service
+b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4  /usr/bin/az01-launch-MPC
+Filesystem           1024-blocks    Used Available Capacity Mounted on
+/dev/root               432616    411565     16955  96% /
+/dev/mmcblk0p8         5881048   1978516   3582868  36% /data
+
+## verify.sh before
+== KERN starter verify (read-only) Sat Dec 12 15:29:49 CET 2026
+firmware build: 20261106132031 (tested)
+/     : ro,relatime
+/data : rw,relatime
+== starter files
+  absent   /usr/lib/systemd/system/kern-boot.service
+  absent   /usr/lib/systemd/system/acvs.service.d/50-kern.conf
+  absent   /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service
+  absent   /data/kern/kern-boot.sh
+  absent   /data/kern/kern-exit.sh
+  absent   /data/kern/VERSION
+  absent   /data/kern/MANIFEST
+== systemd
+kern-boot.service: load=not-found active=inactive result=success file=
+acvs.service     : load=loaded active=active file=/usr/lib/systemd/system/acvs.service dropins=''
+kern (transient) : load=not-found active=inactive
+multi-user.target wants kern-boot.service: no
+== stock path (acvs -> az01-launch-MPC -> MPC)
+  multi-user.target wants acvs.service
+  sha256 /usr/lib/systemd/system/acvs.service 878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66
+  sha256 /usr/bin/az01-launch-MPC b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4
+  MPC pid: '20791'
+== this boot
+  /run/kern-active absent
+  /run/kern-failed absent
+  journal: journalctl -b -u kern-boot -u kern -u acvs (in RAM) shows the decision
+  mmcblk0 sectors written since boot: 3697962
+== verdict
+NOT INSTALLED
+stock path intact; state consistent
+
+## install.sh (dry run)
+== KERN starter install (DRY RUN: nothing is written)
+== checks (read-only)
+ok:     root
+ok:     firmware build 20261106132031 is tested (MPC OS 3.10.1)
+ok:     systemd 255 (ExecCondition needs 243)
+ok:     acvs.service loaded from /usr/lib/systemd/system
+ok:     acvs.service has no drop-ins
+ok:     no kern-boot.service known to systemd
+ok:     / is read-only (ro,relatime)
+ok:     / is ext4 on 179:6
+ok:     /data is mounted read-write
+ok:     /bin/sh exists (the stub runs it)
+ok:     / has 16955 KiB free
+ok:     /data has 3582868 KiB free
+== plan
+files (sizes in bytes):
+  rootfs /usr/lib/systemd/system/kern-boot.service                    941  sha256 b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c
+  rootfs /usr/lib/systemd/system/acvs.service.d/50-kern.conf          475  sha256 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca
+  data   /data/kern/kern-boot.sh                                     3474  sha256 bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05
+  data   /data/kern/kern-exit.sh                                     1297  sha256 b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c
+  data   /data/kern/VERSION                                             2  sha256 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865
+  rootfs /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service symlink  -> ../kern-boot.service
+  data   /data/kern/MANIFEST                                         1038  sha256 04f64bdcf6c6bf458aef2b892a2d4848fc88334292103b781c25c27b04ed8d9d (+ 'complete' line)
+commands, in order:
+  mkdir /data/kern; write /data/kern/MANIFEST (above, first); copy the three data files; sync
+  mount -o remount,rw /
+  mkdir -p /run/kern-install/root; mount --bind / /run/kern-install/root        (non-recursive: the root filesystem itself)
+  ls -l /run/kern-install/root/etc/systemd/system/multi-user.target.wants/   (A50: the root filesystem's own /etc)
+  mkdir /run/kern-install/root/usr/lib/systemd/system/acvs.service.d; copy kern-boot.service and 50-kern.conf; ln -s ../kern-boot.service /run/kern-install/root/usr/lib/systemd/system/multi-user.target.wants/kern-boot.service; sync
+  umount /run/kern-install/root; rmdir /run/kern-install/root /run/kern-install; mount -o remount,ro /   (also from the EXIT trap on failure)
+  systemctl daemon-reload
+  check: systemctl show kern-boot -p FragmentPath; systemctl show acvs -p DropInPaths;
+         multi-user.target wants kern-boot.service; / read-only; sha256 of every file
+  append 'complete <date>' to /data/kern/MANIFEST; sync
+manifest:
+  | kern-starter-manifest 1
+  | date 2026-12-12T15:29:50
+  | firmware 20261106132031
+  | root-ro-before yes
+  | root-dev 179:6
+  | akai /usr/lib/systemd/system/acvs.service 878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66
+  | akai /usr/bin/az01-launch-MPC b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4
+  | dir data /data/kern
+  | dir rootfs /usr/lib/systemd/system/acvs.service.d
+  | file rootfs /usr/lib/systemd/system/kern-boot.service b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c 941
+  | file rootfs /usr/lib/systemd/system/acvs.service.d/50-kern.conf 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca 475
+  | file data /data/kern/kern-boot.sh bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05 3474
+  | file data /data/kern/kern-exit.sh b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c 1297
+  | file data /data/kern/VERSION 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2
+  | link rootfs /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service ../kern-boot.service
+== dry run complete: all checks pass. Nothing written. --apply writes the above.
+
+## install.sh --apply
+== KERN starter install (APPLY)
+== checks (read-only)
+ok:     root
+ok:     firmware build 20261106132031 is tested (MPC OS 3.10.1)
+ok:     systemd 255 (ExecCondition needs 243)
+ok:     acvs.service loaded from /usr/lib/systemd/system
+ok:     acvs.service has no drop-ins
+ok:     no kern-boot.service known to systemd
+ok:     / is read-only (ro,relatime)
+ok:     / is ext4 on 179:6
+ok:     /data is mounted read-write
+ok:     /bin/sh exists (the stub runs it)
+ok:     / has 16955 KiB free
+ok:     /data has 3582864 KiB free
+== plan
+files (sizes in bytes):
+  rootfs /usr/lib/systemd/system/kern-boot.service                    941  sha256 b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c
+  rootfs /usr/lib/systemd/system/acvs.service.d/50-kern.conf          475  sha256 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca
+  data   /data/kern/kern-boot.sh                                     3474  sha256 bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05
+  data   /data/kern/kern-exit.sh                                     1297  sha256 b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c
+  data   /data/kern/VERSION                                             2  sha256 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865
+  rootfs /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service symlink  -> ../kern-boot.service
+  data   /data/kern/MANIFEST                                         1038  sha256 b285f319821ad036eb5c1a8bb1d8fc34efdca1632ebdc8c16b636410214935c0 (+ 'complete' line)
+commands, in order:
+  mkdir /data/kern; write /data/kern/MANIFEST (above, first); copy the three data files; sync
+  mount -o remount,rw /
+  mkdir -p /run/kern-install/root; mount --bind / /run/kern-install/root        (non-recursive: the root filesystem itself)
+  ls -l /run/kern-install/root/etc/systemd/system/multi-user.target.wants/   (A50: the root filesystem's own /etc)
+  mkdir /run/kern-install/root/usr/lib/systemd/system/acvs.service.d; copy kern-boot.service and 50-kern.conf; ln -s ../kern-boot.service /run/kern-install/root/usr/lib/systemd/system/multi-user.target.wants/kern-boot.service; sync
+  umount /run/kern-install/root; rmdir /run/kern-install/root /run/kern-install; mount -o remount,ro /   (also from the EXIT trap on failure)
+  systemctl daemon-reload
+  check: systemctl show kern-boot -p FragmentPath; systemctl show acvs -p DropInPaths;
+         multi-user.target wants kern-boot.service; / read-only; sha256 of every file
+  append 'complete <date>' to /data/kern/MANIFEST; sync
+manifest:
+  | kern-starter-manifest 1
+  | date 2026-12-12T15:30:10
+  | firmware 20261106132031
+  | root-ro-before yes
+  | root-dev 179:6
+  | akai /usr/lib/systemd/system/acvs.service 878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66
+  | akai /usr/bin/az01-launch-MPC b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4
+  | dir data /data/kern
+  | dir rootfs /usr/lib/systemd/system/acvs.service.d
+  | file rootfs /usr/lib/systemd/system/kern-boot.service b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c 941
+  | file rootfs /usr/lib/systemd/system/acvs.service.d/50-kern.conf 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca 475
+  | file data /data/kern/kern-boot.sh bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05 3474
+  | file data /data/kern/kern-exit.sh b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c 1297
+  | file data /data/kern/VERSION 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2
+  | link rootfs /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service ../kern-boot.service
+This writes the KERN starter to the Force's eMMC: the files above in / and /data/kern.
+Type yes to go ahead: yes
++ mkdir /data/kern
++ write /data/kern/MANIFEST
++ cp /tmp/kern-starter/data-kern/kern-boot.sh /data/kern/kern-boot.sh
++ chmod 644 /data/kern/kern-boot.sh
++ cp /tmp/kern-starter/data-kern/kern-exit.sh /data/kern/kern-exit.sh
++ chmod 644 /data/kern/kern-exit.sh
++ cp /tmp/kern-starter/data-kern/VERSION /data/kern/VERSION
++ chmod 644 /data/kern/VERSION
++ sync
++ mount -o remount,rw /
++ mkdir -p /run/kern-install/root
++ mount --bind / /run/kern-install/root
+A50: the root filesystem's own /etc/systemd/system/multi-user.target.wants:
+  lrwxrwxrwx    1 root     root            36 Nov  6 14:20 acvs.service -> /usr/lib/systemd/system/acvs.service
+  lrwxrwxrwx    1 root     root            49 Nov  6 14:20 az01-network-midi.service -> /usr/lib/systemd/system/az01-network-midi.service
+  lrwxrwxrwx    1 root     root            50 Nov  6 14:20 az01-script-runner.service -> /usr/lib/systemd/system/az01-script-runner.service
+  lrwxrwxrwx    1 root     root            62 Nov  6 14:20 az01-unsupported-device-daemon.service -> /usr/lib/systemd/system/az01-unsupported-device-daemon.service
+  lrwxrwxrwx    1 root     root            50 Nov  6 14:20 az01-usbsata-fixer.service -> /usr/lib/systemd/system/az01-usbsata-fixer.service
+  lrwxrwxrwx    1 root     root            41 Nov  6 14:20 az0x-info.service -> /usr/lib/systemd/system/az0x-info.service
+  lrwxrwxrwx    1 root     root            51 Nov  6 14:20 az0x-setup-hostname.service -> /usr/lib/systemd/system/az0x-setup-hostname.service
+  lrwxrwxrwx    1 root     root            46 Nov  6 14:20 az0x-webserver.service -> /usr/lib/systemd/system/az0x-webserver.service
+  lrwxrwxrwx    1 root     root            39 Nov  6 14:20 connman.service -> /usr/lib/systemd/system/connman.service
+  lrwxrwxrwx    1 root     root            41 Nov  6 14:20 ip6tables.service -> /usr/lib/systemd/system/ip6tables.service
+  lrwxrwxrwx    1 root     root            40 Nov  6 14:20 iptables.service -> /usr/lib/systemd/system/iptables.service
+  lrwxrwxrwx    1 root     root            40 Nov  6 14:20 remote-fs.target -> /usr/lib/systemd/system/remote-fs.target
+  lrwxrwxrwx    1 root     root            36 Nov 15 09:27 sshd.service -> /usr/lib/systemd/system/sshd.service
+  lrwxrwxrwx    1 root     root            48 Nov  6 14:20 systemd-networkd.service -> /usr/lib/systemd/system/systemd-networkd.service
+  lrwxrwxrwx    1 root     root            47 Nov  6 14:20 touch-fw-update.service -> /usr/lib/systemd/system/touch-fw-update.service
++ mkdir /run/kern-install/root/usr/lib/systemd/system/acvs.service.d
++ cp /tmp/kern-starter/stub/kern-boot.service /run/kern-install/root/usr/lib/systemd/system/kern-boot.service
++ chmod 644 /run/kern-install/root/usr/lib/systemd/system/kern-boot.service
++ cp /tmp/kern-starter/stub/50-kern.conf /run/kern-install/root/usr/lib/systemd/system/acvs.service.d/50-kern.conf
++ chmod 644 /run/kern-install/root/usr/lib/systemd/system/acvs.service.d/50-kern.conf
++ ln -s ../kern-boot.service /run/kern-install/root/usr/lib/systemd/system/multi-user.target.wants/kern-boot.service
++ sync
++ umount /run/kern-install/root
++ rmdir /run/kern-install/root /run/kern-install
++ mount -o remount,ro /
+/ is read-only again
++ systemctl daemon-reload
++ sync
+== installed. Next boot: with the KERN card KERN, without it MPC. Nothing was started now.
+install rc 0
+Connection to <force> closed.
+
+## verify.sh after, and extra reads
+== KERN starter verify (read-only) Sat Dec 12 15:30:21 CET 2026
+firmware build: 20261106132031 (tested)
+/     : ro,relatime
+/data : rw,relatime
+== starter files
+  present  /usr/lib/systemd/system/kern-boot.service  941 bytes  sha256 b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c
+  present  /usr/lib/systemd/system/acvs.service.d/50-kern.conf  475 bytes  sha256 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca
+  present  /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service -> ../kern-boot.service
+  present  /data/kern/kern-boot.sh  3474 bytes  sha256 bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05
+  present  /data/kern/kern-exit.sh  1297 bytes  sha256 b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c
+  present  /data/kern/VERSION  2 bytes  sha256 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865
+  present  /data/kern/MANIFEST  1067 bytes  sha256 c0813f8732adcf5601edbd5677d60818bc30f6834158bd38d1231c1bedbec0bc
+manifest: kern-starter-manifest 1; date 2026-12-12T15:30:10; complete 2026-12-12T15:30:15
+== systemd
+kern-boot.service: load=loaded active=inactive result=success file=/usr/lib/systemd/system/kern-boot.service
+acvs.service     : load=loaded active=active file=/usr/lib/systemd/system/acvs.service dropins='/usr/lib/systemd/system/acvs.service.d/50-kern.conf'
+kern (transient) : load=not-found active=inactive
+multi-user.target wants kern-boot.service: yes
+== stock path (acvs -> az01-launch-MPC -> MPC)
+  multi-user.target wants acvs.service
+  sha256 /usr/lib/systemd/system/acvs.service 878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66
+  sha256 /usr/bin/az01-launch-MPC b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4
+  /usr/lib/systemd/system/acvs.service unchanged since install
+  /usr/bin/az01-launch-MPC unchanged since install
+  MPC pid: '20791'
+== this boot
+  /run/kern-active absent
+  /run/kern-failed absent
+  journal: journalctl -b -u kern-boot -u kern -u acvs (in RAM) shows the decision
+  mmcblk0 sectors written since boot: 3698440
+== verdict
+INSTALLED (7 of 7 entries; checksums above)
+stock path intact; state consistent
+verify rc 0
+== extra
+Requires=data.mount sysinit.target system.slice -.mount WantedBy=multi-user.target Before=multi-user.target shutdown.target acvs.service After=basic.target data.mount -.mount system.slice sysinit.target systemd-journald.socket UnitFileState=disabled 
+ExecCondition={ path=/bin/sh ; argv[]=/bin/sh -c test ! -e /run/kern-active ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 } After=kern-boot.service az01-usbsata-fixer.service sysinit.target touch-fw-update.service az01-script-runner.service system.slice xmos-update.service systemd-journald.socket basic.target az01-network-midi.service 
+active
+20791
+link rootfs /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service ../kern-boot.service
+complete 2026-12-12T15:30:15
+/dev/root / ext4 ro,relatime 0 0
+
+## reboot without a KERN card (owner's go-ahead, 14:32 UTC)
+# the boot before the install:
+3957.07 14598.43
+[    6.532670] force systemd[1]: Starting OpenSSH server daemon...
+[    6.617747] force systemd[1]: Started InMusic MPC Application.
+[    6.645289] force systemd[1]: Started OpenSSH server daemon.
+[   18.353479] force systemd[1]: Reloading OpenSSH server daemon...
+# after 'systemctl reboot':
+[    4.428055] localhost systemd[1]: Mounting Mount /data...
+[    4.555205] localhost systemd[1]: Mounted Mount /data.
+[    6.693928] force systemd[1]: Starting KERN starter (KERN instead of MPC when the KERN card is present)...
+[    7.521129] force sshd[360]: Server listening on 0.0.0.0 port 22.
+[    7.522219] force systemd[1]: Started OpenSSH server daemon.
+[   10.079094] force sh[306]: kern-boot: starting MPC: no partition labelled KERN
+[   10.083853] force systemd[1]: Finished KERN starter (KERN instead of MPC when the KERN card is present).
+[   10.104528] force systemd[1]: Starting InMusic MPC Application...
+[   10.118588] force systemd[1]: Started InMusic MPC Application.
+[   10.127862] force systemd[1]: Reached target Multi-User System.
+[   21.741025] force systemd[1]: Reloading OpenSSH server daemon...
+[   21.759373] force systemd[1]: Reloaded OpenSSH server daemon.
+kern-boot.service: Result=success ExecMainStatus=0 ActiveState=active SubState=exited; /run/kern-active, /run/kern-failed, /run/kern absent; / ro
+# verify.sh after the reboot:
+== KERN starter verify (read-only) Sat Dec 12 15:33:47 CET 2026
+firmware build: 20261106132031 (tested)
+/     : ro,relatime
+/data : rw,relatime
+== starter files
+  present  /usr/lib/systemd/system/kern-boot.service  941 bytes  sha256 b8f9f2cc10a14e9b66187689e7283d037fb57a63f0699f2ad8070ce197c2af6c
+  present  /usr/lib/systemd/system/acvs.service.d/50-kern.conf  475 bytes  sha256 8a2447f18cb090ad84d39fcad7ad1d19918903d3e5ced78d141bec4fe4eeb5ca
+  present  /usr/lib/systemd/system/multi-user.target.wants/kern-boot.service -> ../kern-boot.service
+  present  /data/kern/kern-boot.sh  3474 bytes  sha256 bbebe0b1daddbcafc917e5ed5fda0f16bc27f2c95dad44fe741023422c366b05
+  present  /data/kern/kern-exit.sh  1297 bytes  sha256 b7a41d4cce70a70fb74d49f018fc4b88bb9317249e08cc95c53aa3831c9d3e6c
+  present  /data/kern/VERSION  2 bytes  sha256 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865
+  present  /data/kern/MANIFEST  1067 bytes  sha256 c0813f8732adcf5601edbd5677d60818bc30f6834158bd38d1231c1bedbec0bc
+manifest: kern-starter-manifest 1; date 2026-12-12T15:30:10; complete 2026-12-12T15:30:15
+== systemd
+kern-boot.service: load=loaded active=active result=success file=/usr/lib/systemd/system/kern-boot.service
+acvs.service     : load=loaded active=active file=/usr/lib/systemd/system/acvs.service dropins='/usr/lib/systemd/system/acvs.service.d/50-kern.conf'
+kern (transient) : load=not-found active=inactive
+multi-user.target wants kern-boot.service: yes
+== stock path (acvs -> az01-launch-MPC -> MPC)
+  multi-user.target wants acvs.service
+  sha256 /usr/lib/systemd/system/acvs.service 878c66bc28e06d5ba42412caae65f799ed64177d3c6684d346e2936bf0522b66
+  sha256 /usr/bin/az01-launch-MPC b0827fe316795c2eb2dc522f1e3120b85c54802cd5de526512854e971e2374b4
+  /usr/lib/systemd/system/acvs.service unchanged since install
+  /usr/bin/az01-launch-MPC unchanged since install
+  MPC pid: '421'
+== this boot
+  /run/kern-active absent
+  /run/kern-failed absent
+  journal: journalctl -b -u kern-boot -u kern -u acvs (in RAM) shows the decision
+  mmcblk0 sectors written since boot: 370794
+== verdict
+INSTALLED (7 of 7 entries; checksums above)
+stock path intact; state consistent
+# owner, 14:33 UTC (relayed): "mpc is back normal"

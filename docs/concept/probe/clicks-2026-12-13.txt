@@ -1,0 +1,30 @@
+KERN clicks on the owner's Force, 2026-12-13 (KERN mode, card built from main around 3587f0a / db9b092).
+Read over kern-devssh (root, port 2222), read only unless marked. Addresses redacted.
+
+Owner's report: clicks in the headphones while NOCTURNE plays, more when turning Q-Links (also one
+that changes nothing audible), pressing MATRIX / MIXER / MASTER (MASTER: about 2 s of clicks).
+None with the transport stopped. PHONES high also overloaded the headphone stage; PHONES down and
+CUE MIX up removed that part.
+
+kern.log, every session today and 2026-12-12: 0 xruns, 0 stalls, 0 recoveries, 0 reopens.
+Render per 2902 us period (128 x 3): max 390-768 us (13-26 %).
+Live while NOCTURNE played: shm xruns 0, cpu_load 0.06-0.19; ALSA RUNNING, avail_max 232-276 of 384.
+Threads: kern-audio SCHED_FIFO 80 on core 3 (~12 %), kern-surface SCHED_FIFO 70 on core 0 (~4 %,
+~3000 wakeups/s), kern-ui SCHED_OTHER cores 0-1 (~35 %).
+
+JAM REC takes (what the engine hands the DAC): jam-001 10.7 s at -2.9 dBFS, jam-002 15.1 s at
+-17.2 dBFS (owner heard clicks during it): no repeated or frozen samples, no click candidates beyond
+the clap on beats 2 and 4.
+
+/proc/interrupts before:
+  41: 3929879 0 0 0  ffb20000.dma-controller   (all on CPU0)
+  42: 0 0 0 0        ffb20000.dma-controller
+  55: 393931 0 0 0   ehci_hcd:usb2              (CPU0)
+  /proc/irq/41/smp_affinity = f, 42 = f. Threads irq/41-ffb20000.dma-controller and irq/42-...:
+  SCHED_FIFO 50 (stat fields 18/41: -51 1). The rootfs has no chrt, python or perl.
+
+Change (owner's go-ahead, runtime only, undone by a power cycle):
+  echo 8 > /proc/irq/41/smp_affinity; echo 8 > /proc/irq/42/smp_affinity
+  After: IRQ 41 +3451 on CPU3 in 5 s (~690/s), CPU0 count frozen; both IRQ threads Cpus_allowed_list 3.
+  Priority unchanged (FIFO 50): no tool on the Force to set it.
+Owner, same tests: "much better".

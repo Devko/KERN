@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// 2a. Live states in one frame, 3 beats before the line (Q 1 BAR):
+//     playing (DROP row), BASS queued to WOBBLE 2, LOOP stopping at the line (CLIP STOP), VOX recording a new clip.
+cheader({mode: "REC", modeTone: "rec", modeRight: "NEW CLIP", pads: "VOX · DROP 2 · BAR 2", bar: "035.2", beat: 1, rec: true, qCount: 2, qFill: .3});
+const POS = 34.3;
+const prog = len => (POS % len) / len;
+const cells = {};
+for (const t of [0, 1, 2, 3, 4, 5, 6]) { const c = clipOf(t, 4); cells[`${t},4`] = {play: prog(c.len)}; }
+cells["3,4"].stopping = {n: 3};
+cells["4,4"].lineAt = (Math.ceil(POS) % 4) / 4;           // where the line falls in BASS's 4-bar loop
+cells["4,5"] = {queued: {n: 3, of: 4, frac: .4}};
+cells["7,5"] = {rec: true, bars: 2, recFrac: .65, name: "TAKE 1"};
+matrix({cells, scenePlay: 4, selTrack: 7, armed: [7], assign: "CLIP STOP", stopN: 3,
+        levels: [.86, .7, .52, .74, .8, .6, .68, .9]});
+cstrip({col: "#FF2D2D", banks: ["SAMPLE", "SOUND", "FX / SENDS"], bankOn: 0,
+  prompt: {pill: "REC · VOX", tone: "rec", text: "tap the red clip to close it and loop it · REC stops recording", ctx: "INPUT 1+2"},
+  cells: [{n: "INPUT", v: .7, val: "-6dB", col: "#FF2D2D"}, {n: "MONITOR", v: 1, val: "AUTO", col: PAL[13]}, {n: "PITCH", v: .5, val: "0", bip: true, col: PAL[13]},
+          {n: "MODE", v: .25, val: "REPITCH", col: PAL[13]}, {n: "SLICES", v: 0, val: "OFF", col: PAL[13]}, {n: "ATTACK", v: .05, val: "2ms", col: PAL[13]},
+          {n: "RELEASE", v: .2, val: "40ms", col: PAL[13]}, {n: "LEVEL", v: .78, val: "-2.0", col: PAL[13]}]});
+</script></body></html>

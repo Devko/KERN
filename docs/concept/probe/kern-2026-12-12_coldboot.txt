@@ -1,0 +1,84 @@
+# KERN boots from power off, 2026-12-12 (owner's own test). MPC never ran on either boot below.
+# Read over kern-devssh (port 2222, key only) at 15:21-15:23 UTC with KERN running; read-only.
+# Owner, 15:19:35 UTC (relayed): "so we have clicks from time to time"; 15:25:59 UTC, asked about the start from off:
+# "Yes all sounded normal beside clicks from time to time".
+# Boot A (kern.log.1): the owner switched the Force off from MPC and on again with the card in; it ended with the power key.
+# Boot B (kern.log): started 15:19:54 UTC, right after boot A's power-off (uptime 114 s at 15:21:48).
+# Card build: 8308763d gcc 2026-12-12T14:56Z
+
+## Boot A: KERN-DATA/logs/kern.log.1
+[launch 7] mode force, binaries in /run/kern/card/KERN/bin, pid 343, data /run/kern/card/KERN-DATA
+Missing privilege separation directory: /var/run/sshd
+kern-devssh: sshd -t rejected the configuration: off
+[launch 8] kern-engine pid 368
+[launch 8] kern-ui pid 378
+[platform] sys: memory locked (mlockall current+future)
+kern-engine: the last session did not end cleanly; autosave on offer
+kern-engine: factory project
+[platform] shm: created /kern-8308763d (51840 bytes)
+[platform] audio: ADA2 (card 1): 44100 Hz, 2 ch S32_LE, period 128 x 3 (buffer 384 frames, 8.71 ms), msbits 32
+kern-engine: audio alsa:ADA2, 44100 Hz, 128-frame period
+[platform] sys: kern-audio: SCHED_FIFO 80
+[platform] sys: kern-audio: pinned to core 3
+[platform] sys: kern-surface: SCHED_FIFO 70
+[platform] sys: kern-surface: pinned to core 0
+[platform] surface: opened rawmidi Force (card 0)
+[surface] panel: rawmidi Force (card 0)
+[surface] panel answered the identity request (Force)
+kern-engine: power key on /dev/input/event1 (gpio-keys)
+Failed to create /root/.cache for shader cache (Read-only file system)---disabling.
+kern-ui: kmsdrm 800x1280, rotate 270
+[platform] shm: attached /kern-8308763d (engine pid 368)
+kern-ui: touch: /dev/input/event0 "ILI2117 Touchscreen" multitouch x 0..2048 y 0..2048 slots 0..9; swap_xy 0 flip_x 0 flip_y 0
+[surface] panel: full state resent
+[surface] panel: full state resent
+kern-engine: power key pressed: autosave, then power off
+[surface] stopped
+[platform] audio: stopped; 0 xruns, 0 stalls
+[launch 1187] stopping (power key)
+[launch 1187] stopped
+[launch 1187] power off: sync, then systemctl poweroff
+(touch down/up lines removed: 16)
+
+## Boot B: KERN-DATA/logs/kern.log
+[launch 7] mode force, binaries in /run/kern/card/KERN/bin, pid 347, data /run/kern/card/KERN-DATA
+kern-devssh: listening on port 2222 (key only)
+[launch 7] kern-engine pid 379
+[launch 7] kern-ui pid 388
+[platform] sys: memory locked (mlockall current+future)
+kern-engine: project PROJECT 01
+[platform] shm: created /kern-8308763d (51840 bytes)
+[platform] audio: ADA2 (card 1): 44100 Hz, 2 ch S32_LE, period 128 x 3 (buffer 384 frames, 8.71 ms), msbits 32
+kern-engine: audio alsa:ADA2, 44100 Hz, 128-frame period
+[platform] sys: kern-audio: SCHED_FIFO 80
+[platform] sys: kern-audio: pinned to core 3
+[platform] sys: kern-surface: SCHED_FIFO 70
+[platform] sys: kern-surface: pinned to core 0
+[platform] surface: opened rawmidi Force (card 0)
+[surface] panel: rawmidi Force (card 0)
+[surface] panel answered the identity request (Force)
+kern-engine: power key on /dev/input/event1 (gpio-keys)
+Failed to create /root/.cache for shader cache (Read-only file system)---disabling.
+kern-ui: kmsdrm 800x1280, rotate 270
+[platform] shm: attached /kern-8308763d (engine pid 379)
+kern-ui: touch: /dev/input/event0 "ILI2117 Touchscreen" multitouch x 0..2048 y 0..2048 slots 0..9; swap_xy 0 flip_x 0 flip_y 0
+[surface] panel: full state resent
+[surface] panel: full state resent
+
+## Boot B: journal of kern-boot, kern, acvs (monotonic seconds)
+[    6.636690] host systemd[1]: Starting KERN starter (KERN instead of MPC when the KERN card is present)...
+[    7.126877] host sh[343]: Running as unit: kern.service
+[    7.128453] host sh[305]: kern-boot: KERN started from /dev/disk/by-label/KERN (firmware 20261106132031, untested=0); acvs will be skipped
+[    7.134514] host systemd[1]: Finished KERN starter (KERN instead of MPC when the KERN card is present).
+[    7.156458] host systemd[1]: Started KERN.
+[    7.244525] host systemd[1]: Starting InMusic MPC Application...
+[    7.283822] host systemd[1]: acvs.service: Skipped due to 'exec-condition'.
+[    7.284075] host systemd[1]: Condition check resulted in InMusic MPC Application being skipped.
+
+## Boot B: state, KERN running
+kern.service: MainPID set, NRestarts=0, ActiveState=active; acvs inactive, ConditionResult=no; /run/kern-active present, /run/kern-failed absent
+/proc/asound/card1/pcm0p/sub0: RUNNING, RW_INTERLEAVED, S32_LE, 2 ch, 44100, period 128, buffer 384, avail_max 253-254; capture closed
+CPU over 10 s, little playing: core0 11 %, core1 9 %, core2 0 %, core3 4 %; kern-ui 3.7 %, kern-surface 1.3 %, kern-audio 0.5 %
+thermal_zone0 76.9-78.1 C, thermal_zone1 75.4-75.8 C; scaling_cur_freq 1800000 on all four cores
+/proc/interrupts: 41 ffb20000.dma-controller and 55 ehci_hcd:usb2 counted on CPU0 only
+/run/sshd made by Akai's sshd.service (ExecStartPre=/usr/bin/mkdir -p /var/run/sshd), active at 7.16 s; kern-devssh on boot A ran before it

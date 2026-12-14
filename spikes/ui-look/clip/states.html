@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script></head><body><script src="clip.js"></script><script>
+// States board: one slot in every state (screen and pad), a launch over time, the pads and the held clip's OLEDs.
+add(B, "div", "", "position:absolute;left:32px;top:26px;font-size:15px;font-weight:700;letter-spacing:.42em", "KERN");
+add(B, "div", "", "position:absolute;left:142px;top:20px;font-size:22px;font-weight:700", "CLIP · slot states");
+add(B, "div", "lbl", "position:absolute;left:142px;top:50px;font-size:10px", "SCREEN SLOT · PAD · WHAT IT MEANS · STATE IS BRIGHTNESS, NEVER HUE ALONE (08 §6)");
+const sec = (x, y, t) => add(B, "div", "lbl", `position:absolute;left:${x}px;top:${y}px`, t);
+// override geometry for free placement
+const at = (x, y, cl, cs, ctx) => { const d = cell(x, y, cl, cs, ctx || {}); return d; };
+const base = clipOf(4, 1); // BASS ROOT 4 bars
+sec(32, 86, "1 · NINE STATES OF A SLOT");
+const S = [
+  ["EMPTY", null, {}, {}, "OFF", "background:#15181C", "Recess. Nothing to launch"],
+  ["EMPTY · ARMED", null, {}, {armed: true}, "DIM RED", "background:rgba(255,45,45,.22)", "Tap = record a new clip here"],
+  ["STOPPED", base, {}, {}, "DIM", `background:${hex2rgba(PAL[4], .28)}`, "Has a clip; slab, hue edge"],
+  ["PLAYING", base, {play: .62}, {}, "FULL", `background:${PAL[4]};box-shadow:0 0 8px ${PAL[4]}`, "Light sweeps to the playhead"],
+  ["QUEUED", base, {queued: {n: 2, of: 4, frac: .5}}, {}, "DIM ↔ FULL", padCss(base, "queued"), "Pulse; amber on screen with the beats to the line"],
+  ["STOPPING", base, {play: .62, stopping: {n: 2}}, {}, "FULL ↔ DIM", padCss(base, "stopping"), "Opposite pulse; stop square and beats left"],
+  ["RECORDING", {n: "TAKE 1", len: 2, c: 4, k: "n", t: 4, s: 3}, {rec: true, recFrac: .5}, {}, "FAST RED", padCss(base, "rec"), "Red only here"],
+  ["HELD · G1", base, {play: .62, held: true}, {}, "WHITE", "background:#fff;box-shadow:0 0 10px rgba(255,255,255,.7)", "Q-Links = this clip"],
+  ["SELECTED", base, {sel: true}, {}, "(NO CHANGE)", `background:${hex2rgba(PAL[4], .28)}`, "Thin white line; EDIT opens it"],
+];
+S.forEach(([n, cl, cs, ctx, padTxt, padCss, note], i) => {
+  const x = 32 + i * 136, y = 108;
+  add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;font-size:10px;font-weight:700;letter-spacing:.12em;color:${n === "RECORDING" ? "#FF5A5A" : n === "QUEUED" || n === "STOPPING" ? "#FFB020" : n.startsWith("HELD") ? "#fff" : "#9AA3AE"}`, n);
+  at(x, y + 20, cl, cs, ctx);
+  add(B, "div", "", `position:absolute;left:${x}px;top:${y + 92}px;width:26px;height:26px;border-radius:5px;${padCss}`);
+  add(B, "div", "lbl", `position:absolute;left:${x + 34}px;top:${y + 99}px;font-size:9px;color:#C9CED5;white-space:nowrap`, padTxt);
+  add(B, "div", "", `position:absolute;left:${x}px;top:${y + 124}px;font-size:10px;color:#69727D;width:128px;line-height:13px`, note);
+});
+
+// ---- 2 · a launch over time ----
+sec(32, 268, "2 · ONE CLIP OVER TIME · Q 1 BAR · LIGHT DECAYS, OBJECTS SPRING");
+const T = [
+  ["TAP", "bar 4.3", {queued: {n: 2, of: 4, frac: .95}}, "Outline in amber at once; the ring shows the beats left to the line (one segment per beat), the current one drains with the clock."],
+  ["WAIT", "bar 4.4", {queued: {n: 1, of: 4, frac: .5}}, "Slot and pad pulse on the beat; the header chip counts 1 and fills towards the line."],
+  ["THE LINE", "bar 5.1", {play: .02}, "Lands on the UI clock's frame nearest the line: slab scales 1.12 → 1 (under-damped), a ring of light bursts from it, amber goes."],
+  ["PLAYING", "bar 6.3", {play: .42}, "Light sweeps from the left edge to the playhead beam; the trig under the beam flashes white and decays (tau 60 ms)."],
+  ["CLIP STOP", "bar 8.2", {play: .80, stopping: {n: 3}}, "Track row button in CLIP STOP: stop square and the beats left; the slot pulses full ↔ dim."],
+  ["STOPS", "bar 9.1", {}, "At the line the light drains out of the slab (decay, 180 ms); the slot rests as STOPPED."],
+];
+T.forEach(([n, t, cs, note], i) => {
+  const x = 32 + i * 206, y = 292;
+  add(B, "div", "", `position:absolute;left:${x}px;top:${y}px;font-size:12px;font-weight:700;letter-spacing:.1em;color:${i === 0 || i === 4 ? "#FFB020" : "#EEF0F3"}`, n);
+  add(B, "div", "mono", `position:absolute;left:${x + 126 - 50}px;top:${y + 1}px;width:50px;text-align:right;font-size:10px;color:#5E6772`, t);
+  const d = at(x, y + 22, base, cs, {});
+  if (i === 2) { // the landing: burst ring
+    d.style.transform = "scale(1.06)";
+    add(B, "div", "", `position:absolute;left:${x - 7}px;top:${y + 15}px;width:${G.cw + 14}px;height:${G.rh + 14}px;border-radius:14px;box-shadow:0 0 0 2px ${hex2rgba(PAL[4], .55)}, 0 0 30px ${hex2rgba(PAL[4], .55)}`);
+  }
+  if (i < 5) add(B, "div", "", `position:absolute;left:${x + 136}px;top:${y + 48}px;width:56px;height:2px;background:linear-gradient(90deg, rgba(255,255,255,.18), rgba(255,255,255,.04))`);
+  add(B, "div", "", `position:absolute;left:${x}px;top:${y + 92}px;width:190px;font-size:11px;line-height:15px;color:#9AA3AE`, note);
+});
+// timeline axis
+add(B, "div", "", "position:absolute;left:32px;top:446px;width:1216px;height:1px;background:rgba(255,255,255,.08)");
+
+// ---- 3 · the pads in the live frame (2a) ----
+sec(32, 470, "3 · THE PADS IN FRAME 2A · COLUMNS = TRACKS, ROWS = SCENES");
+const POS = 34.3, cellsLive = {"3,4": "stop", "4,5": "queued", "7,5": "rec"};
+pads(B, 32, 494, 24, 5, (i, j) => {
+  const cl = clipOf(i, j), k = `${i},${j}`;
+  if (cellsLive[k] === "rec") return padCss({c: 13}, "rec");
+  if (cellsLive[k] === "queued") return padCss(cl, "queued");
+  if (j === 4 && cl && i !== 7) return padCss(cl, cellsLive[k] === "stop" ? "stopping" : "play");
+  if (!cl && i === 7) return "background:rgba(255,45,45,.22)";
+  return padCss(cl, "stopped");
+});
+// launch column next to the pads
+for (let j = 0; j < 8; ++j) add(B, "div", "", `position:absolute;left:${32 + 8 * 29 + 18}px;top:${500 + j * 29}px;width:18px;height:24px;border-radius:4px;` +
+  (j === 4 ? `background:${PAL[12]};box-shadow:0 0 8px ${PAL[12]}` : SC[j] ? "background:#3A414A" : "background:#15181C"));
+add(B, "div", "lbl", `position:absolute;left:${32 + 8 * 29 + 4}px;top:742px;font-size:8px;color:#5E6772`, "LAUNCH");
+// assign row under the pads
+for (let i = 0; i < 8; ++i) add(B, "div", "", `position:absolute;left:${38 + i * 29}px;top:${494 + 8 * 29 + 12}px;width:24px;height:10px;border-radius:3px;` +
+  (i === 3 ? "background:linear-gradient(135deg,#C9CED5 50%,#2A3037 50%)" : i === 5 ? "background:#2A3037" : "background:#C9CED5"));
+add(B, "div", "lbl", `position:absolute;left:32px;top:${494 + 8 * 29 + 26}px;font-size:8px;color:#5E6772`, "TRACK ROW · CLIP STOP: LIT = PLAYING, BLINK = STOPS AT THE LINE · SPLIT PAD = A PULSE");
+const notes = [
+  ["Columns are tracks, rows are scenes", "The screen's 8 × 8 is the pads, slot for slot; track n is track select n and the track row button n; scene n is LAUNCH n."],
+  ["Brightness carries state", "Off, dim, full, pulse, flash (08 §6). A pad has one colour, so queued-to-play and queued-to-stop pulse in opposite phase (doc 10 change 2); amber is the screen's."],
+  ["Hue is the track", "A clip takes its track's hue unless recoloured (hold the clip + jog, as a STEP pattern). The screen keeps the track hue on the slab edge."],
+];
+notes.forEach(([h, t], k) => {
+  add(B, "div", "", `position:absolute;left:300px;top:${492 + k * 76}px;font-size:13px;font-weight:700;color:#E3E6EA`, h);
+  add(B, "div", "", `position:absolute;left:300px;top:${511 + k * 76}px;width:360px;font-size:11px;line-height:15px;color:#9AA3AE`, t);
+});
+
+// ---- 4 · OLEDs of the held clip ----
+sec(700, 470, "4 · Q-LINK OLEDS · CLIP HELD (HEADER INVERTED = THE HAND)");
+const O = [
+  {head: "LENGTH", tag: "CLIP", inv: true, val: "4 BARS", bar: .45},
+  {head: "LOOP LEN", tag: "CLIP", inv: true, val: "2 BARS", bar: .3, frame: true},
+  {head: "LAUNCH Q", tag: "CLIP", inv: true, val: "1/4", chip: "OWN", pips: [0, 0, 0, 0, 0, 1, 0, 0, 0]},
+  {head: "FOLLOW", tag: "CLIP", inv: true, val: "NEXT", pips: [0, 1, 0, 0, 0, 0]},
+  {head: "CUTOFF", tag: "SOUND", inv: false, val: "1.2k", bar: .58},
+  {head: "MODE", tag: "CLIP", inv: true, val: "TRIGGER", pips: [1, 0, 0]},
+];
+O.forEach((o, k) => {
+  const x = 700 + (k % 2) * 284, y = 494 + Math.floor(k / 2) * 86;
+  oled(B, x, y, 2, o);
+  add(B, "div", "lbl", `position:absolute;left:${x}px;top:${y + 78}px;font-size:8px;color:#5E6772`, ["Q1", "Q3 · TOUCHED: FRAME (G9)", "Q4 · OWN = OVERRIDES THE PROJECT", "Q6", "NOT HELD: SOUND BANK, FOR COMPARISON", "Q5"][k]);
+});
+</script></body></html>

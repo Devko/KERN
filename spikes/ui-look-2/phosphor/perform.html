@@ -1,0 +1,178 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>*{margin:0;padding:0}html,body{width:1280px;height:800px;overflow:hidden;background:#000}</style>
+<script src="phos.js"></script></head><body><script>
+boot(() => {
+header({mode: "STEP SEQ", focus: {n: "RESO", tag: "LOCK", q: "Q2  BASS STEP 9", val: "100", v: 100 / 127, base: .58}, bar: "008.3", beat: 2});
+
+// ---------------------------------------------------------------- lanes
+const G = 56;                                   // global sixteenth: each lane plays at G % len
+const LX = 16, LY = 84, LH = 68;
+const SX = 206, SP = 18, GG = 5;                // step pitch, extra gap per beat group
+const sx = i => SX + i * SP + Math.floor(i / 4) * GG;
+const MW = 6;                                   // mark width
+const HELD = {t: 6, s: 8};                      // the hand: BASS step 09 (LOCK STEP 09)
+const SEL = 6;
+// ruler
+txt(F7, "TRACK", LX + 12, 74, L3);
+for (let i = 0; i < 32; i += 4) txt(F7, String(i + 1), sx(i), 74, i % 16 == 0 ? L4 : L3);
+hline(LX, 79, 840, L1);
+TRACKS.forEach((t, k) => {
+  const y = LY + k * LH, col = tcol(t.c);
+  const muted = t.n == "PERC", sel = k == SEL;
+  const tr = trigs(k, 0), pos = G % t.len;
+  const base = y + 54;                          // the lane's baseline
+  if (sel) rect(LX, y + 1, 840, LH - 2, L0);    // selected lane: the faintest field, no frame
+  // identity: the pad colour as a mark, nothing more
+  rect(LX, y + 14, 4, 40, col);
+  txt(F13, t.n, LX + 14, y + 32, muted ? L3 : sel ? L6 : L5);
+  let mx = LX + 14;
+  if (t.arp) mx = chip(F7, "ARP", mx, y + 51, L4, "#000", 3) + 6;
+  txt(F7, t.n == "CLAP" ? `${t.m} \u00B7 32` : t.arp ? t.m : `${t.len} STEPS`, mx, y + 51, muted ? L2 : L3);
+  // M / S: letters in square targets; mute = inverse letter (a state), solo pending = armed outline
+  const ms = (x, l, on, armed) => {
+    if (on) { rect(x, y + 18, 28, 28, L4); txt(F13, l, x + 8, y + 40, "#000"); }
+    else { frame(x, y + 18, 28, 28, armed ? ARM : L1, armed ? 2 : 1); txt(F13, l, x + 8, y + 40, armed ? ARM : L3); }
+  };
+  ms(LX + 128, "M", muted, false); ms(LX + 160, "S", false, false);
+  // baseline + step ticks
+  const x0 = sx(0), x1 = sx(31) + MW;
+  for (let i = 0; i < 32; ++i) {
+    const x = sx(i), ghost = i >= t.len;
+    rect(x, base + 2, MW, i % 4 == 0 ? 4 : 2, ghost ? L1 : i % 4 == 0 ? L3 : L2);
+  }
+  hline(x0, base, x1 - x0, L2);
+  // persistence: the baseline behind each lane's scan line holds the last beat, decaying
+  const px = sx(pos) + MW / 2, tail = 4 * SP + GG;
+  if (!muted) {
+    const g = C.createLinearGradient(px - tail, 0, px, 0);
+    g.addColorStop(0, "rgba(255,238,212,0)"); g.addColorStop(1, "rgba(255,238,212,0.9)");
+    C.fillStyle = g; C.fillRect(Math.max(x0, px - tail), base - 1, px - Math.max(x0, px - tail), 3);
+  }
+  // trigs: bars standing on the baseline, height = velocity
+  for (let i = 0; i < 32; ++i) {
+    const st = i % t.len;
+    if (!tr.includes(st)) continue;
+    const ghost = i >= t.len, x = sx(i), h = Math.round(8 + vel(k, st) / 127 * 30);
+    const ago = (pos - i + 32) % 32;            // steps since this trig passed the scan line
+    let c = muted ? L2 : ghost ? L2 : L4;
+    if (!muted && !ghost && ago < 4 && i <= pos) c = ago == 0 ? col : [L6, L6, L5, L5][ago];
+    rect(x, base - h, MW, h, c);
+    if (!muted && !ghost && ago == 0) rect(x - 2, base - h - 4, MW + 4, 2, L6);   // just sounded: a cap
+  }
+  // the hand: held step framed in full display colour
+  if (k == HELD.t) { const x = sx(HELD.s); frame(x - 5, y + 8, MW + 10, base - y - 2, L6, 2); }
+  // length boundary: where the lane wraps
+  if (t.len < 32) { const bx = sx(t.len) - 6 - (t.len % 4 == 0 ? 2 : 0); vline(bx, y + 18, base - y - 14, L3); hline(bx, y + 18, 4, L3); }
+  // scan line
+  if (!muted) vline(Math.round(px), y + 8, base - y - 2, L6);
+  // level: a column of segments, peak hold above
+  const m = muted ? 0 : t.lvl * (tr.includes(pos) ? 1 : .45);
+  for (let j = 0; j < 12; ++j) rect(LX + 812, base - 3 - j * 3.5, 10, 2, j / 12 < m ? (j >= 10 ? L6 : L4) : L1);
+  rect(LX + 810, Math.round(base - 3 - Math.round(t.lvl * 12) * 3.5), 14, 1, L5);
+  hline(LX, y + LH - 1, 840, L1);
+});
+// banks + arp
+const BY = 640;
+txt(F7, "BANK", LX, BY + 22, L3);
+[[TRACKS.map(t => t.c), true], [BANK2, false]].forEach(([cs, on], b) => {
+  const x = LX + 52 + b * 156;
+  frame(x - 6, BY, 146, 36, on ? L4 : L1);
+  txt(F13, String(b + 1), x + 2, BY + 27, on ? L6 : L3);
+  cs.forEach((c, i) => {
+    const mx = x + 22 + i * 14, cc = tcol(c);
+    if (on && i == 5) frame(mx, BY + 10, 8, 16, cc);           // muted: hollow
+    else rect(mx, BY + 10, 8, 16, on ? cc : P(.28));
+    if (!on) rect(mx, BY + 24, 8, 2, cc);
+  });
+});
+frame(LX + 364, BY, 88, 36, L1); txt(F7, "+ BANK", LX + 408, BY + 23, L3, "c");
+// arp line
+const AX = 476;
+let ax = chip(F7, "ARP", AX, BY + 23, L5, "#000", 4) + 10;
+for (const [w, c] of [["UPDOWN", L5], ["1/16", L5], ["2 OCT", L5], ["LATCH", L6]]) ax = txt(F7, w, ax, BY + 23, c) + 11;
+// keyboard: two octaves as line keys, held notes in full
+(() => {
+  const kx = 856 - 14 * 6, w = 6, held = [5, 8, 12];
+  for (let i = 0; i < 14; ++i) { if (held.includes(i)) rect(kx + i * w, BY + 6, w - 1, 26, L6); else frame(kx + i * w, BY + 6, w, 26, L3); }
+  [0, 1, 3, 4, 5, 7, 8, 10, 11, 12].forEach(i => rect(kx + i * w + 4, BY + 6, 4, 15, i == 8 ? L6 : L2));
+})();
+
+// ---------------------------------------------------------------- right column
+const RX = 876, RW = 388;
+vline(RX - 12, 64, 616, L1);
+// NOW: the pattern's name, large; the pattern colour as its mark
+txt(F7, "NOW", RX, 82, L4); txt(F7, "A1", RX + 40, 82, L5);
+rect(RX, 96, 6, 44, pcol(0));
+txt(F13x4, PATS[0][0], RX + 18, 140, L6);
+// NEXT: armed (cyan): it will happen at the line
+txt(F7, "NEXT", RX, 178, ARM); txt(F7, "A2", RX + 50, 178, ARM); txt(F7, "AT BAR 9", RX + 84, 178, ARM_DIM.replace("5A63", "9AA8"));
+txt(F13x3, "→ " + PATS[1][0], RX, 222, ARM);
+// countdown: beats to the line; a one-bar scale, the elapsed beats dim, the ones left armed
+(() => {
+  const w = 108, cx = RX + RW - w;
+  txt(mono(56), "2", RX + RW, 146, ARM, "r");
+  txt(F7, "BEATS", RX + RW, 168, ARM, "r");
+  const y = 222;
+  for (let i = 0; i < 4; ++i) { const left = i >= 2; rect(cx + i * 28, y - (left ? 16 : 6), 24, left ? 16 : 6, left ? ARM : L2); }
+  vline(cx + 2 * 28 - 3, y - 26, 30, L6);
+})();
+hline(RX, 246, RW, L1);
+// patterns: a table on hairlines, not tiles
+txt(F7, "PATTERNS", RX, 268, L4);
+txt(F7, "A", RX + RW - 30, 268, L6); rect(RX + RW - 31, 272, 12, 2, L6); txt(F7, "B", RX + RW - 8, 268, L3);
+const TW = RW / 4, TH = 58, TY = 280;
+for (let i = 0; i < 8; ++i) {
+  const x = RX + (i % 4) * TW, y = TY + Math.floor(i / 4) * TH, p = PATS[i];
+  if (i % 4) vline(Math.round(x), y + 8, TH - 16, L1);
+  if (i == 4) hline(RX, y, RW, L1);
+  const isNow = i == 0, isNext = i == 1, lx = Math.round(x) + 8;
+  if (p) rect(lx, y + 13, 8, 8, pcol(i));
+  txt(F7, "A" + (i + 1), lx + (p ? 14 : 0), y + 21, p ? (isNow ? L5 : isNext ? ARM : L3) : L2);
+  if (!p) continue;
+  txt(F13, p[0], lx, y + 48, isNow ? L6 : isNext ? ARM : L5);
+  if (isNow) txt(F7, "\u25B6", x + TW - 10, y + 21, L6, "r");
+  if (isNext) brackets(Math.round(x) + 1, y + 3, Math.round(TW) - 2, TH - 6, ARM, 8, 2);
+}
+hline(RX, TY + 2 * TH, RW, L1);
+// scenes: two letters and the crossfader as a measured scale
+const SY = 410;
+txt(F7, "SCENES", RX, SY + 22, L4);
+txt(F7, "MORPH", RX + RW - 36, SY + 22, L4, "r"); txt(mono(18), "0%", RX + RW, SY + 23, L6, "r");
+const SW = 96;
+const scene = (x, l, sub, hot) => {
+  frame(x, SY + 36, SW, 100, hot ? L4 : L1, 1);
+  txt(F13x4, l, x + SW / 2, SY + 98, hot ? L6 : L4, "c");
+  txt(F7, sub, x + SW / 2, SY + 124, hot ? L4 : L3, "c");
+};
+scene(RX, "A", "3 PARAMS", true); scene(RX + RW - SW, "B", "5 PARAMS", false);
+(() => {
+  const x0 = RX + SW + 26, w = RW - 2 * SW - 52, y = SY + 92;
+  hline(x0, y, w, L3);
+  for (let i = 0; i <= 10; ++i) vline(x0 + Math.round(w * i / 10), y + 4, i % 5 ? 4 : 9, i % 5 ? L2 : L3);
+  txt(F7, "0", x0, y + 30, L3, "c"); txt(F7, "50", x0 + w / 2, y + 30, L3, "c"); txt(F7, "100", x0 + w, y + 30, L3, "c");
+  // the fader: a hard cursor at 0 %; its touch target is the whole span
+  rect(x0 - 2, y - 40, 4, 54, L6); rect(x0 - 9, y - 42, 18, 3, L6);
+})();
+// performance keys
+const KY = 576;
+hline(RX, KY - 14, RW, L1);
+["FILL", "1/8", "1/16", "1/32", "REC"].forEach((n, i) => {
+  const w = 72, x = RX + i * (w + 7), rec = n == "REC";
+  if (rec) { frame(x, KY, w, 76, REC); C.fillStyle = REC; C.beginPath(); C.arc(x + 17, KY + 38, 5, 0, 7); C.fill(); txt(F13, "REC", x + 28, KY + 47, REC); }
+  else { frame(x, KY, w, 76, L2); txt(F13, n, x + w / 2, KY + 47, L5, "c"); }
+});
+
+// ---------------------------------------------------------------- strip
+strip({title: "LOCK  STEP 09 · BASS", hand: true, banks: ["SOUND", "FILTER/AMP", "FX/SENDS", "TRIG"], bank: 1, touch: 1,
+  cells: [
+    {n: "CUTOFF", val: "91Hz", v: .30, base: .42, held: 1, scenes: [["A", .22], ["B", .88]]},
+    {n: "RESO", tag: "STEP 9", val: "100", v: 100 / 127, base: .58, held: 1, chip: "LOCK"},
+    {n: "ENV AMT", tag: "STEP 9", val: "-22", v: .33, bip: 1, held: 1},
+    {n: "TYPE", tag: "STEP 9", val: "LP24", choice: [0, 4], held: 1},
+    {n: "ATTACK", tag: "STEP 9", val: "5ms", v: .05, held: 1},
+    {n: "DECAY", tag: "STEP 9", val: "125ms", v: .35, held: 1, scenes: [["A", .25], ["B", .6]]},
+    {n: "SUSTAIN", tag: "STEP 9", val: "60", v: .6, held: 1},
+    {n: "RELEASE", tag: "STEP 9", val: "180ms", v: .3, held: 1},
+  ]});
+});
+</script></body></html>

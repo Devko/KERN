@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>*{margin:0;padding:0}html,body{width:1280px;height:800px;overflow:hidden;background:#000}</style>
+<script src="phos.js"></script><script src="oled-font.js"></script><script src="oled.js"></script></head><body><script>
+// One family: each screen Q-Link cell (drawn at 2x here) beside the OLED card of the same knob,
+// rendered from the firmware's own glyphs and layout (oled.js is a port of oled_pages.cpp).
+boot(() => {
+txt(F13, "Q-LINK CELL ON THE SCREEN", 40, 52, L6);
+txt(F7, "SHOWN AT 2X", 40, 74, L3);
+txt(F13, "THE KNOB'S OLED", 760, 52, L6);
+txt(F7, "128 X 32, 1 BIT, SHOWN AT 3X", 760, 74, L3);
+hline(40, 92, 1200, L1);
+const ROWS = [
+  {cell: {n: "RESO", val: "100", v: 100 / 127, base: .58, held: 1, chip: "LOCK"}, q: 1, touched: true,
+   oled: {n: "RESO", tag: "STEP 9", val: "100", v: 100 / 127, base: .58, held: 1, touched: 1, chip: "LOCK"},
+   note: "PERFORM, BASS step 09 held, Q2 touched: band inverted (the hand), frame (touched), LOCK chip, caret = stored value"},
+  {cell: {n: "CUTOFF", val: "91Hz", v: .22, scenes: [["A", .12], ["B", .88]]}, q: 0,
+   oled: {n: "CUTOFF", tag: "FILTER/AMP", val: "91Hz", v: .22, scenes: [["A", .12], ["B", .88]]},
+   note: "STEP, at rest: dotted rail = range, fill + 2 px cap = value, A / B = the scenes' values"},
+  {cell: {n: "ENV AMT", val: "-22", v: .33, bip: 1}, q: 2, touched: true,
+   oled: {n: "ENV AMT", tag: "FILTER/AMP", val: "-22", v: .33, bip: 1, touched: 1},
+   note: "STEP, Q3 touched: bipolar, fill from the centre notches"},
+];
+ROWS.forEach((r, k) => {
+  const y = 128 + k * 196;
+  C.save(); C.translate(40, y); C.scale(2, 2);
+  qcell(r.cell, r.q, 4, 4, r.touched);
+  C.restore();
+  // the joining rule: same row, same knob
+  hline(372, y + 76, 340, L2); rect(712, y + 70, 2, 13, L2);
+  txt(F7, "Q" + (r.q + 1), 542, y + 68, L4, "c");
+  paintOled(drawCard(r.oled), 760, y + 28, 3);
+  txt(F7, r.note, 40, y + 178, L3);
+});
+});
+</script></body></html>

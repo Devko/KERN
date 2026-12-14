@@ -1,0 +1,70 @@
+# kern-ui --script, performance depth against a running kern-engine (factory project: GROOVE,
+# BREAK, BUILD, DROP; BASS is track 5, CHORDS track 6). tools/live-gallery.sh substitutes OUT.
+0.3   tap play
+# The song: GROOVE, GROOVE, BREAK, BUILD, DROP, GROOVE; chain on (it picks up at the playing GROOVE).
+0.40  cmd chainappend a=0
+0.45  cmd chainappend a=0
+0.50  cmd chainappend a=1
+0.55  cmd chainappend a=2
+0.60  cmd chainappend a=3
+0.65  cmd chainappend a=0
+0.70  cmd chainon a=1
+# BASS: conditions (1ST, 1:2, FILL), probability, micro-timing, retrigs (SetStepField).
+0.80  tap tracksel5
+1.00  cmd stepfield track=4 step=3 param=5 a=7
+1.05  cmd stepfield track=4 step=15 param=5 a=1
+1.10  cmd stepfield track=4 step=7 param=4 a=9
+1.15  cmd stepfield track=4 step=11 param=4 a=-6
+1.20  cmd stepfield track=4 step=10 param=7 a=3
+1.25  cmd stepfield track=4 step=10 param=6 a=1
+1.30  cmd stepfield track=4 step=14 param=7 a=4
+1.35  cmd stepfield track=4 step=14 param=6 a=2
+1.40  cmd stepfield track=4 step=14 param=8 a=1
+1.45  cmd stepfield track=4 step=6 param=3 a=60
+1.50  cmd stepfield track=4 step=2 param=5 a=5
+1.60  tap note
+2.40  shot OUT/ui-live-3x-01-step-depth.png
+# Hold step 11 on the screen, KNOBS to the TRIG bank: every trig setting of the step large; Q5 turns
+# the condition.
+2.60  press screenstep 10
+2.70  tap knobs
+2.75  tap knobs
+2.80  tap knobs
+3.00  touch q5
+3.10  turn q5 2
+3.50  shot OUT/ui-live-3x-02-step-held-trig.png
+3.60  untouch q5
+3.80  release screenstep 10
+3.90  tap knobs
+# ARP on CHORDS, three keys held; ARP held = its page on the Q-Links.
+4.20  tap tracksel6
+4.30  tap arp
+4.40  cmd noteon track=5 a=55 b=100
+4.45  cmd noteon track=5 a=58 b=100
+4.50  cmd noteon track=5 a=62 b=100
+4.70  press arp
+4.90  turn q1 2
+5.00  turn q3 1
+5.40  shot OUT/ui-live-3x-03-arp-page.png
+5.50  release arp
+5.80  tap stepseq
+6.40  shot OUT/ui-live-3x-04-perform-arp-song.png
+# NAVIGATE: the song; the chain advances (BREAK -> BUILD) and the row slides.
+6.80  tap navigate
+7.30  shot OUT/ui-live-3x-05-chain.png
+7.90  shot OUT/ui-live-3x-06-chain-advance-a.png
+8.06  shot OUT/ui-live-3x-06-chain-advance-b.png
+8.14  shot OUT/ui-live-3x-06-chain-advance-c.png
+8.30  shot OUT/ui-live-3x-06-chain-advance-d.png
+# A jump to slot 6 at the end of the pattern: the block pulses.
+9.00  cmd chainjump a=5 b=0
+9.40  shot OUT/ui-live-3x-07-chain-jump.png
+# SHIFT in NAVIGATE: the overlay from the binding table.
+9.80  press shift
+10.10 shot OUT/ui-live-3x-08-shift-navigate.png
+10.20 release shift
+10.40 tap stepseq
+10.60 press shift
+10.90 shot OUT/ui-live-3x-09-shift-stepseq.png
+11.00 release shift
+11.30 tap stepseq

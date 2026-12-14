@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css">
+<script src="../common.js"></script><script src="flow.js"></script></head><body><script>
+// Frame 7: kern-engine crashed mid-set; kern-launch restarted it about 1 s later. Today it opens the saved
+// project stopped and offers the autosave (MENU blinks). Proposed (11 §4 item 9, D7): it reopens the newest
+// autosave by itself and keeps tempo, pattern and launch quantization; PLAY resumes.
+hdr({project: "LIVE SET 12-12", dirty: true, playing: false, bar: "001.1"});
+lanes({pos: -1, sel: 0, dim: .5});
+nowCard({nowName: "BUILD", nowSlot: "A4", nowCol: PAL[1], nextLabel: "NEXT · SONG 06/08 · A5", nextLabelCol: "#9AA3AE", nextName: "DROP", nextCol: PAL[12]});
+patternGrid({now: 3});
+scenes();
+perfButtons();
+veil(56, 632, .35);
+const c = add(document.body, "div", "float", "left:196px;top:150px;width:560px;height:330px;z-index:4;box-shadow:inset 0 0 0 1px rgba(255,176,32,.35),0 24px 60px rgba(0,0,0,.75)");
+add(c, "div", "lbl", "position:absolute;left:32px;top:28px;color:#FFB020", "<span style='display:inline-block;width:7px;height:7px;border-radius:4px;background:#FFB020;box-shadow:0 0 8px #FFB020;margin-right:8px'></span>ENGINE RESTARTED · 21:58:14");
+add(c, "div", "", "position:absolute;left:30px;top:52px;font-size:38px;font-weight:700", "LIVE SET 12-12");
+add(c, "div", "", "position:absolute;left:32px;top:104px;font-size:13px;font-weight:600;color:#9AA3AE;line-height:22px",
+    "autosave of <span class='mono' style='color:#EEF0F3'>21:57:30</span> reopened, 44 s before the crash<br>kept: <span class='mono' style='color:#EEF0F3'>124.0</span> BPM · A4 BUILD · Q <span style='color:#FFB020'>1 BAR</span> · scenes · mutes");
+const r = add(c, "div", "", "position:absolute;left:24px;right:24px;top:166px;height:80px;border-radius:12px;background:#0E1114;box-shadow:inset 0 2px 6px rgba(0,0,0,.6)");
+add(r, "div", "", "position:absolute;left:18px;top:18px;width:70px;height:44px;border-radius:10px;background:linear-gradient(#1C3A28,#142A1E);box-shadow:0 0 0 2px #3BF08A,0 0 18px rgba(46,230,120,.45);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;letter-spacing:.1em;color:#3BF08A", "PLAY");
+add(r, "div", "", "position:absolute;left:106px;top:12px;font-size:13px;font-weight:600;color:#9AA3AE", "resumes");
+add(r, "div", "", `position:absolute;left:106px;top:30px;font-size:28px;font-weight:700;color:${PAL[1]};text-shadow:0 0 16px ${hex2rgba(PAL[1], .5)}`, "A4 BUILD");
+add(r, "div", "mono", "position:absolute;right:20px;top:30px;font-size:22px;font-weight:700;color:#C9CED5", "from 1.1");
+add(c, "div", "", "position:absolute;left:32px;top:262px;font-size:13px;font-weight:600;color:#9AA3AE;line-height:22px",
+    "<b style='color:#EEF0F3'>SAVE</b> keeps the recovered edits &nbsp;·&nbsp; <b style='color:#EEF0F3'>MENU</b>: the saved file of 21:40 instead");
+stripPrompt("KICK · SOUND", PAL[0], KICK_CELLS, {pill: "PLAY", tone: "hand", text: "resumes A4 BUILD", ctx: "THE ENGINE RESTARTED · NOTHING WAS LOST BUT THE LAST 44 S"});
+panel({n: 7, title: "After an engine crash: the autosave reopened, PLAY to resume",
+  hands: "Nothing pressed: kern-launch noticed the crash within 1 s and restarted the engine (ready within 3 s, A70). One press, PLAY, brings the set back.",
+  gap: "GAP 9 · D7",
+  pads: stepSeqPads(0, .8), launch: LAUNCH_STEP,
+  leds: [["PLAY", "blink", GREEN], ["STOP", "on"], ["SAVE", "on"], ["MENU", "dim"], ["STEP SEQ", "on"], ["UNDO", "off"], ["STOP ALL", "dim"], ["TAP TEMPO", "dim"], ["REC", "dim", RED]],
+  oleds: KICK_OLEDS,
+  note: "Today: the saved project of 21:40 opens, stopped; MENU blinks, pad 7 in MENU (twice) recovers the autosave; tempo and pattern are the file's. kern-ui keeps running through an engine crash and shows WAITING FOR ENGINE until the engine is back."});
+</script></body></html>

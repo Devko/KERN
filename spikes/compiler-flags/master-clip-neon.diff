@@ -1,0 +1,85 @@
+--- a/kern/machines/masterloops.ti.c	2026-12-12 16:34:35.000000000 +0000
++++ b/kern/machines/masterloops.ti.c	2026-12-12 17:40:02.906432847 +0000
+@@ -196,42 +196,50 @@
+     state[4] = ir; state[5] = orr;
+ }
+ 
+-void kmach_master_clip(float *restrict left, float *restrict right, int n, float drive,
+-                        float inv_drive, float *restrict prev) {
+-    float pl = drive * prev[0], pr = drive * prev[1];
+-    float xl = prev[0], xr = prev[1];
+-    float fpl, fpr;
++/* One channel of the clip, in two passes so both vectorise (NEON): the antiderivative at every
++ * input (u[0] is the previous block's last), then each output from its two ends. The loop-carried
++ * values of the one-pass form (pl, fpl) were functions of the previous input only, so the
++ * arithmetic, its order and its results are the same. */
++static void master_clip_channel(float *restrict x, int n, float drive, float inv_drive,
++                                float *restrict prev) {
++    float u[65], f[65];
+     int i;
+-    {
+-        const float al = pl < 0.0f ? -pl : pl;
+-        const float ar = pr < 0.0f ? -pr : pr;
+-        KMACH_CLIP_AD(pl, al, fpl);
+-        KMACH_CLIP_AD(pr, ar, fpr);
++    u[0] = drive * *prev;
++    for (i = 0; i < n; i++) u[i + 1] = drive * x[i];
++    for (i = 0; i <= n; i++) {
++        const float a = u[i] < 0.0f ? -u[i] : u[i];
++        KMACH_CLIP_AD(u[i], a, f[i]);
+     }
++    *prev = x[n - 1];
+     for (i = 0; i < n; i++) {
+-        const float ul = drive * left[i];
+-        const float ur = drive * right[i];
+-        const float al = ul < 0.0f ? -ul : ul;
+-        const float ar = ur < 0.0f ? -ur : ur;
+-        const float dl = ul - pl, dr = ur - pr;
+-        const float adl = dl < 0.0f ? -dl : dl, adr = dr < 0.0f ? -dr : dr;
+-        const float sdl = adl > 1.0e-4f ? dl : 1.0f, sdr = adr > 1.0e-4f ? dr : 1.0f;
+-        const float ml = enaga_soft_clip(0.5f * (ul + pl));
+-        const float mr = enaga_soft_clip(0.5f * (ur + pr));
+-        float fl, fr;
+-        KMACH_CLIP_AD(ul, al, fl);
+-        KMACH_CLIP_AD(ur, ar, fr);
+-        xl = left[i];
+-        xr = right[i];
+-        left[i] = inv_drive * (adl > 1.0e-4f ? (fl - fpl) * enaga_reciprocal(sdl) : ml);
+-        right[i] = inv_drive * (adr > 1.0e-4f ? (fr - fpr) * enaga_reciprocal(sdr) : mr);
+-        pl = ul;
+-        pr = ur;
+-        fpl = fl;
+-        fpr = fr;
++        const float u1 = u[i + 1], u0 = u[i];
++        const float d = u1 - u0;
++        const float ad = d < 0.0f ? -d : d;
++        const int big = ad > 1.0e-4f;
++        const float sd = big ? d : 1.0f;
++        float h = 0.5f * (u1 + u0);
++        h = h < -1.5f ? -1.5f : h;
++        h = h > 1.5f ? 1.5f : h;
++        const float m = h - h * h * h * (4.0f / 27.0f);
++        const uint32_t bits = 0x7EF311C3u - enaga_float_bits(sd);
++        float r = enaga_bits_float(bits);
++        r = r * (2.0f - sd * r);
++        r = r * (2.0f - sd * r);
++        r = r * (2.0f - sd * r);
++        x[i] = inv_drive * (big ? (f[i + 1] - f[i]) * r : m);
++    }
++}
++
++void kmach_master_clip(float *restrict left, float *restrict right, int n, float drive,
++                        float inv_drive, float *restrict prev) {
++    while (n > 0) {
++        const int m = n < 64 ? n : 64;
++        master_clip_channel(left, m, drive, inv_drive, &prev[0]);
++        master_clip_channel(right, m, drive, inv_drive, &prev[1]);
++        left += m;
++        right += m;
++        n -= m;
+     }
+-    prev[0] = xl;   /* the input, so the next block's drive is applied to it afresh */
+-    prev[1] = xr;
+ }
+ 
+ void kmach_master_mono_low(float *restrict left, float *restrict right, int n,
