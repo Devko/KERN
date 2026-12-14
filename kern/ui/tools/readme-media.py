@@ -45,6 +45,14 @@ SCREENS = """0.3 tap play
 14.2 shot {o}/06-shift.png
 14.4 release shift
 """
+# A second session: the clip matrix (CLIP on PERFORM) and the MASTER pad map.
+SCREENS2 = """0.3 tap play
+0.6 cmd chainjump a=7 b=1
+5.0 tap clip
+6.5 shot {o}/07-clips.png
+7.0 tap master
+8.5 shot {o}/08-master.png
+"""
 TOUR = """0.3 tap play
 0.6 cmd chainjump a=7 b=1
 4.0 touch q1
@@ -105,6 +113,7 @@ def main():
     try:
         session('0.3 tap play\n1.0 tap stop\n', tmp)   # writes the factory samples once
         session(SCREENS.format(o=OUT), tmp)
+        session(SCREENS2.format(o=OUT), tmp)
         frames = os.path.join(tmp, 'frames')
         os.makedirs(frames)
         acts = [(float(a.split()[0]), a) for a in TOUR.splitlines() if a.strip()]
