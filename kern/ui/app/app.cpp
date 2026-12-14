@@ -1,5 +1,6 @@
 #include "ui/app/app.hpp"
 #include "ui/app/fx_view.hpp"
+#include "ui/app/menu_tabs.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -62,12 +63,16 @@ App::App(Gfx& g, Link& link, bool demo) : g_(g), link_(link), actions_(link, *th
         Widget* slot = root_.add<Widget>();
         slot->rect = main;
         pages_[i] = makers[i](*slot);
-        pages_[i]->rect = main;
+        // The MENU pages (PROJECTS, SET LIST, SETTINGS, FIND) start below the tab row (menu_tabs.cpp).
+        pages_[i]->rect = is_menu_page(Page(i)) ? Rect{main.x, main.y + T.menu_tabs_h, main.w, main.h - T.menu_tabs_h} : main;
         pages_[i]->layout();
         slide_[i] = Spring(i == 0 ? 0.f : 1.f, th::kNav);
         slide_dist_[i] = th::W;
         slot->visible = i == 0;
     }
+    menu_tabs_ = make_menu_tabs(root_);   // UI36: over the pages' top row, which they leave free
+    menu_tabs_->rect = {main.x, main.y, main.w, T.menu_tabs_h};
+    menu_tabs_->layout();
     roll_ = make_roll(root_);   // SQ15: over the STEP page, under the strip and the overlays
     roll_->rect = main;
     roll_->layout();
@@ -274,6 +279,7 @@ bool App::update(double now, bool data_changed) {
         if (slot->visible) pages_[i]->update(f);
     }
     presets_->update(f);
+    menu_tabs_->update(f);
     header_->update(f);
     strip_->update(f);
     callout_->update(f);
@@ -337,6 +343,7 @@ void App::draw(NVGcontext* vg) {
         }
     }
     veil(1.f - ma);
+    menu_tabs_->draw(f);
     roll_->draw(f);
     presets_->draw(f);
     strip_->draw(f);

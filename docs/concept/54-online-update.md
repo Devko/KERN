@@ -136,6 +136,11 @@ row reads `NOT HERE` (set `KERN_UPDATE_SCRIPT` to try it against a fake card).
 
 The panel (`personalities/step/settings_page.cpp`) and the screen (`ui/app/settings.cpp`) treat the five rows as
 actions like EXPORT: push twice, the OLED value says what a push does or why not (`NOTHING READY`, `NO OLD BUILD`).
+The first run on the Force (2026-12-14) showed that "push twice" did not say what to push: on the screen an action is a
+cell to hold, on the panel it is the JOG push. The foot now reads `push JOG twice` (`DEV:` or `STABLE:` before it on CHECK,
+since the channel is set in another section), the screen's cell for CHECK names the line (`ASK THE SERVER: DEV LINE`), its
+legend reads `HOLD THE CELL, OR PUSH JOG TWICE`, and when a step finishes the cursor moves on (CHECK to DOWNLOAD, DOWNLOAD to
+INSTALL) if it is still on the row that ran.
 
 ## 8. The server
 
@@ -175,7 +180,7 @@ Work:
 |---|---|---|
 | UP1 | The release key: `kern-sign keygen`, commit `kern/update/release.pub` | Done 2026-12-14 (the private key stays offline) |
 | UP2 | Hosting: the Pages project `kern-update`, the domain kern.einblick.dev, `wrangler login` and the first deploy ([server README](../../kern/update/server/README.md)) | Done 2026-12-14: kern.einblick.dev serves the page; v0.01 is on DEV, STABLE is empty |
-| UP3 | One real run on the Force: CHECK, DOWNLOAD, INSTALL, PREVIOUS, a deliberately bad build (A143-A148) | **Owner**: needs a release newer than v0.01 to fetch (v0.02) |
+| UP3 | One real run on the Force: CHECK, DOWNLOAD, INSTALL, PREVIOUS, a deliberately bad build (A143-A148) | Done 2026-12-14 on the owner's Force: v0.01 to v0.02 over the air (CHECK, DOWNLOAD, INSTALL, restart, trial confirm). PREVIOUS and a deliberately bad build still to run |
 | UP4 | Tests: `update/tests/run.sh` (signatures, manifest parser, HTTP and HTTPS, release.sh, promote, channels, swap, trial rollback, kern-launch end to end, also under BusyBox ash), `test_engine_settings` | Done |
 | UP5 | DISCARD (delete `KERN.new`) as a row; `kern-update discard` exists | Open |
 | UP6 | A quiet check at start on STABLE only (once a day, one toast), off by default | Open |
@@ -203,3 +208,12 @@ release was built from). `publish.sh` checks `card.json`'s signature and each zi
 the page shows them under *First install* for the chosen line. Neither zip holds a private key or an Akai file; each
 is under Pages' 25 MiB. The card zip's trust is the site's: it is not verified by a card (there is none yet), only
 by the signed `card.json` for whoever checks, and every later update is checked by the card itself (§2).
+
+## 12. Changelog and GitHub releases
+
+Roland, 2026-12-14: there is no changelog, so each version on the DEV line gets a section in the root
+[CHANGELOG.md](../../CHANGELOG.md) and a GitHub pre-release on the public repository, made after the public sync that
+holds the version's commit (`update/server/github-release.sh`, steps in [PUBLIC-REPO.md](../PUBLIC-REPO.md)). The update
+page links each version to its changelog section and, from release 2 on, to the GitHub release; v0.01 has none, because
+no public commit matches it. The manifest is not extended: the page builds the links from `version`, and the card shows
+the one-line `notes`. The release notes carry no files; the signed downloads stay on the site.

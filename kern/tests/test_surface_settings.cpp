@@ -315,6 +315,43 @@ void test_pad_test() {
     r.ev(pad(7, 0), EventKind::Release);
 }
 
+// A finished update step moves the cursor on: CHECK -> DOWNLOAD -> INSTALL, only from the row that ran.
+void test_update_cursor() {
+    Rig r;
+    r.open();
+    r.tap(pad(1, settings::kCard));
+    r.sync();
+    r.render();
+    for (int k = 0; k < 3; ++k) r.jog(1);   // BUILD, FREE, UPDATE, then CHECK
+    r.render();
+    const int check_q = settings::row(settings::kUpdCheck).q;
+    CHECK(r.sv.settings_cursor == check_q);
+    r.v->sys.upd_state = kUpdChecking;
+    r.sync();
+    r.render();
+    CHECK(r.sv.settings_cursor == check_q);   // still asking
+    r.v->sys.upd_state = kUpdAvailable;
+    r.sync();
+    r.render();
+    CHECK(r.sv.settings_cursor == settings::row(settings::kUpdGet).q);   // DOWNLOAD
+    r.v->sys.upd_state = kUpdStaged;
+    r.sync();
+    r.render();
+    CHECK(r.sv.settings_cursor == settings::row(settings::kUpdInstall).q);   // INSTALL
+    // A player who moved away is left where they are.
+    Rig q;
+    q.open();
+    q.tap(pad(1, settings::kCard));
+    q.sync();
+    q.v->sys.upd_state = kUpdChecking;
+    q.sync();
+    q.jog(1);
+    q.v->sys.upd_state = kUpdAvailable;
+    q.sync();
+    q.render();
+    CHECK(q.sv.settings_cursor == 1);
+}
+
 }  // namespace
 
 int main() {
@@ -323,6 +360,7 @@ int main() {
     test_sections_and_push();
     test_actions();
     test_pad_test();
+    test_update_cursor();
     std::printf("test_surface_settings: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -283,7 +283,7 @@ private:
         } else if (r->id == settings::kPadClear) {
             g.legend(nx, rr.y + 5 * U, "TAP, OR PUSH", ink3);
         } else if (r->kind == settings::Kind::Action) {
-            g.legend(nx, rr.y + 5 * U, "HOLD, OR PUSH TWICE", ink3);
+            g.legend(nx, rr.y + 5 * U, "HOLD THE CELL, OR PUSH JOG TWICE", ink3);
         }
         switch (r->kind) {
         case settings::Kind::Choice: draw_choice(g, f, ev, *r, pend); break;
@@ -338,7 +338,7 @@ private:
                             : r.id == settings::kExGo ? (f.m.ev.version >= settings::kExViewVersion && f.m.ev.ex_state == 1
                                                              ? "CANCEL THE EXPORT" : "EXPORT TO KERN-DATA/EXPORT")
                             : r.id == settings::kMidiMapClear ? "FORGET EVERY CONTROLLER"
-                            : r.id == settings::kUpdCheck ? "ASK THE SERVER FOR A NEWER KERN"
+                            : r.id == settings::kUpdCheck ? (f.m.ev.version >= 70 && f.m.ev.sys.upd_channel ? "ASK THE SERVER: DEV LINE" : "ASK THE SERVER: STABLE LINE")
                             : r.id == settings::kUpdGet ? "DOWNLOAD IT TO THE CARD"
                             : r.id == settings::kUpdInstall ? "INSTALL AND RESTART KERN"
                             : r.id == settings::kUpdPrev ? "GO BACK TO THE PREVIOUS BUILD"

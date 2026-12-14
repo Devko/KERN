@@ -71,6 +71,7 @@ Widget* make_projects(Widget& parent);   // projects.cpp
 Widget* make_setlist(Widget& parent);    // setlist.cpp (LV23)
 Widget* make_settings(Widget& parent);   // settings.cpp (docs/concept/23)
 Widget* make_find(Widget& parent);       // find.cpp (MENU row 8, WM6)
+Widget* make_menu_tabs(Widget& parent);   // menu_tabs.cpp (UI36): the MENU pages as tabs over PROJECTS, SET LIST, SETTINGS, FIND
 Widget* make_strip(Widget& parent);
 Widget* make_shift_overlay(Widget& parent);
 Widget* make_callout(Widget& parent);
@@ -218,6 +219,7 @@ private:
     Widget* start_card_ = nullptr;
     Widget* pad_map_ = nullptr;
     Widget* chips_ = nullptr;   // status_chips.cpp
+    Widget* menu_tabs_ = nullptr;   // menu_tabs.cpp (UI36)
     Widget* quant_ = nullptr;   // quant_sheet.cpp
     Widget* viz_ = nullptr;   // viz_view.cpp (UI24)
     Widget* sample_edit_ = nullptr;   // sample_edit_view.cpp (ED3)

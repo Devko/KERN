@@ -100,6 +100,12 @@ async function show(ch) {
       row("Files", (() => { const s = document.createElement("span");
         s.append(link("/" + ch + "/manifest.json", "manifest.json"), " · ", link("/" + ch + "/manifest.json.sig", "manifest.json.sig"), " · ", link("/" + ch + "/" + m.archive, m.archive)); return s; })()),
     ];
+    // What changed: the changelog section of this version, and its GitHub pre-release (v0.01 has none).
+    const gh = "https://github.com/Devko/KERN", v = String(m.version || "");
+    const chg = document.createElement("span");
+    chg.append(link(gh + "/blob/main/CHANGELOG.md#" + v.toLowerCase().replace(/[^a-z0-9]/g, ""), "changelog"));
+    if (m.seq >= 2 && /^v[0-9][0-9a-z.+_-]*$/i.test(v)) chg.append(" · ", link(gh + "/releases/tag/" + v, "GitHub release " + v));
+    rows.splice(3, 0, row("Changes", chg));
     if (m.notes) rows.splice(3, 0, row("Notes", Object.assign(document.createElement("span"), { className: "notes", textContent: m.notes })));
     for (const [a, b] of rows) dl.append(a, b);
     box.replaceChildren(dl);

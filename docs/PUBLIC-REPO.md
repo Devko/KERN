@@ -29,6 +29,20 @@ The script never pushes. Review the commit, then push. No hosted CI is involved 
 Changes arriving as pull requests on the public repository are applied to KERN-dev by hand (`git am` of the
 patch) and reach the public repository with the next sync.
 
+## A release on GitHub (every DEV version)
+
+Roland's rule (2026-12-14): there is no other changelog, so every version the update server offers gets a section in
+[CHANGELOG.md](../CHANGELOG.md) and a GitHub pre-release on the public repository.
+
+1. Write the version's section in `CHANGELOG.md` (`## v0.04`, the date and line on the next row, what changed for a
+   player) before the release is built, so the commit that holds it is the one the sync exports.
+2. Build, sign and publish the release as usual (doc 54 §3, `publish.sh --deploy`).
+3. Sync the public repository (above) and push, with the owner's OK. The version's public commit is the one that
+   holds that export.
+4. `sh kern/update/server/github-release.sh v0.04 <public commit sha>` makes the tag and the pre-release on that commit
+   with the changelog section as notes (`--dry-run` prints it). Downloads stay on kern.einblick.dev, signed.
+   The update page links each version to its changelog section and, from release 2 on, to its GitHub release.
+
 ## Before each sync
 
 1. KERN-dev `main` is green (host tests) and `check_docs.py` reports 0 problems.

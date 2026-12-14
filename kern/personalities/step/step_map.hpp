@@ -551,6 +551,7 @@ private:
     int8_t settings_sent_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     uint64_t settings_sent_t_[8] = {};
     uint64_t settings_want_t_ = 0;   // Cmd::Setting kWantReadings last sent
+    uint8_t settings_upd_seen_ = 254;   // the updater's state last seen: the cursor moves on when a step finishes
     // PAD TEST (WM9, settings_page.cpp): the last hits (SurfaceView.pad_hits), each test pad's last
     // strike for its light, and the strike's velocity as the surface sent it (before the curve).
     PadHit pt_hits_[16] = {};

@@ -68,6 +68,18 @@ int StepMap::settings_value(int id, uint64_t now) const {
 }
 
 void StepMap::settings_on_view(uint64_t now) {
+    // A finished update step moves the cursor to the next one (CHECK -> DOWNLOAD -> INSTALL), only if it
+    // is still on the row that just ran, so a player who moved away is left alone.
+    if (view_.version >= 70 && view_.sys.upd_state != settings_upd_seen_) {
+        const uint8_t st = view_.sys.upd_state;
+        if (settings_upd_seen_ != 254 && settings_section_ == settings::kCard) {
+            const int check_q = settings::row(settings::kUpdCheck).q, get_q = settings::row(settings::kUpdGet).q,
+                      inst_q = settings::row(settings::kUpdInstall).q;
+            if (st == kUpdAvailable && settings_row_ == check_q) settings_row_ = get_q;
+            else if (st == kUpdStaged && settings_row_ == get_q) settings_row_ = inst_q;
+        }
+        settings_upd_seen_ = st;
+    }
     if (settings_want_t_ && now - settings_want_t_ < kWantEveryNs) return;
     settings_want_t_ = now ? now : 1;
     send(Cmd::Setting, 0, 0, 0, settings::kWantReadings);
@@ -296,8 +308,10 @@ void StepMap::render_settings_oled(int k, SurfaceOut& out, uint64_t now) {
                   : upd_row ? (upd_can ? kUpdLabels[r->id - settings::kUpdCheck] : upd_value)
                   : r->id == settings::kMpc ? "SWITCH" : r->id == settings::kMidiMapClear ? "CLEAR" : "DEFAULTS";
         c.bar = OledBar::None;
-        c.foot = off ? "needs the starter" : armed ? "push: go now" : export_row ? "stopped only, push twice"
-                 : upd_row ? (r->id == settings::kUpdInstall || r->id == settings::kUpdPrev ? "stopped only, push twice" : "jog here, push twice")
+        c.foot = off ? "needs the starter" : armed ? (upd_row ? "push JOG again" : "push: go now") : export_row ? "stopped only, push twice"
+                 : upd_row ? (r->id == settings::kUpdInstall || r->id == settings::kUpdPrev ? "stopped, push JOG x2"
+                              : r->id == settings::kUpdCheck ? (view_.version >= 70 && view_.sys.upd_channel ? "DEV: push JOG x2" : "STABLE: push JOG x2")
+                              : "push JOG twice")
                  : "jog here, push twice";
         if (r->id == settings::kMidiMapClear && !armed) {
             std::snprintf(foot, sizeof foot, "%u mapped, push twice", unsigned(view_.learn_maps));

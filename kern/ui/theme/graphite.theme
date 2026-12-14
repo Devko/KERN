@@ -287,6 +287,7 @@ type.tracking.label              = 0.12               # caps labels: letter spac
 # ---- layout: logical px on the 1280 x 800 panel
 layout.header_h                  = 56                 # header height; pages start below it
 layout.strip_h                   = 112                # Q-Link strip height; pages end above it
+layout.menu_tabs_h               = 48                 # MENU page tabs (PROJECTS, SET LIST, SETTINGS, FIND): row at the top of the main area while one of them is up
 layout.pad                       = 16                 # outer margin of pages
 layout.strip_band_h              = 24                 # Q-Link strip: title band
 layout.strip_rise                = 3                  # Q-Link strip: how far a touched cell rises towards the band (stays clear of the band text and pill)

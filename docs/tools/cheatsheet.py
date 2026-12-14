@@ -235,7 +235,7 @@ def page_panel():
                        ('SHIFT', 'macro learns'), ('COPY', 'AUTO MACROS')],
       ['KNOBS|press|-|all', 'KNOBS|press|SHIFT|all', 'KNOBS|press|COPY|all'])
     y += bh + gap
-    B(L0, y, 'MENU', [(None, 'projects, set list, settings; again: back'), ('SHIFT', 'next song at the line; again: cancel')],
+    B(L0, y, 'MENU', [(None, 'project, set list, settings, find (tabs); again: back'), ('SHIFT', 'next song at the line; again: cancel')],
       ['MENU|press|-|all', 'MENU|press|SHIFT|all'])
     B(L1, y, 'EDIT', [(None, 'tap: editor on the screen'), ('HOLD', '+ track: its settings'),
                       ('HOLD', '+ scene button: capture'), ('SHIFT', 'SAMPLE EDIT page')],
@@ -608,10 +608,10 @@ def page_pads():
     c[1][0] = ('menu', 'proj\n1')
     c[7] = [('menu', n) for n in ['TRACK', 'SOUND', 'SAMPL', 'SONG', 'MSTR', 'PERF', 'REC', 'PROJ']]
     grid(s, gx[1], gy[2], cell, c, 'MENU', [
+        (None, 'screen tabs = pads 1 PROJECTS, 5 SET LIST, 3 SETTINGS, row 8 FIND'),
         (None, 'rows 2-7: projects or set list entries; tap twice = load / go'),
-        (None, 'row 8 FIND: where each function is; rows 2-3 = functions, twice / push = go'),
         (None, 'AKAI MPC, DEMO, NEW, RECOVER: press again to confirm'),
-        (None, 'SETTINGS: row 2 = sections, Q-Link n = row n, jog + push'),
+        (None, 'SETTINGS: row 2 = sections, Q-Link n = row n; FIND: rows 2-3, twice = go'),
         ('COPY', '+ project: add to the set list; DELETE + entry: remove'),
     ], ['PAD1..PAD64|press|-|MENU', 'PAD1..PAD64|press|COPY|MENU', 'PAD1..PAD64|press|DELETE|MENU'], W8)
 
