@@ -21,6 +21,8 @@ BODY=$(awk -v h="## $VER" '$0 == h { on = 1; next } on && /^## / { exit } on { p
 [ -n "$BODY" ] || { echo "$LOG has no section '## $VER'" >&2; exit 1; }
 BODY="$BODY
 
+**No warranty, use at your own risk.** Beta software: things can go wrong, including a Force that does not start, data loss and damaged card files. Back up first. Not affiliated with Akai Professional or inMusic Brands, Inc.
+
 Downloads, signatures and the update line: https://kern.einblick.dev/ . Changelog: https://github.com/$REPO/blob/main/CHANGELOG.md"
 if [ "$DRY" = 1 ]; then printf 'tag %s on %s (prerelease=%s) in %s\n\n%s\n' "$VER" "$SHA" "$PRE" "$REPO" "$BODY"; exit 0; fi
 gh api -X POST "repos/$REPO/releases" -f tag_name="$VER" -f target_commitish="$SHA" -f name="KERN $VER" \

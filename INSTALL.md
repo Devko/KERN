@@ -3,6 +3,13 @@
 KERN is a standalone groovebox that runs from an SD card in the Force's card slot. With the card inserted the
 Force boots into KERN, and MPC never starts. Without the card it boots Akai's firmware as normal.
 
+> **No warranty, use at your own risk.** KERN is beta software from one author, tried on one Force. It comes with no
+> warranty or guarantee of any kind. Things can go wrong: KERN can crash, lose or corrupt projects and samples, damage
+> the SD card's files, or fail to start. The starter install (§5) and the updates write to the Force's internal storage
+> or to the card, and in the worst case a mistake, a power cut or an unexpected firmware can leave the unit unable to
+> start, which may need repair at your cost. Back up what you care about first. Changing a device can affect any
+> warranty Akai or the seller gives you. KERN is not affiliated with Akai Professional or inMusic Brands, Inc.
+
 Read this first:
 
 - **Status: beta.** There is no STABLE release yet; DEV builds (beta) are on the update site. The card is a zip you

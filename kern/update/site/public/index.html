@@ -26,6 +26,8 @@
   a { color: var(--accent); }
   .notes { white-space: pre-wrap; }
   .err { color:#ff8a80; }
+  .warn { border:1px solid #e8a03c; border-left-width:4px; padding:.6rem .9rem; margin:1rem 0; background:rgba(232,160,60,.08); }
+  .warn b { color:#e8a03c; }
   ol { padding-left: 1.3rem; } li { margin:.3rem 0; }
 </style>
 </head>
@@ -33,6 +35,7 @@
 <main>
   <h1>KERN updates</h1>
   <p><b>Beta.</b> KERN is in beta: expect rough edges and changes between builds. DEV builds are published here as they are made; there is no STABLE release yet.</p>
+  <div class="warn"><b>No warranty, use at your own risk.</b> KERN is beta software from one author, tried on one Force. It comes with no warranty or guarantee of any kind. Things can go wrong: KERN can crash, lose or corrupt projects and samples, damage the SD card's files, or fail to start. The first install and the updates write to the Force's internal storage or to the card, and in the worst case a mistake, a power cut or an unexpected firmware can leave the unit unable to start, which may need repair at your cost. Back up what you care about first. Changing a device can affect any warranty Akai or the seller gives you. KERN is not affiliated with Akai Professional or inMusic Brands, Inc.</div>
   <p class="dim"><a href="https://github.com/Devko/KERN">KERN on GitHub</a>: source, documentation and install guide.</p>
   <p class="dim">The releases a Force running KERN offers itself. Nothing here needs an account or a login; a card checks only when you ask it to.</p>
 
@@ -44,6 +47,7 @@
   <div class="card" id="rel" aria-live="polite">Loading…</div>
 
   <h2>First install</h2>
+  <p class="warn"><b>Read the notice at the top first.</b> Downloading and installing is at your own risk, with no warranty; the starter install is the one write to the Force's own storage.</p>
   <p>For a Force that does not run KERN yet. The card is a zip: no build, no WSL. Two downloads for the line chosen above:</p>
   <div class="card" id="first" aria-live="polite">Loading…</div>
   <ol>

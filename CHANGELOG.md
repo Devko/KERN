@@ -1,5 +1,8 @@
 # Changelog
 
+**No warranty, use at your own risk.** KERN is beta software: things can go wrong, including data loss and a Force that does not
+start. Back up first, and read the notice in the [README](README.md) and [INSTALL.md](INSTALL.md).
+
 KERN is in beta. Every build the update server offers on the DEV line has a section here and a GitHub release
 (a pre-release), so you can see what changed before you press CHECK. STABLE is empty so far. A version label such as
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and

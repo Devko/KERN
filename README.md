@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://kern.einblick.dev/"><img alt="status: beta" src="https://img.shields.io/badge/status-beta-E8A03C?style=flat-square"></a>
-  <a href="https://kern.einblick.dev/"><img alt="latest DEV release: v0.01" src="https://img.shields.io/badge/DEV%20release-v0.01-6EC2CF?style=flat-square"></a>
+  <a href="https://kern.einblick.dev/"><img alt="latest DEV release: v0.03" src="https://img.shields.io/badge/DEV%20release-v0.03-6EC2CF?style=flat-square"></a>
   <a href="LICENSE"><img alt="licence: MIT" src="https://img.shields.io/badge/licence-MIT-CFC86E?style=flat-square"></a>
   <img alt="runs on the Akai Force, from an SD card" src="https://img.shields.io/badge/runs%20on-Akai%20Force%20%C2%B7%20SD%20card-A67AD3?style=flat-square">
 </p>
@@ -29,8 +29,15 @@
 
 > **Beta.** KERN is published as it is built: expect rough edges, changes between builds, and features that have
 > been tried on a PC but not yet played on a Force. It has run on one Force and one firmware (MPC OS 3.10.1). There
-> is a DEV release line ([v0.01](https://kern.einblick.dev/), 2026-12-14) and no STABLE release yet. The status of
+> is a DEV release line ([v0.03](https://kern.einblick.dev/), 2026-12-14, see the [changelog](CHANGELOG.md)) and no STABLE release yet. The status of
 > every feature is in [docs/BACKLOG.md](docs/BACKLOG.md).
+
+> **No warranty, use at your own risk.** KERN is beta software from one author, tried on one Force. It comes with no
+> warranty or guarantee of any kind. Things can go wrong: KERN can crash, lose or corrupt projects and samples, damage
+> the SD card's files, or fail to start. The starter install and the updates write to the Force's internal storage or
+> to the card, and in the worst case a mistake, a power cut or an unexpected firmware can leave the unit unable to
+> start, which may need repair at your cost. Back up what you care about first. Changing a device can affect any
+> warranty Akai or the seller gives you. KERN is not affiliated with Akai Professional or inMusic Brands, Inc.
 
 ## Get started
 
@@ -228,6 +235,9 @@ The desktop simulator runs the engine, the touchscreen and a virtual panel in on
 [CLAUDE.md](CLAUDE.md) is read automatically.
 
 ## Licence and disclaimer
+
+**No warranty, use at your own risk.** See the notice near the top of this page: KERN is beta, things can go wrong,
+and a Force that does not start after an install or an update may need repair at your cost.
 
 KERN is MIT-licensed ([LICENSE](LICENSE)); the parts it builds on and their licences are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

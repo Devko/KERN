@@ -10,8 +10,10 @@ Read this file before you run anything. The full guide, with the card setup and 
 
 - **Firmware.** The installer works on **MPC OS 3.10.1** (`/etc/version` build `20261106132031`) and refuses any
   other build. KERN has run on one Force only, the author's.
-- **At your own risk.** You write to your own device's internal storage. The change is small, listed below and
-  removable, but it has been made on one Force only.
+- **No warranty, at your own risk.** KERN is beta and comes with no guarantee. You write to your own device's internal
+  storage. The change is small, listed below and removable, but it has been made on one Force only. Things can go
+  wrong; in the worst case a mistake or a power cut can leave the unit unable to start, which may need repair at your
+  cost. Back up what you care about. KERN is not affiliated with Akai Professional or inMusic Brands, Inc.
 - **Akai's own files are not changed.** The stub sits beside Akai's `acvs.service`, not inside it. Without the KERN
   card in the slot the Force starts MPC as on a stock unit, about 3.5 seconds later.
 - **An Akai firmware update removes the stub.** KERN then needs this install again. `/data/kern` stays, inert.
