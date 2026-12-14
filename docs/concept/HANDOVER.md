@@ -71,7 +71,7 @@ Force and grew far past its first scope on 2026-12-12. The ordered list of every
 - **M2** measured the round trip and the fork-join cost (S23-S26); the hour-long soak, drift and the period
   decision are left (§4).
 
-**Assumptions**: 104 open, 32 settled, 7 withdrawn ([ASSUMPTIONS.md](ASSUMPTIONS.md)); most open ones are
+**Assumptions**: 105 open, 32 settled, 7 withdrawn ([ASSUMPTIONS.md](ASSUMPTIONS.md)); most open ones are
 about features that are built and host-tested but not yet played on the Force.
 
 **Decisions** ([README](README.md#decisions)): ADR-0001 to 0007 accepted by the owner on 2026-12-12 (new engine
@@ -117,10 +117,11 @@ are decided.
   owner says Developer mode, with MockbaMod's leftovers still on his Force; [INSTALL.md §2](../../INSTALL.md#2-root-access-on-the-force-ssh)).
 - Every Akai update removes the stub; reinstalling needs root once per firmware version (R3 in
   [06](06-risks-and-nongoals.md)).
-- The Force runs a card built from `main` `364f497` (2026-12-14, PRs up to 79; the card before it is kept as
-  `KERN.old-<id>`). `main` has moved on since (PRs 80-88): everything from them is host-tested and has not run on
-  the Force until the owner takes a new card. Card updates go over KERN's network (stage the card, then restart
-  KERN only); the owner is asked before each restart. Only MPC OS 3.10.1 has been tested.
+- The Force runs the card of release **v0.01** (DEV channel, 2026-12-14, card id `0ef2a15f`, built from `3a7c826`;
+  the card before it is kept as `KERN.old-<id>`). That is every PR up to 94. `main` has moved on only a little:
+  PR 100 (MENU as one view) changes what the unit shows and has not run on the Force; PRs 91, 95-99, 101 and 102
+  are docs, the first-install zips and the download site. Card updates go over KERN's network (stage the card,
+  then restart KERN only); the owner is asked before each restart. Only MPC OS 3.10.1 has been tested.
 
 ## 4. What is next
 
@@ -191,8 +192,8 @@ Force unless the BACKLOG row says **Device**:
   set, the master clip in two passes; [spikes/compiler-flags](../../spikes/compiler-flags/README.md)).
 
 **Built on 2026-12-13 and 2026-12-14**: each item is host-tested, and its status (Done or Device) is in its
-BACKLOG row. The Force has played the card of `364f497`; later items
-wait for the next card.
+BACKLOG row. The Force has played the card of v0.01 (PRs up to 94); PR 100
+waits for the next card.
 
 - *Sequencing*: the note grid / piano roll on STEP ([29](29-note-grid.md)); chords on a step and QUANTIZE /
   HUMANIZE with the QUANT sheet ([43](43-chords-on-steps.md), [44](44-quantize-humanize.md)); 16 LEVELS,
@@ -214,7 +215,7 @@ wait for the next card.
 - *Sampling and files*: SAMPLE EDIT on the unit ([32](32-sample-edit.md)), the input looper ([31](31-input-looper.md)),
   EXPORT of songs, patterns and stems ([35](35-export.md)), USB storage and audio, MIDI to a computer
   ([38](38-usb-and-connections.md)), MIDI learn ([36](36-midi-learn.md)) and MIDI timing ([39](39-midi-timing.md)).
-- *Updates*: signed releases fetched from the unit, STABLE and DEV channels ([54](54-online-update.md)); built and tested on a PC; the first DEV build (v0.01) goes out on 2026-12-14, no STABLE release yet (owner steps UP1 to UP3 in BACKLOG §3).
+- *Updates*: signed releases fetched from the unit, STABLE and DEV channels ([54](54-online-update.md)); the release key, the site kern.einblick.dev and the first DEV release (v0.01, 2026-12-14) are done; there is no STABLE release yet. An update through CHECK has not run on a Force: that needs a v0.02 on top of v0.01 (UP3, A143-A148). First installs come from a card zip and a starter zip on the same site ([54 §11](54-online-update.md#11-first-install-zips-up9)); one run on a Windows PC with only the zips is open (A149).
 - *Engine*: render workers, one to three cores ([49](49-render-workers.md); measured on the Force; RENDER AUTO is the default since 2026-12-14).
 - *Install*: [INSTALL.md](../../INSTALL.md), with Developer mode, key-only SSH and card updates over the network.
 

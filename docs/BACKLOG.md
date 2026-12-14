@@ -1,7 +1,7 @@
 # KERN backlog and roadmap
 
 One list of every feature discussed for KERN, with its status, and the roadmap that orders them. State on
-2026-12-14 (midday UTC), `main` (PRs up to 90) on the private development repository ([PUBLIC-REPO](PUBLIC-REPO.md)), the source of truth while the owner's PC is off ([HANDOVER §5](concept/HANDOVER.md#5-repository-sync-and-builds)). This is a living document: whoever
+2026-12-14 (afternoon UTC), `main` (PRs up to 102) on the private development repository ([PUBLIC-REPO](PUBLIC-REPO.md)), the source of truth while the owner's PC is off ([HANDOVER §5](concept/HANDOVER.md#5-repository-sync-and-builds)). This is a living document: whoever
 changes a feature's status changes its row here in the same commit. The coordinator forwards every new feature idea discussed with the owner to this file, as an **Idea** row
 at least, so nothing discussed is lost.
 
@@ -52,14 +52,13 @@ Owner threads: *MVP* (engine, control map, card build), *design* (screens, OLED 
 **Now** (2026-12-14; work runs in cloud sessions on `KERN-dev`, each in its own pull request, and a reviewer thread merges the ones that pass review):
 
 1. The rows marked **Doing** and **Next** below, each in its owner thread; every thread keeps its own rows current.
-2. The online update with a STABLE and a DEV channel (SE7, SE10; PR 89 merged, [doc 54](concept/54-online-update.md)):
-   built and tested on the PC, nothing deployed; the owner's steps UP1 to UP3 (release key, the Cloudflare Pages
-   project and domain, one run on the Force) are in §3.
-3. The docs brought in line with the day (this file, HANDOVER, the concept index, README): personalities
-   dropped, doc numbers and links checked by `docs/tools/check_docs.py`.
-4. What is host-tested only and waits for a card on the Force: PRs 80-88 (preset audition, clip indicator, FX
-   click fix, presets with inserts, FX locks and user `.kfx` presets, the machine SDK with PLUCK, SUPERSAW and
-   NOISE).
+2. The online update with a STABLE and a DEV channel (SE7, SE10; [doc 54](concept/54-online-update.md)): v0.01 is on
+   DEV at kern.einblick.dev and runs on the Force; no STABLE release yet. Left: one update through CHECK on a Force
+   (UP3, needs a v0.02 on top of v0.01), the first-install zips on a Windows PC (UP9), UP5 to UP7.
+3. What is host-tested only and waits for a card on the Force: PR 100 (MENU as one view). PRs 80-94 (preset
+   audition, clip indicator, FX click fix, presets with inserts, FX locks and user `.kfx` presets, the machine SDK
+   with PLUCK, SUPERSAW and NOISE, perf FX levels, RENDER AUTO) are in v0.01, which the Force runs; the rows keep
+   **Done** until the owner has played each.
 
 **Next** (decided, queued; needs the PC and the Force on):
 
@@ -107,7 +106,7 @@ and storage tests, M4's usability tests, then the features of §2.9 (the persona
 | PL23 | Q-Link fine dialling (the owner, 2026-12-13, after PL22 on the Force: "slow should change slowly, fast bigger steps as today") | **Done** (*fix-all*, host-tested; feel it on the next card): the panel sends 1-3 counts per 10 ms while turning [V:S18], so the first curve (8x at 30 counts/s) sped up nearly every turn. Now a count at rest is 1/256 of the range, 1/128 at 40 counts/s, rising to the same 8/128 cap at 150 counts/s. The constants are a guess from S18's step sizes; tune after the owner's feel | `personalities/step/accel.hpp` |
 | PL24 | Public release: MIT licence, `THIRD_PARTY_NOTICES.md` (also on the card), README disclaimer, probe material on Akai's access tooling and ports removed; then a new public repository from one cleaned commit, `Devko/KERN` stays private | **Doing** (*licence*, 2026-12-13): tree cleaned; **Owner**: create the public repository, settle A60 or hold back the starter guide, the name check (Q9) | [LICENSE](../LICENSE) |
 | PL25 | Install guide for an owner: prerequisites, root access, card build, starter install, first boot, way back, updates, troubleshooting | **Done** (*install guide*, 2026-12-14, [INSTALL.md](../INSTALL.md)); the steps only the owner can confirm are its §10 [A58] [A60] | INSTALL.md |
-| PL26 | Easier first install: the card as a download (`kern-card-<version>.zip`, `kern-starter-abi<N>-r<seq>.zip`, signed `card.json`) on kern.einblick.dev, made by `update/card-zip.sh`, INSTALL §3 | **Built** (*easy install*, 2026-12-14, owner's pick "prebuilt card zip only"; no installer program). **Owner**: make the zips for the v0.01 release, run once on a Windows PC with only the zips (A149, UP9). Open idea: a Windows script for card format + starter | [54 §11](concept/54-online-update.md#11-first-install-zips-up9), [INSTALL §3](../INSTALL.md#3-get-the-card) |
+| PL26 | Easier first install: the card as a download (`kern-card-<version>.zip`, `kern-starter-abi<N>-r<seq>.zip`, signed `card.json`) on kern.einblick.dev, made by `update/card-zip.sh`, INSTALL §3 | **Built** (*easy install*, 2026-12-14, owner's pick "prebuilt card zip only"; no installer program). The zips for v0.01 are on the site. **Owner**: run once on a Windows PC with only the zips (A149, UP9). Open idea: a Windows script for card format + starter | [54 §11](concept/54-online-update.md#11-first-install-zips-up9), [INSTALL §3](../INSTALL.md#3-get-the-card) |
 | PL20 | Desktop MIDI to real gear: USB MIDI devices into WSL (usbipd-win) or a bridge to Windows MIDI ports | **Idea** | `platform/desktop/usb_midi.cpp` |
 
 ### 2.2 Audio, real time and build
@@ -415,10 +414,10 @@ settings". Wi-Fi is shown, not changed: networks are joined in MPC (SE9). Detail
 | SE4 | MENU pad 3 on the panel: row 2 sections, Q-Link n = row n, jog cursor (SHIFT: section), push sets or confirms, one OLED a row | **Done** (*settings*) | [23 §4](concept/23-settings.md#4-controls) |
 | SE5 | The SETTINGS screen (`ui/app/settings.cpp`), strip and touch on knob page 12; kern-ui follows THEME (`share/theme/` on the card) | **Done** (*settings*) | [23 §4](concept/23-settings.md#4-controls) |
 | SE6 | BRIGHTNESS and the readings on the Force in KERN mode [A87] [A88] [A89] | **Owner**: device run | [23 §2](concept/23-settings.md#2-the-network-in-kern-mode) |
-| SE7 | The update rows in CARD (CHECK, DOWNLOAD, INSTALL, PREVIOUS, FROM STICK) and SYSTEM > UPDATES (STABLE / DEV) | **Built** (PR on KERN-dev): the layout is `KERN.new` / `KERN.old-<id>`, not the earlier `KERN.next` plan; DISCARD as a row is open (UP5); needs one run on the Force (UP3) | SE10 | [23 §7](concept/23-settings.md#7-card-updates), [54](concept/54-online-update.md) |
+| SE7 | The update rows in CARD (CHECK, DOWNLOAD, INSTALL, PREVIOUS, FROM STICK) and SYSTEM > UPDATES (STABLE / DEV) | **Built and released in v0.01**: the layout is `KERN.new` / `KERN.old-<id>`, not the earlier `KERN.next` plan; DISCARD as a row is open (UP5); needs one real update on the Force (UP3) | SE10 | [23 §7](concept/23-settings.md#7-card-updates), [54](concept/54-online-update.md) |
 | SE8 | PADS section: velocity CURVE (SOFT+ .. HARD+), MIN VEL, PAD TEST (last 16 hits: strike, plays, pressure; rows 3-8 test pads) | **Done** (*pads*, `test_surface_settings` test_pad_test, `test_engine_settings`) [A75] | [23 §5a](concept/23-settings.md#5a-pads-the-velocity-curve-and-pad-test) |
 | SE9 | Joining, forgetting or switching Wi-Fi from KERN | **No**: the owner's decision of 2026-12-13 (connman stores networks on the eMMC; join in MPC) | [23 §2](concept/23-settings.md#2-the-network-in-kern-mode) |
-| SE10 | **Online update**: KERN fetches a release over the network it is already on (Wi-Fi joined in MPC), verifies **KERN's own Ed25519 release signature** (never Akai's), stages it as `KERN.new`, swaps on the player's confirm and falls back to `KERN.old-<id>` if the new build does not confirm. STABLE (default, promoted releases only) and DEV (opt-in) channels; no automatic checks. Tooling: `release.sh` (build, sign, `--promote`), a static Cloudflare Pages site at kern.einblick.dev (one page, STABLE or DEV). SD card only, no eMMC write. KERN-mode SSH ships off for players | **Built** (PR on KERN-dev; 95 update tests, also under BusyBox). **Owner**: UP1 release key, UP2 Pages project and domain, UP3 one run on the Force. Open: UP5 DISCARD row, UP6 quiet check, UP7 notes view | [54](concept/54-online-update.md), [ADR-0013](concept/adr/0013-online-update.md), [INSTALL §8](../INSTALL.md#8-updating-the-card) |
+| SE10 | **Online update**: KERN fetches a release over the network it is already on (Wi-Fi joined in MPC), verifies **KERN's own Ed25519 release signature** (never Akai's), stages it as `KERN.new`, swaps on the player's confirm and falls back to `KERN.old-<id>` if the new build does not confirm. STABLE (default, promoted releases only) and DEV (opt-in) channels; no automatic checks. Tooling: `release.sh` (build, sign, `--promote`), a static Cloudflare Pages site at kern.einblick.dev (one page, STABLE or DEV). SD card only, no eMMC write. KERN-mode SSH ships off for players | **Built and released** (95 update tests, also under BusyBox; Mbed TLS for HTTPS). UP1 release key and UP2 site and domain done 2026-12-14; v0.01 is live on DEV. **Owner**: UP3 one real update on the Force (needs a v0.02). Open: UP5 DISCARD row, UP6 quiet check, UP7 notes view | [54](concept/54-online-update.md), [ADR-0013](concept/adr/0013-online-update.md), [INSTALL §8](../INSTALL.md#8-updating-the-card) |
 
 ### 2.8c Workflow and music review 2026-12-13
 
@@ -473,6 +472,7 @@ One binary pair per personality, chosen at boot (ADR-0008), is superseded: KERN 
 | UI7, UI8 | Record quantize name; NAVIGATE page | *design* |
 | SE6 | SETTINGS on the Force: BRIGHTNESS turns the panel's light, NETWORK shows the joined network in KERN mode [A87] [A89] | SE6's status |
 | PL17 | First run of the desktop simulator on the PC ([kern/DESKTOP.md](../kern/DESKTOP.md)) | PL14-PL18's status |
+| UP3, UP9 | One real update (CHECK, DOWNLOAD, INSTALL, PREVIOUS) on the Force, which needs a v0.02 on top of v0.01 [A143-A148]; the first install from the two zips on a Windows PC [A149]; and when v0.01 or a later DEV build is promoted to STABLE | SE10, PL26 |
 | Q2 | Target firmware and when M1u may run | PL12 |
 | Q7 | Personality order after STEP: moot, the personalities were dropped 2026-12-14; MUTATE and GEN in STEP (ST8, ST9) were built first | §2.9 |
 | Q1, Q9, Q10, Q11 | Who installs KERN; licence and name check; sample import from MPC folders; which jack is which | [07 Open questions](concept/07-roadmap.md#open-questions) |

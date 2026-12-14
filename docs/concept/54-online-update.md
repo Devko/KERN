@@ -173,9 +173,9 @@ Work:
 
 | # | Work | State |
 |---|---|---|
-| UP1 | The release key: `kern-sign keygen`, commit `kern/update/release.pub` | **Owner** |
-| UP2 | Hosting: the Pages project `kern-update`, the domain kern.einblick.dev, `wrangler login` and the first deploy ([server README](../../kern/update/server/README.md)) | **Owner** (address decided 2026-12-14) |
-| UP3 | One real run on the Force: CHECK, DOWNLOAD, INSTALL, PREVIOUS, a deliberately bad build (A143-A148) | **Owner**, after UP1, UP2 and a card with `kern-update` |
+| UP1 | The release key: `kern-sign keygen`, commit `kern/update/release.pub` | Done 2026-12-14 (the private key stays offline) |
+| UP2 | Hosting: the Pages project `kern-update`, the domain kern.einblick.dev, `wrangler login` and the first deploy ([server README](../../kern/update/server/README.md)) | Done 2026-12-14: kern.einblick.dev serves the page; v0.01 is on DEV, STABLE is empty |
+| UP3 | One real run on the Force: CHECK, DOWNLOAD, INSTALL, PREVIOUS, a deliberately bad build (A143-A148) | **Owner**: needs a release newer than v0.01 to fetch (v0.02) |
 | UP4 | Tests: `update/tests/run.sh` (signatures, manifest parser, HTTP and HTTPS, release.sh, promote, channels, swap, trial rollback, kern-launch end to end, also under BusyBox ash), `test_engine_settings` | Done |
 | UP5 | DISCARD (delete `KERN.new`) as a row; `kern-update discard` exists | Open |
 | UP6 | A quiet check at start on STABLE only (once a day, one toast), off by default | Open |

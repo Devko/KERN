@@ -28,6 +28,7 @@ behaviour, and [docs/BACKLOG.md](../docs/BACKLOG.md) for what each feature's sta
 | `surface/` | Force MIDI protocol, shadow diffing, OLED font and drawing, control-map runtime | surface agent |
 | `personalities/step/` | The control map: modes, gestures G1-G10, pad colours, LEDs, OLED pages (the folder name dates from the personalities plan; there is only this one) | surface agent |
 | `vsurface/` | `kern-vsurface` | surface agent |
+| `update/` | The online update and the first-install zips: `kern-fetch`, `kern-sign`, `kern-update.sh`, `release.sh`, `card-zip.sh`, the site for kern.einblick.dev ([54](../docs/concept/54-online-update.md)) | platform agent |
 | `ui/` | UI kit (springs, tweens, widgets, layout) and the pages | UI agent |
 | `launch/`, `tools/`, `Makefile` | Build, cross-build, scripts | platform agent |
 | `third_party/` | NanoVG, Enaga's DSP library and the Werk DSP (vendored), fetch scripts for SDL3; licences in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | platform agent |
