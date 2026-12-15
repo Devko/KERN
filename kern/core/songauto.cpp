@@ -210,6 +210,12 @@ void auto_slot_removed(SongAuto& a, int slot) {
     auto_trim(a);
 }
 
+void auto_slot_inserted(SongAuto& a, int slot) {
+    for (AutoLane& l : a.lane)
+        for (int i = 0; i < l.n; i++)
+            if (l.pt[i].slot >= slot) l.pt[i].slot++;
+}
+
 void auto_drop_from(SongAuto& a, int first) {
     for (AutoLane& l : a.lane) {
         int j = 0;

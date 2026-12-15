@@ -84,6 +84,8 @@ bool auto_lane_put(SongAuto& a, int target, const AutoLane& d);
 void auto_trim(SongAuto& a);
 // The chain lost slot `slot` (later slots move down): its points go, the others follow.
 void auto_slot_removed(SongAuto& a, int slot);
+// A slot was put in at `slot` (later slots move up): the points of slots >= `slot` follow.
+void auto_slot_inserted(SongAuto& a, int slot);
 // Every point of slots >= `first` goes (the chain was cleared: first = 0).
 void auto_drop_from(SongAuto& a, int first);
 bool auto_valid(const SongAuto& a);            // sorted, counted, targets unique (tests)

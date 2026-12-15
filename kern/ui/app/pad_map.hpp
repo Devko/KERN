@@ -55,7 +55,7 @@ struct PadMap {
     // 1 / 2, a step), listed in the foot after the layers: the key is what is held ("TRACK") and what
     // the pads then do ("LAUNCH ITS CLIP"). `active` marks the one held now.
     struct Hold { char key[24]; char what[64]; bool active; };
-    Hold holds[4];
+    Hold holds[5];
     int nholds = 0;
 };
 

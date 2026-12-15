@@ -25,7 +25,7 @@ using C = Control;
 enum class Held : uint8_t {
     RecPage, Erasing, DeleteRec, DelPattern, DelTrack, DelChain, Delete, CopyFrom, Copy, Select, Edit, Knobs, Chain, Arp, Tap, Note, Scene,
     VaryMutate, VaryGen,
-    StepTrig, StepDrums, Step, Track, Slot, PatternKit, Pattern, Fill, Repeat, Armed, Peek, LatchedClick, LatchedArp, LatchedNote, Shift,
+    StepTrig, StepDrums, Step, Track, SlotEmpty, Slot, PatternKit, Pattern, Fill, Repeat, Armed, Peek, LatchedClick, LatchedArp, LatchedNote, Shift,
     // States with a next action while nothing is held (11-live-set-flow §4 items 6 and 10).
     WaitSet, WaitPattern, WaitMute, WaitMutes, WaitReset, VaryPlays, UndoCancel, UndoBack, StoppedTop, Stopped,
 };
@@ -104,7 +104,11 @@ constexpr Row kRows[] = {
     {Held::Track, kAll, "@", "turn a Q-Link to edit this track", HintTone::Hand, kQ1, Trig::Turn, Mod::HoldTrack, Act::TrackTurn},
     // KS3 (SQ7): NAVIGATE, a chain slot held: the Q-Links set its section; let go without a turn: the
     // jump at the pattern's end (step_map.cpp SlotHold).
-    {Held::Slot, kNav, "SLOT @", "turn Q1-Q8 to set its section" DOT "let go to jump there", HintTone::Hand, kQ1, Trig::Turn, Mod::HoldSlot, Act::SectionTurn},
+    // The song chain edited on the pads: a slot held, a pattern pad puts that pattern in it (EMPTY:
+    // at the chain's end, one after the other), COPY + pattern inserts before the slot.
+    {Held::SlotEmpty, kNav, "SLOT @", "empty" DOT "tap patterns to add them to the chain" DOT "let go: done", HintTone::Hand, kKey, Trig::Press, Mod::HoldSlot, Act::NavPad},
+    {Held::Slot, kNav, "SLOT @", "tap a pattern to replace it" DOT "COPY + pattern: insert before" DOT "Q1-Q8: section", HintTone::Hand, kKey, Trig::Press, Mod::HoldSlot, Act::NavPad,
+     kQ1, Trig::Turn, Mod::HoldSlot, Act::SectionTurn},
     // KS3 (SQ10): a pattern held, Q1 turns its bank's kit; the jog its colour.
     {Held::PatternKit, kClip | kNav, "@", "turn Q1: kit of its bank" DOT "the jog: colour", HintTone::Hand, kQ1, Trig::Turn, Mod::HoldPattern, Act::KitTurn,
      C::Jog, Trig::Turn, Mod::HoldPattern, Act::PatternColour},
@@ -240,6 +244,7 @@ bool active(Held h, const Ctx& c) {
     case Held::StepDrums: return c.held_step >= 0 && sv.note_layout == 1;
     case Held::Step: return c.held_step >= 0;
     case Held::Track: return sv.held_track != 255;
+    case Held::SlotEmpty: return c.ev.version >= 34 && c.ev.chain_len <= sv.held_slot && sv.held_slot < kChainLen;   // 255: none
     case Held::Slot: return song_view::held_slot(c.ev, sv) >= 0;
     case Held::PatternKit: return c.ev.version >= 34 && sv.held_pattern != 255;
     case Held::Pattern: return sv.held_pattern != 255;
@@ -364,6 +369,7 @@ void describe(Held h, const Ctx& c, char* arg, int acap, char* arg2, int a2cap, 
         std::snprintf(ctx, size_t(ccap), "BANK %c \xC2\xB7 KIT %d", char('A' + bank), song_view::bank_kit(ev, bank) + 1);
         break;
     }
+    case Held::SlotEmpty:
     case Held::Slot: {
         std::snprintf(arg, size_t(acap), "%02d", (sv.held_slot & 63) + 1);
         if (sv.held_slot < ev.chain_len) pattern_words(ev, ev.chain[sv.held_slot], ctx, ccap);

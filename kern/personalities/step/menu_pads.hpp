@@ -6,7 +6,7 @@
 //              6 DEMO (a new project from the demo), 7 RECOVER (when an autosave is on offer), 8 NEW
 //   rows 2-7   PROJECT (and AKAI MPC): projects 1-48; SET LIST: the set's entries 1-48;
 //              SETTINGS: row 2 the sections; PADS (WM9): rows 3-8 test pads (PAD TEST);
-//              FIND: rows 2-3 the category's functions
+//              FIND: rows 2-4 the category's functions
 //   row 8      FIND (WM6, find.hpp): the eight categories (not on SETTINGS: PADS' test pads)
 #pragma once
 
@@ -23,7 +23,7 @@ constexpr int kPadSetList = 4, kPadDemo = 5, kPadRecover = 6, kPadNew = 7;
 constexpr int kListPad0 = 8;         // rows 2-7: projects or set entries
 constexpr int kListPads = 48;
 constexpr int kSectionPad0 = 8;      // SETTINGS: row 2, a section a pad
-constexpr int kFindItemPad0 = 8;     // FIND: rows 2-3, a function a pad (find::kMaxItems)
+constexpr int kFindItemPad0 = 8;     // FIND: rows 2-4, a function a pad (find::kMaxItems)
 constexpr int kFindCatPad0 = 56;     // row 8: FIND's categories (find::kCats)
 constexpr int kTestPad0 = 16;        // SETTINGS' PADS: rows 3-8 are PAD TEST's pads
 

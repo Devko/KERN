@@ -41,12 +41,30 @@ int main() {
         UCHECK(e.name && e.path && std::strlen(e.name) < 16 && std::strlen(e.path) < 40);
     }
     for (int c = 0; c < fd::kCats; ++c) {
+        int raw = 0;
+        for (const fd::Entry& e : fd::kEntries) raw += e.cat == c;
+        UCHECK(raw <= fd::kMaxItems);   // find_count clamps: an entry past the pads would vanish
         const int n = fd::find_count(c);
         UCHECK(n >= 1 && n <= fd::kMaxItems);
         for (int i = 0; i < n; ++i) {
             fd::Item it;
             UCHECK(fd::find_item(ev, c, i, it) && it.name[0] && it.path[0]);
         }
+    }
+    // Coverage: every action the control map binds is findable, or listed in kNotListed with a reason.
+    {
+        int n = 0;
+        const step::Binding* b = step::bindings(n);
+        for (int i = 0; i < n; ++i) {
+            const step::Act a = b[i].act;
+            if (a == step::Act::None || fd::listed(a)) continue;
+            bool seen = false;
+            for (int j = 0; j < i && !seen; ++j) seen = b[j].act == a;
+            if (seen) continue;
+            std::fprintf(stderr, "  FIND: Act %d (%s) is bound but neither in kEntries nor in kNotListed\n", int(a), b[i].label);
+            UCHECK(false);
+        }
+        for (step::Act a : fd::kNotListed) UCHECK(!fd::in_entries(a));   // a stale exemption
     }
     // MASTER: the knob table, in its order: bank 1 Q3 ENERGY, bank 2 Q8 FX GLIDE.
     fd::Item it;

@@ -41,7 +41,7 @@ struct Views {
         ev.undo_depth = 4;
         sv.mode = sv.peek = Mode::Master;
         sv.copy_source = 255;
-        sv.held_step = sv.held_scene = sv.held_track = sv.held_pattern = 255;
+        sv.held_step = sv.held_scene = sv.held_track = sv.held_pattern = sv.held_slot = 255;
         sv.del_armed_index = 255;
         sv.menu_armed = 255;
     }

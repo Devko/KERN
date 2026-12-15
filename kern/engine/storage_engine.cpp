@@ -37,7 +37,8 @@ bool Engine::storage_free_for(StorageOp op) const {
     if (pq_state_ < 2) return true;
     switch (op) {
         case StorageOp::Save: case StorageOp::Load: case StorageOp::Autosave: case StorageOp::ProjSave:
-        case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::Recover: case StorageOp::Export: return false;
+        case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::Recover: case StorageOp::Export:
+        case StorageOp::ProjRename: return false;
         default: return true;
     }
 }
@@ -59,6 +60,15 @@ void Engine::project_command(const Command& c) {
     }
     if (c.type == Cmd::ProjectCancel) {
         project_cancel(false);
+        return;
+    }
+    if (c.type == Cmd::ProjectRescan) {
+        // A page opening asks (MENU, the screen's tabs), so a PC copy shows without a restart: no
+        // busy flag and no toast, like the set list's reads. The storage thread answers in turn;
+        // a full queue or a swap under way means the next opening asks again.
+        StorageRequest q{};
+        q.op = StorageOp::Rescan;
+        if (switch_state_ == 0) (void)to_storage.push(q);
         return;
     }
     // The list entry a load points at (the engine's copy of the list), for the queue's name.
@@ -129,6 +139,14 @@ void Engine::project_command(const Command& c) {
         break;
     case Cmd::ProjectDuplicate: r.op = StorageOp::ProjDuplicate; break;
     case Cmd::ProjectDelete: r.op = StorageOp::ProjDelete; std::memcpy(r.name, proj_name_, sizeof r.name); break;
+    case Cmd::ProjectRename:
+        r.op = StorageOp::ProjRename;
+        if (!project_name_valid(staged_name_)) {
+            toast("Name not allowed");
+            return;
+        }
+        std::memcpy(r.name, staged_name_, sizeof r.name);
+        break;
     case Cmd::ProjectRecover: r.op = c.a == 1 ? StorageOp::Recover : StorageOp::Dismiss; kind = c.a == 1 ? 2 : 3; break;
     case Cmd::ProjectRescan: r.op = StorageOp::Rescan; break;
     default: return;
@@ -163,6 +181,7 @@ void Engine::project_result(const StorageResult& r) {
         setlist_result(r);                                              // holds storage_ busy
         return;
     }
+    if (r.op == StorageOp::Rescan) return;   // asked without the busy flag: nothing to release
     // A read that may have retired samples to make room (Storage::resolve_samples) may have taken
     // the preloaded song's: read it again (the samples it still has are found, not reloaded).
     if (r.ok && pl_state_ == 2 && (r.op == StorageOp::ProjLoad || r.op == StorageOp::Recover || r.op == StorageOp::Load))
@@ -222,6 +241,18 @@ void Engine::project_result(const StorageResult& r) {
     case StorageOp::ProjDuplicate:
         if (r.ok) toast("Duplicated as %s", name);
         else toast(r.err == StorageErr::Stale ? "List changed, try again" : "Duplicate failed");
+        break;
+    case StorageOp::ProjRename:
+        if (r.ok) {
+            if (r.slot) std::memcpy(proj_name_, name, sizeof proj_name_);   // the open project, under its new name
+            toast("Renamed to %s", name);
+        } else if (r.err == StorageErr::Exists) {
+            toast("%s exists already", name);
+        } else if (r.err == StorageErr::Name) {
+            toast("Name not allowed");
+        } else {
+            toast(r.err == StorageErr::Stale ? "List changed, try again" : "Rename failed: card?");
+        }
         break;
     case StorageOp::ProjDelete:
         if (r.ok) toast("%s moved to Trash", name);

@@ -343,7 +343,21 @@ void SimEngine::apply(const Command& c) {
         }
         break;
     case Cmd::ChainClear: v_.chain_len = 0; v_.chain_pos = v_.chain_next = 255; break;
-    case Cmd::ChainSet: if (c.a >= 0 && c.a < v_.chain_len && c.b >= 0 && c.b < kPatterns) v_.chain[c.a] = uint8_t(c.b); break;
+    case Cmd::ChainSet:   // the engine's: a = slot, b = pattern; param 1 inserts, the slot after the last appends
+        if (c.a >= 0 && c.b >= 0 && c.b < kPatterns) {
+            if (c.a >= v_.chain_len) {
+                if (v_.chain_len < kChainLen) v_.chain[v_.chain_len++] = uint8_t(c.b);
+            } else if (c.param == 1) {
+                if (v_.chain_len < kChainLen) {
+                    for (int i = v_.chain_len; i > c.a; --i) v_.chain[i] = v_.chain[i - 1];
+                    v_.chain[c.a] = uint8_t(c.b);
+                    ++v_.chain_len;
+                }
+            } else {
+                v_.chain[c.a] = uint8_t(c.b);
+            }
+        }
+        break;
     case Cmd::ChainJump:
         if (c.a >= 0 && c.a < v_.chain_len) {
             if (c.b == 1 || !v_.playing) { v_.pattern = v_.chain[c.a]; v_.chain_pos = uint8_t(c.a); }

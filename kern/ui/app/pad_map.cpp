@@ -66,6 +66,7 @@ bool length_held(const SurfaceView& sv, Mode m) { return (sv.held_launch & 3u) &
 bool scene_held(const SurfaceView& sv) { return sv.held_scene != 255; }
 bool steps_held(const SurfaceView& sv) { return sv.held_steps != 0 || sv.held_steps64 != 0; }
 bool track_held(const SurfaceView& sv) { return sv.held_track != 255; }
+bool slot_held(const SurfaceView& sv) { return sv.held_slot < kChainLen; }   // NAVIGATE's chain slot, empty or not (SQ18)
 
 // The modifiers the control map tries for a pad press in mode m with `layer` held, in its order
 // (step_map.cpp collect_mods): the held layer, the holds, the page states, SHIFT, then the plain press.
@@ -79,6 +80,7 @@ int pad_mods(const SurfaceView& sv, Mode m, Modifier layer, Mod* out, bool with_
     if (drum_layout(sv, m)) out[n++] = Mod::DrumLayout;
     if (steps_held(sv)) out[n++] = Mod::HoldStep;
     if (track_held(sv)) out[n++] = Mod::HoldTrack;
+    if (slot_held(sv)) out[n++] = Mod::HoldSlot;
     if (resample_page(sv, m)) out[n++] = Mod::ResamplePage;
     if (lm == Mod::Shift) out[n++] = Mod::Shift;
     if (with_none) out[n++] = Mod::None;
@@ -681,6 +683,7 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
         {Mod::HoldScene, "SCENE A / B", scene_held(sv)},
         {Mod::HoldLength, "LAUNCH 1 / 2", length_held(sv, m)},
         {Mod::HoldStep, "A STEP", steps_held(sv)},
+        {Mod::HoldSlot, "A SLOT", slot_held(sv)},
     };
     int tn = 0;
     const step::Binding* t = step::bindings(tn);

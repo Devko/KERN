@@ -1,5 +1,5 @@
 // KERN STEP: FIND (WM6, docs/reviews/2026-12-13-workflow-music-review.md): "where is X?" on the
-// device. MENU's row 8 = eight categories; a category's functions fill rows 2-3, each with its path as
+// device. MENU's row 8 = eight categories; a category's functions fill rows 2-4, each with its path as
 // printed on the panel; a pad (again) or the jog's push goes there (the mode, and the MASTER knob
 // bank where the function is a MASTER knob).
 //
@@ -18,7 +18,7 @@ namespace kern::step::find {
 
 constexpr int kCats = 8;
 inline constexpr const char* kCatName[kCats] = {"TRACK", "SOUND", "SAMPLES", "SONG", "MASTER", "PERFORM", "RECORD", "PROJECT"};
-constexpr int kMaxItems = 16;     // rows 2-3
+constexpr int kMaxItems = 24;     // rows 2-4
 constexpr uint8_t kNoGo = 255;    // the entry names a place, the pads stay where they are
 
 constexpr ModeMask M(Mode m) { return mode_bit(m); }
@@ -111,7 +111,101 @@ inline constexpr Entry kEntries[] = {
     {7, "SETTINGS", "MENU, pad 3", Act::MenuPad, M(Mode::Menu), G(Mode::Menu)},
     {7, "PANIC", "STOP twice; SHIFT + STOP ALL", Act::Panic, kAllModes, kNoGo},
     {7, "AKAI MPC", "MENU, pad 4 twice", Act::MenuPad, M(Mode::Menu), G(Mode::Menu)},
+    // Coverage pass 2026-12-15 (docs/reviews/2026-12-15-workflow-gaps.md): the verbs a user looks for.
+    // TRACK
+    {0, "STEP COPY", "COPY + step, then the target step", Act::StepCopy, M(Mode::StepSeq), G(Mode::StepSeq)},
+    {0, "STEP CLEAR", "DELETE + step pad", Act::StepClear, M(Mode::StepSeq), G(Mode::StepSeq)},
+    {0, "COPY STEPS", "MATRIX: COPY + step, any track", Act::MatrixCopy, M(Mode::Matrix), G(Mode::Matrix)},
+    {0, "STEP NOTE", "hold step + a key (STEP SEQ, NOTE)", Act::StepNote, M(Mode::StepSeq) | M(Mode::Note), G(Mode::StepSeq)},
+    {0, "MICRO-TIMING", "hold step + jog", Act::MicroJog, kAllModes, kNoGo},
+    {0, "QUANTIZE", "SELECT + REC", Act::Quantize, kAllModes, kNoGo},
+    {0, "HUMANIZE", "EDIT + REC", Act::Humanize, kAllModes, kNoGo},
+    {0, "EUCLID", "CLIP / MASTER, pad 35", Act::EuclidPad, M(Mode::Clip) | M(Mode::Master), G(Mode::Master)},
+    {0, "LIVE RND", "CLIP / MASTER, pad 22", Act::LiveRndPad, M(Mode::Clip) | M(Mode::Master), G(Mode::Master)},
+    {0, "CLEAR MUTES", "DELETE + MUTE / SOLO", Act::ClearMutes, kAllModes, kNoGo},
+    // SOUND
+    {1, "SCENE CAPTURE", "EDIT + LAUNCH 4 / 5", Act::SceneCapture, kAllModes, kNoGo},
+    {1, "SCENE CLEAR", "DELETE + LAUNCH 4 / 5", Act::SceneClear, kAllModes, kNoGo},
+    {1, "SCENE PICK", "hold LAUNCH 4 / 5 + pad 1-8", Act::ScenePick, kAllModes, kNoGo},
+    {1, "ARP SETTINGS", "SHIFT + ARP", Act::ArpSettings, kAllModes, kNoGo},
+    {1, "NOTE SETTINGS", "SHIFT + NOTE", Act::NoteSettings, kAllModes, kNoGo},
+    {1, "MOD PAGE", "SHIFT + MIXER", Act::ModSettings, kAllModes, kNoGo},
+    // SAMPLES
+    {2, "LOOP CLEAR", "MASTER: DELETE + pad 27", Act::InLoopClear, M(Mode::Master), G(Mode::Master)},
+    {2, "STOP JAM REC", "MASTER: SHIFT + pad 1", Act::JamStop, M(Mode::Master), G(Mode::Master)},
+    // SONG
+    {3, "PATTERN COPY", "CLIP: COPY + pattern, then target", Act::PatternCopy, M(Mode::Clip), G(Mode::Clip)},
+    {3, "PATTERN CLEAR", "CLIP: DELETE + pattern pad", Act::PatternClear, M(Mode::Clip), G(Mode::Clip)},
+    {3, "PATTERN NOW", "CLIP: SHIFT + pattern pad", Act::PatternNow, M(Mode::Clip), G(Mode::Clip)},
+    {3, "PATTERN COLOUR", "hold pattern + jog", Act::PatternColour, M(Mode::Clip) | M(Mode::Navigate), G(Mode::Clip)},
+    {3, "CLIP LAUNCH", "CLIP: hold TRACK n + pattern pad", Act::ClipLaunch, M(Mode::Clip), G(Mode::Clip)},
+    {3, "FOLLOW ACTION", "hold pattern + Q2 / Q3", Act::FollowTurn, M(Mode::Clip) | M(Mode::Navigate), G(Mode::Clip)},
+    {3, "SONG HOLD", "CLIP: LAUNCH 1", Act::SongHold, M(Mode::Clip), G(Mode::Clip)},
+    {3, "SONG NEXT", "CLIP: LAUNCH 2", Act::SongNext, M(Mode::Clip), G(Mode::Clip)},
+    {3, "BACK TO SONG", "CLIP: DELETE + LAUNCH 1", Act::SongBack, M(Mode::Clip), G(Mode::Clip)},
+    {3, "ARR REC", "CLIP: SHIFT + LAUNCH 1", Act::ArrRec, M(Mode::Clip), G(Mode::Clip)},
+    {3, "CHAIN END", "NAVIGATE: SHIFT + LAUNCH 1", Act::ChainEnd, M(Mode::Navigate), G(Mode::Navigate)},
+    {5, "STOP ALL", "STOP ALL", Act::StopAll, kAllModes, kNoGo},
+    {5, "LAUNCH QUANT", "SHIFT + TRACK n", Act::LaunchQuantize, kAllModes, kNoGo},
+    {3, "GEN SONG", "MASTER, pad 58", Act::GenPanel, M(Mode::Master), G(Mode::Master)},
+    // PERFORM
+    {5, "VISUALIZER", "MASTER, pad 57", Act::Viz, M(Mode::Master), G(Mode::Master)},
+    // RECORD
+    {6, "CAPTURE", "COPY + REC", Act::Capture, kAllModes, kNoGo},
+    {6, "ERASE NOTE", "DELETE + key while REC", Act::RecErase, M(Mode::StepSeq) | M(Mode::Note), G(Mode::StepSeq)},
+    {6, "REDO", "SHIFT + UNDO", Act::Redo, kAllModes, kNoGo},
+    {6, "AUTO REC", "CLIP: EDIT + LAUNCH 1", Act::AutoRec, M(Mode::Clip), G(Mode::Clip)},
+    {6, "AUTO CLEAR", "CLIP: DELETE + LAUNCH 2", Act::AutoClear, M(Mode::Clip), G(Mode::Clip)},
+    {6, "MACRO LEARN", "SHIFT + KNOBS", Act::MacroLearn, kAllModes, kNoGo},
+    {6, "AUTO MACROS", "COPY + KNOBS", Act::MacroAuto, kAllModes, kNoGo},
+    {6, "TEMPO RAMP", "hold TAP + jog push", Act::TempoRamp, kAllModes, kNoGo},
+    {3, "CHAIN REMOVE", "NAVIGATE: DELETE + slot pad", Act::NavDelete, M(Mode::Navigate), G(Mode::Navigate)},
+    {3, "CHAIN JUMP", "NAVIGATE: SHIFT + slot pad", Act::NavNow, M(Mode::Navigate), G(Mode::Navigate)},
+    {1, "FX TYPE", "hold Q1 on an FX bank + pad", Act::FxPick, kAllModes, kNoGo},
+    {2, "SAMPLE FILES", "SHIFT + LOAD, then RIGHT", Act::BrowseIn, kAllModes, kNoGo},
+    {2, "LOOP UNDO", "MASTER: pad 28; SHIFT: redo", Act::InLoopUndo, M(Mode::Master), G(Mode::Master)},
+    {5, "LOCK", "CLIP / MASTER, pad 21", Act::LockPad, M(Mode::Clip) | M(Mode::Master), G(Mode::Master)},
+    {5, "CUE", "SHIFT + SOLO", Act::SoloCueMode, kAllModes, kNoGo},
+    {5, "XFADE SIDE", "hold ASSIGN A / B + TRACK n", Act::TrackSide, kAllModes, kNoGo},
+    {6, "CLEAR KNOB", "DELETE + touch a Q-Link", Act::MacroClear, kAllModes, kNoGo},
+    // PROJECT
+    {7, "SAVE AS", "SHIFT + SAVE", Act::ProjectSaveAs, kAllModes, kNoGo},
+    {7, "SET LIST ADD", "MENU, PROJECTS: COPY + pad", Act::SetListAdd, M(Mode::Menu), G(Mode::Menu)},
+    {7, "SET LIST REMOVE", "MENU, SET LIST: DELETE + pad", Act::SetListRemove, M(Mode::Menu), G(Mode::Menu)},
+    {7, "MUTE STATES", "MIXER: SHIFT / EDIT + pad 1-8", Act::MuteStatePad, M(Mode::Mixer), G(Mode::Mixer)},
 };
+// Bound actions that FIND does not list, so a new binding without a row fails tests/test_ui_find.cpp:
+// the modifiers and mode buttons themselves, the jog and Q-Link plumbing, the pads that only make
+// notes or steps, the held-only gestures the panel's hints already name while they are held, and
+// the confirmations of an action that has its own row. Everything else belongs in kEntries.
+inline constexpr Act kNotListed[] = {
+    // printed buttons and modifiers
+    Act::ModeStepSeq, Act::ModeMatrix, Act::ModeNote, Act::ModeClip, Act::ModeMixer, Act::ModeMaster,
+    Act::ModeMenu, Act::ModeNavigate, Act::ModShift, Act::ModDelete, Act::ModCopy, Act::ModSelect,
+    Act::AssignButton, Act::KnobsNext, Act::Play, Act::PlayFromTop, Act::Stop, Act::StopReset, Act::Tap,
+    Act::TempoTurn, Act::ScreenStep, Act::ArrowJump, Act::JogTurn, Act::JogPush, Act::QlinkTouch,
+    Act::QlinkReset, Act::TrackTurn, Act::SceneTurn,
+    // pads that make steps, notes, levels or XY moves (the pad map names them)
+    Act::StepPad, Act::StepSelect, Act::StepPage, Act::KeyPad, Act::MatrixPad, Act::MatrixClear,
+    Act::DrumPad, Act::XyPad, Act::LevelPad, Act::NavPad, Act::PatternHold,
+    // variants of a listed function (SHIFT, latch, ALL, again) and their sub-pages
+    Act::FillLatch, Act::KillLatch, Act::PerfLatch, Act::PerfShapeTurn, Act::ArpTurn, Act::RollRate,
+    Act::RepeatPitch, Act::RepeatWalk, Act::MutateAll, Act::Gen, Act::GenAll, Act::VaryRevert,
+    Act::VaryTurn, Act::LockClear, Act::MuteStateStore, Act::MuteStateClear, Act::InLoopRedo,
+    Act::InLoopMute, Act::SampleEditApply, Act::GenPad, Act::GenLaunch, Act::GenBank,
+    // the browser's and the FX picker's own keys, shown on their pages
+    Act::PresetJog, Act::PresetKeep, Act::PresetCancel, Act::BrowseBack, Act::FxSave, Act::FxStep,
+    Act::VizKind, Act::VizLeave,
+};
+constexpr bool in_entries(Act a) {
+    for (const Entry& e : kEntries) if (e.act == a) return true;
+    return false;
+}
+constexpr bool listed(Act a) {
+    if (in_entries(a)) return true;
+    for (Act n : kNotListed) if (n == a) return true;
+    return false;
+}
 constexpr int kEntryCount = int(sizeof kEntries / sizeof kEntries[0]);
 constexpr int kMasterCat = 4;
 

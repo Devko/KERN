@@ -7,6 +7,7 @@
 #include <new>
 #include <cstring>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #include <vector>
 
@@ -456,6 +457,107 @@ void test_audition() {
 
 }  // namespace
 
+// WG1: a sample file to Trash, or under a new name. A file the project plays, a folder and a stale list are
+// refused; nothing is erased.
+void test_file_manage() {
+    char dir[] = "/tmp/kern-filemanage-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    Storage st;
+    st.init(dir);
+    char p[700];
+    std::snprintf(p, sizeof p, "%s/Samples/Rhodes", dir);
+    CHECK(::mkdir(p, 0755) == 0);
+    const std::vector<uint8_t> w = wav16(2000);
+    for (const char* f : {"Samples/Rhodes/a.wav", "Samples/Rhodes/b.wav", "Samples/break.WAV"}) {
+        std::snprintf(p, sizeof p, "%s/%s", dir, f);
+        write_file(p, w);
+    }
+    auto exists = [&](const char* rel) {
+        std::snprintf(p, sizeof p, "%s/%s", dir, rel);
+        struct stat sb;
+        return ::stat(p, &sb) == 0;
+    };
+    Engine* e = make_engine(false);
+    static EngineView v;
+    auto serve = [&]() {
+        run_blocks(*e, 1);
+        while (st.sample_poll(*e)) {}
+        run_blocks(*e, 2);
+        e->build_view(v);
+    };
+    auto name = [&](const char* n) {
+        char buf[24] = {};
+        std::snprintf(buf, sizeof buf, "%s", n);
+        for (int k = 0; k < 3; ++k) {
+            Command c{};
+            c.type = Cmd::PresetName;
+            c.a = int16_t(k);
+            std::memcpy(&c.b, buf + 8 * k, 4);
+            std::memcpy(&c.f, buf + 8 * k + 4, 4);
+            e->command(c);
+        }
+    };
+    serve();
+    e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Sampler)));
+    run_blocks(*e, 2);
+    const int brk = find_entry(v, "break.WAV");
+    e->command(cmd(Cmd::SampleAssign, 0, 0, brk, -1, int32_t(v.sample_gen)));
+    serve();
+    CHECK(v.sample_nzones == 1);
+    // In use: refused, both ways. A folder too. A stale list.
+    e->command(cmd(Cmd::SampleDelete, 0, 0, brk, 0, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strstr(v.toast, "in use") != nullptr && exists("Samples/break.WAV"));
+    name("NEW");
+    e->command(cmd(Cmd::SampleRename, 0, 0, brk, 0, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strstr(v.toast, "in use") != nullptr && exists("Samples/break.WAV") && !exists("Samples/NEW.WAV"));
+    e->command(cmd(Cmd::SampleDelete, 0, 0, find_entry(v, "Rhodes"), 0, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strstr(v.toast, "Folders stay") != nullptr);
+    e->command(cmd(Cmd::SampleDelete, 0, 0, brk, 0, int32_t(v.sample_gen + 5)));
+    serve();
+    CHECK(std::strstr(v.toast, "List changed") != nullptr);
+    // Into Rhodes: delete a.wav (to Trash/Samples/Rhodes), rename b.wav.
+    e->command(cmd(Cmd::SampleBrowse, 0, 0, find_entry(v, "Rhodes"), 1, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strcmp(v.sample_dir, "Rhodes") == 0 && v.sample_count == 2);
+    e->command(cmd(Cmd::SampleDelete, 0, 0, find_entry(v, "a.wav"), 0, int32_t(v.sample_gen)));
+    serve();
+    std::printf("delete: \"%s\"\n", v.toast);
+    CHECK(std::strstr(v.toast, "moved to Trash") != nullptr);
+    CHECK(!exists("Samples/Rhodes/a.wav") && v.sample_count == 1 && std::strcmp(v.sample[0].name, "b.wav") == 0);
+    // Moved, never erased: Trash/Samples/Rhodes/a <stamp>.wav holds the bytes.
+    std::snprintf(p, sizeof p, "%s/Trash/Samples/Rhodes", dir);
+    int trashed = 0;
+    if (DIR* d = opendir(p)) {
+        while (const dirent* de = readdir(d)) trashed += std::strncmp(de->d_name, "a ", 2) == 0 && std::strstr(de->d_name, ".wav") != nullptr;
+        closedir(d);
+    }
+    CHECK(trashed == 1);
+    name("LEAD KEYS");
+    e->command(cmd(Cmd::SampleRename, 0, 0, find_entry(v, "b.wav"), 0, int32_t(v.sample_gen)));
+    serve();
+    std::printf("rename: \"%s\"\n", v.toast);
+    CHECK(std::strstr(v.toast, "Renamed to LEAD KEYS.wav") != nullptr);
+    CHECK(!exists("Samples/Rhodes/b.wav") && exists("Samples/Rhodes/LEAD KEYS.wav") && v.sample_count == 1);
+    // A name that is taken keeps both files.
+    std::snprintf(p, sizeof p, "%s/Samples/Rhodes/TAKEN.wav", dir);
+    write_file(p, w);
+    e->command(cmd(Cmd::SampleBrowse, 0, 0, 0, 0));
+    serve();
+    name("TAKEN");
+    e->command(cmd(Cmd::SampleRename, 0, 0, find_entry(v, "LEAD KEYS.wav"), 0, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strstr(v.toast, "exists") != nullptr && exists("Samples/Rhodes/LEAD KEYS.wav"));
+    // A name the card cannot hold: refused before storage.
+    name("A/B");
+    e->command(cmd(Cmd::SampleRename, 0, 0, find_entry(v, "LEAD KEYS.wav"), 0, int32_t(v.sample_gen)));
+    serve();
+    CHECK(std::strstr(v.toast, "Name not allowed") != nullptr);
+    delete e;
+}
+
 int main() {
     test_table();
     test_file();
@@ -463,5 +565,6 @@ int main() {
     test_undo_ring();
     test_browse_assign();
     test_audition();
+    test_file_manage();
     return finish("test_engine_samples");
 }

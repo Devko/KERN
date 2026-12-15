@@ -221,6 +221,42 @@ void test_project_ops() {
     CHECK(std::strcmp(v->toast, "The open project stays") == 0);
     CHECK(v->proj_count == 3);
 
+    // WG2: rename. A name that exists, an invalid one and a stale list change nothing; a free name moves the
+    // folder, the open project (PROJECT 01) keeps being open under it, and a set list entry follows.
+    round_trip(*e, *st, cmd(Cmd::SetListAppend, 0, 0, 0, find(*v, "OTHER"), int32_t(v->proj_gen)), *v);
+    while (st->poll(*e)) {}   // the set list's read-ahead of the entry
+    run_blocks(*e, 40);
+    e->build_view(*v);
+    const int other = find(*v, "OTHER");
+    send_name(*e, "live set");
+    round_trip(*e, *st, cmd(Cmd::ProjectRename, 0, 0, 0, other, int32_t(v->proj_gen)), *v);
+    CHECK(std::strcmp(v->toast, "live set exists already") == 0 && find(*v, "OTHER") >= 0);
+    send_name(*e, "a/b");
+    e->command(cmd(Cmd::ProjectRename, 0, 0, 0, other, int32_t(v->proj_gen)));
+    run_blocks(*e, 1);
+    e->build_view(*v);
+    CHECK(std::strcmp(v->toast, "Name not allowed") == 0);
+    send_name(*e, "SECOND");
+    round_trip(*e, *st, cmd(Cmd::ProjectRename, 0, 0, 0, other, int32_t(stale)), *v);
+    CHECK(std::strcmp(v->toast, "List changed, try again") == 0 && find(*v, "OTHER") >= 0);
+    round_trip(*e, *st, cmd(Cmd::ProjectRename, 0, 0, 0, other, int32_t(v->proj_gen)), *v);
+    CHECK(std::strcmp(v->toast, "Renamed to SECOND") == 0);
+    CHECK(find(*v, "OTHER") < 0 && find(*v, "SECOND") >= 0 && v->proj_count == 3);
+    CHECK(v->setlist_count == 1 && std::strcmp(v->setlist_name[0], "SECOND") == 0);
+    CHECK(std::strcmp(v->project_name, "PROJECT 01") == 0);
+    while (st->poll(*e)) {}   // the read-ahead of the renamed set list entry
+    run_blocks(*e, 40);
+    send_name(*e, "TODAY");
+    round_trip(*e, *st, cmd(Cmd::ProjectRename, 0, 0, 0, v->proj_current, int32_t(v->proj_gen)), *v);
+    CHECK(std::strcmp(v->project_name, "TODAY") == 0 && v->proj_current >= 0 && std::strcmp(v->proj[v->proj_current].name, "TODAY") == 0);
+    CHECK(find(*v, "PROJECT 01") < 0 && v->project_dirty == 0);
+    round_trip(*e, *st, cmd(Cmd::ProjectSave), *v);   // saves into the renamed folder, not a new one
+    CHECK(v->proj_count == 3 && std::strcmp(v->project_name, "TODAY") == 0);
+    round_trip(*e, *st, cmd(Cmd::SetListRemove, 0, 0, 0, 0), *v);   // the set list is not under test below
+    while (st->poll(*e)) {}
+    run_blocks(*e, 40);
+    e->build_view(*v);
+
     // Load LIVE SET back (133 BPM), then a new empty project, then the demo as a new project.
     live = find(*v, "LIVE SET");
     round_trip(*e, *st, cmd(Cmd::ProjectLoad, 0, 0, 0, live, int32_t(v->proj_gen)), *v);
@@ -233,14 +269,14 @@ void test_project_ops() {
         return n;
     };
     round_trip(*e, *st, cmd(Cmd::ProjectNew), *v);
-    CHECK(std::strcmp(v->project_name, "PROJECT 02") == 0);
+    CHECK(std::strcmp(v->project_name, "PROJECT 01") == 0);
     CHECK(e->project().bpm != 133.0f && v->proj_count == 4);
     CHECK(trigs(e->project()) == 0);   // NEW is empty
-    CHECK(std::strcmp(v->toast, "New empty project PROJECT 02") == 0);
+    CHECK(std::strcmp(v->toast, "New empty project PROJECT 01") == 0);
     round_trip(*e, *st, cmd(Cmd::ProjectNew, 0, 0, 0, 1), *v);
-    CHECK(std::strcmp(v->project_name, "PROJECT 03") == 0 && v->proj_count == 5);
+    CHECK(std::strcmp(v->project_name, "PROJECT 02") == 0 && v->proj_count == 5);
     CHECK(trigs(e->project()) > 0);    // the demo has its patterns
-    CHECK(std::strcmp(v->toast, "Demo opened as PROJECT 03") == 0);
+    CHECK(std::strcmp(v->toast, "Demo opened as PROJECT 02") == 0);
 
     delete v;
     delete st;

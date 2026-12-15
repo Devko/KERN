@@ -142,7 +142,10 @@ private:
     bool index_name(int index, uint32_t gen, char* out) const;
     void read_session();
     void write_session();
-    void scan(Engine& e);                          // rebuild and publish the list
+    // Rebuild and publish the list. quiet (a Rescan from a page opening): nothing changed on the
+    // card, so nothing is published and the list's generation stays (no cascade, no cursor drift);
+    // set_same: the set list was not changed by the same Rescan.
+    void scan(Engine& e, bool quiet = false, bool set_same = false);
     void fill_entry(const char* name, const char* path, ProjectEntry& out);
     void forget(const char* name);                 // a file we wrote: its cached entry is stale
     // Presets (storage_presets.cpp): scan, save, rename, delete; publishes Engine::preset_list.
@@ -168,6 +171,7 @@ private:
     // An assign's file (one zone) or folder (its files as zones) into res (storage_samples.cpp).
     void assign_into(Engine& e, const char* root, const char* path, bool dir, SampleResult& res, SampleLoad& why);
     void sample_edit(Engine& e, const char* root, const StorageRequest& req);   // storage_sample_edit.cpp
+    void sample_file(Engine& e, const char* root, const StorageRequest& req);   // SampleDelete / SampleRename (WG1)
     int missing_samples_ = 0;
     bool lacked_room_ = false;                     // resolve_samples(.., false) found no room
     bool factory_samples_ = false;                 // set_factory_samples; cleared once installed
@@ -182,6 +186,7 @@ private:
     SampleListData* slist_ = nullptr;             // the sample folder being browsed (storage_samples.cpp)
     char names_[kScanMax][kProjectNameLen] = {};  // every project, newest first
     int nnames_ = 0;
+    bool set_same_ = false;                       // the last Rescan left the set list as it was
     // session
     char cur_[kProjectNameLen] = {};
     bool dirty_ = false;

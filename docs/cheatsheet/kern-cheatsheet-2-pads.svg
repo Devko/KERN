@@ -767,13 +767,13 @@
 <rect x="846.0" y="576.0" width="23.0" height="23.0" rx="3" fill="#eeeeee" stroke="#8a96a3" stroke-width="0.7"/>
 <rect x="872.0" y="576.0" width="23.0" height="23.0" rx="3" fill="#eeeeee" stroke="#8a96a3" stroke-width="0.7"/>
 <rect x="898.0" y="576.0" width="23.0" height="23.0" rx="3" fill="#eeeeee" stroke="#8a96a3" stroke-width="0.7"/>
-<text x="716.0" y="611.5" font-size="9.4" fill="#111111" text-anchor="start">rows 1-4: chain slots (UP / DOWN: 33-64), tap = jump at the end; SHIFT:</text>
-<text x="716.0" y="622.9" font-size="9.4" fill="#111111" text-anchor="start">now</text>
-<text x="716.0" y="634.4" font-size="9.4" fill="#111111" text-anchor="start">rows 5-6: patterns (LEFT / RIGHT: bank), tap = queue</text>
-<text x="716.0" y="645.9" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">NAVIGATE (or COPY) + pattern: append; slot + Q-Links: its</tspan></text>
-<text x="716.0" y="657.3" font-size="9.4" fill="#111111" text-anchor="start">song section</text>
-<text x="716.0" y="668.8" font-size="9.4"><tspan font-weight="700" fill="#2f7d32">EDIT </tspan><tspan fill="#111111">+ slot: capture the section; DELETE: remove; CHAIN ON: clear</tspan></text>
-<text x="716.0" y="680.3" font-size="9.4" fill="#111111" text-anchor="start">(twice)</text>
+<text x="716.0" y="611.5" font-size="9.4" fill="#111111" text-anchor="start">rows 1-4: slots (UP 1-32, DOWN 33-64), tap = jump</text>
+<text x="716.0" y="622.9" font-size="9.4" fill="#111111" text-anchor="start">rows 5-6: patterns (LEFT / RIGHT: bank), tap = queue</text>
+<text x="716.0" y="634.4" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">NAVIGATE or COPY + pattern: append at the end</tspan></text>
+<text x="716.0" y="645.9" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">a slot + pattern: put it there (empty: the end)</tspan></text>
+<text x="716.0" y="657.3" font-size="9.4"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">a slot + COPY + pattern: insert; + Q-Links: section</tspan></text>
+<text x="716.0" y="668.8" font-size="9.4"><tspan font-weight="700" fill="#2f7d32">EDIT </tspan><tspan fill="#111111">+ slot: capture its section</tspan></text>
+<text x="716.0" y="680.3" font-size="9.4"><tspan font-weight="700" fill="#c0262d">DELETE </tspan><tspan fill="#111111">+ slot: remove; + CHAIN ON twice: clear the song</tspan></text>
 <text x="1062.0" y="386.0" font-size="13" font-weight="700" fill="#111111" text-anchor="start">XYFX (SHIFT + NAVIGATE)</text>
 <rect x="1062.0" y="394.0" width="23.0" height="23.0" rx="3" fill="#d4ecec" stroke="#8a96a3" stroke-width="0.7"/>
 <text x="1073.5" y="403.5" font-size="7" fill="#222" text-anchor="middle">Y</text>

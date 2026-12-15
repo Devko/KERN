@@ -276,7 +276,7 @@ void Engine::boundary_switch() {
     chain_land(slot);   // SQ7: its repeats and the state it sets
 }
 
-void Engine::chain_edit(int op, int a, int b) {
+void Engine::chain_edit(int op, int a, int b, int param) {
     Project& p = *live_;
     const ChainState before = chain_state(p);
     const SongAuto auto_before = p.song_auto;   // SQ14: the lines follow the slots
@@ -302,9 +302,23 @@ void Engine::chain_edit(int op, int a, int b) {
             chain_rep_left_ = 0;
             break;
         case Cmd::ChainSet:
-            if (a >= 0 && a < p.chain_len && b >= 0 && b < kPatternSlots && p.chain[a] != b) {
-                p.chain[a] = uint8_t(b);
-                changed = true;
+            if (param == 1) {   // insert before slot a (at or past the end: append)
+                const int at = a < p.chain_len ? a : p.chain_len;
+                changed = a >= 0 && chain_insert(p, at, b);
+                if (!changed && a >= 0 && p.chain_len >= kChainLen) toast("Chain full: %d slots", kChainLen);
+                if (changed && at < p.chain_len - 1) {   // a slot went in before the others: they moved up
+                    auto_slot_inserted(p.song_auto, at);
+                    if (chain_pos_ >= at) chain_pos_++;
+                    if (chain_jump_ >= at) chain_jump_++;
+                }
+            } else if (a >= 0 && b >= 0 && b < kPatternSlots) {
+                if (a >= p.chain_len) {   // the slot after the last (or past it): the chain grows
+                    changed = chain_append(p, b);
+                    if (!changed) toast("Chain full: %d slots", kChainLen);
+                } else if (p.chain[a] != b) {
+                    p.chain[a] = uint8_t(b);   // the slot keeps its section
+                    changed = true;
+                }
             }
             break;
         default: break;
@@ -535,7 +549,7 @@ void Engine::perf_command(const Command& c) {
         case Cmd::ChainAppend:
         case Cmd::ChainDelete:
         case Cmd::ChainClear:
-        case Cmd::ChainSet: chain_edit(int(c.type), c.a, int(c.b)); break;
+        case Cmd::ChainSet: chain_edit(int(c.type), c.a, int(c.b), c.param); break;
         case Cmd::ChainJump:
             if (c.a >= 0 && c.a < p.chain_len) {
                 if (!playing_ || c.b == 1) {

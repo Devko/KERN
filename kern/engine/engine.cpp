@@ -448,6 +448,7 @@ void Engine::command(const Command& c) {
         case Cmd::FavMachine: case Cmd::FavPreset: break;
         case Cmd::Resample: case Cmd::ResampleSet: case Cmd::SetTrackName: break;
         case Cmd::SampleEdit: case Cmd::SampleEditSet: break;   // the result marks its own edit (sample_edit.cpp)
+        case Cmd::SampleDelete: case Cmd::SampleRename: break;   // WG1: a file of the card, not the project
         case Cmd::Song: break;   // WM3-WM5: what it changes (a pattern, a section) dirties on its own
         case Cmd::ClipLaunch: case Cmd::FollowSet: break;   // LV37: no track's resolve input
         default: resolve_dirty(); break;
@@ -866,7 +867,7 @@ void Engine::handle(const Command& c) {
             toast("Start in: %s", start_clip_ ? "CLIP" : "STEP SEQ");
             return;
         case Cmd::ProjectName: case Cmd::ProjectSave: case Cmd::ProjectSaveAs: case Cmd::ProjectLoad:
-        case Cmd::ProjectNew: case Cmd::ProjectDuplicate: case Cmd::ProjectDelete: case Cmd::ProjectRecover:
+        case Cmd::ProjectNew: case Cmd::ProjectDuplicate: case Cmd::ProjectDelete: case Cmd::ProjectRename: case Cmd::ProjectRecover:
         case Cmd::ProjectRescan: case Cmd::ProjectCancel:   // (ProjectCancel reached no one before LV23)
             project_command(c); return;   // projects (storage_engine.cpp)
         case Cmd::SetListNext: case Cmd::SetListGo: case Cmd::SetListAppend: case Cmd::SetListRemove:
@@ -876,6 +877,7 @@ void Engine::handle(const Command& c) {
         case Cmd::PresetSave: case Cmd::PresetRename: case Cmd::PresetDelete: case Cmd::PresetRescan:
             preset_command(c); return;   // presets (storage_presets.cpp): marks its own edits
         case Cmd::SampleBrowse: case Cmd::SampleAssign: case Cmd::SampleClear: case Cmd::SampleAudition: case Cmd::RackPad: case Cmd::RackSplit:
+        case Cmd::SampleDelete: case Cmd::SampleRename:
             sample_command(c); return;   // samples (samples_engine.cpp): marks its own edits
         case Cmd::SampleEdit: case Cmd::SampleEditSet: sample_edit_command(c); return;   // sample_edit.cpp
         case Cmd::BrowseMachine:   // the machine browser (storage_presets.cpp, 14 MR6): marks its own edits

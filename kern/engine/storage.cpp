@@ -494,7 +494,9 @@ void Storage::fill_entry(const char* name, const char* path, ProjectEntry& out) 
 
 // Lists Projects/, newest first. Unchanged files (same mtime and size) keep their cached entry,
 // so a rescan after a save reads one file, not all of them.
-void Storage::scan(Engine& e) {
+void Storage::scan(Engine& e, bool quiet, bool set_same) {
+    static ProjectListData before;   // storage thread only: the list as published, for a quiet rescan
+    if (quiet) before = *list_;
     char base[512];
     std::snprintf(base, sizeof base, "%s/Projects", dir_);
     struct Found {
@@ -556,6 +558,15 @@ void Storage::scan(Engine& e) {
     L.recovery = recovery_;
     L.recovery_time = recovery_time_;
     scan_templates(L);
+    if (quiet) {   // the same list as before: keep its generation and publish nothing
+        const uint32_t gen = L.gen;
+        before.gen = gen;
+        if (std::memcmp(&before, &L, sizeof L) == 0) {
+            L.gen = gen - 1;
+            if (!set_same) setlist_publish(e);
+            return;
+        }
+    }
     e.project_list.write(L);
     setlist_publish(e);   // missing entries follow the folders
 }
@@ -778,7 +789,7 @@ bool Storage::poll(Engine& e) {
     res.flag = req.flag;
     res.slot = req.slot;
     char path[512];
-    bool ok = false, rescan = false;
+    bool ok = false, rescan = false, quiet_scan = false;
     uint8_t err = 0;
     char name[kProjectNameLen];
     copy_name(name, req.name);
@@ -789,6 +800,8 @@ bool Storage::poll(Engine& e) {
     case StorageOp::SampleAudition:
     case StorageOp::SampleAssignPath:
     case StorageOp::SampleEdit:
+    case StorageOp::SampleDelete:
+    case StorageOp::SampleRename:
         break;   // on Engine::to_samples (storage_samples.cpp), never here
     case StorageOp::Save:
     case StorageOp::Load:
@@ -905,6 +918,35 @@ bool Storage::poll(Engine& e) {
         rescan = true;
         break;
     }
+    case StorageOp::ProjRename: {   // WG2
+        char old[kProjectNameLen];
+        if (!index_name(req.index, req.gen, old)) { err = uint8_t(StorageErr::Stale); break; }
+        char to[kProjectNameLen];
+        copy_name(to, req.name);
+        copy_name(name, to);
+        if (!project_name_valid(to)) { err = uint8_t(StorageErr::Name); break; }
+        const bool case_only = strcasecmp(old, to) == 0;
+        if (std::strcmp(old, to) == 0 || (!case_only && name_taken(to))) { err = uint8_t(StorageErr::Exists); break; }
+        char from[512], dst[512];
+        std::snprintf(from, sizeof from, "%s/Projects/%.23s", dir_, old);
+        std::snprintf(dst, sizeof dst, "%s/Projects/%.23s", dir_, to);
+        ok = ::rename(from, dst) == 0;
+        if (!ok) { err = uint8_t(StorageErr::Io); break; }
+        forget(old);
+        const bool open = cur_[0] && strcasecmp(cur_, old) == 0;
+        if (open) {
+            copy_name(cur_, to);
+            write_session();
+        }
+        res.slot = open ? 1 : 0;
+        SetList& S = *set_;
+        bool moved = false;
+        for (int i = 0; i < S.count; i++)
+            if (strcasecmp(S.name[i], old) == 0) { copy_name(S.name[i], to); moved = true; }
+        rescan = true;
+        if (moved) write_setlist();
+        break;
+    }
     case StorageOp::ProjDelete: {
         char open_name[kProjectNameLen];
         copy_name(open_name, req.name);
@@ -949,12 +991,18 @@ bool Storage::poll(Engine& e) {
         break;
     case StorageOp::Opened:
         break;   // answered above, without a result
-    case StorageOp::Rescan:
+    case StorageOp::Rescan: {
+        // A page opening asks too (the panel's MENU, the screen's tabs): a PC copy onto the card
+        // shows without a restart. Nothing new on the card: nothing is published (quiet).
+        const SetList before = *set_;
         read_setlist();   // a set list written on a PC since (LV23)
         setlist_follow(-1);
+        set_same_ = std::memcmp(&before, set_, sizeof before) == 0;
         ok = true;
         rescan = true;
+        quiet_scan = true;
         break;
+    }
     case StorageOp::Preload: {   // the set list's next entry, read ahead into its own buffer (LV23)
         uint32_t t = 0;
         ok = project_name_valid(name) && load_project(e.preload_project(), name, t);
@@ -995,7 +1043,7 @@ bool Storage::poll(Engine& e) {
         ok = preset_op(e, req, err, name);
         break;
     }
-    if (rescan) scan(e);
+    if (rescan) scan(e, quiet_scan, quiet_scan && set_same_);
     res.ok = uint8_t(ok);
     res.err = StorageErr(err);
     copy_name(res.name, name);

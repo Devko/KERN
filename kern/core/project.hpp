@@ -534,6 +534,7 @@ int arp_cycle(const uint8_t* notes, int count, int mode, int octaves, uint8_t* o
 // Chain helpers.
 bool chain_append(Project& p, int pattern);
 bool chain_delete(Project& p, int slot);
+bool chain_insert(Project& p, int slot, int pattern);   // before `slot` (later slots and their sections move up)
 
 // Pattern identity defaults: slot name ("A1"), colour 5p mod 16 (as the track palette's cycle).
 void pattern_identity_default(Project& p, int pattern);

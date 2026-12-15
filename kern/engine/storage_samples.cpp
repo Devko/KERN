@@ -2,6 +2,7 @@
 // project's samples are loaded into the bank before the project plays; the folder list of
 // KERN-DATA/Samples/ and the files an assign loads (Engine::to_samples / from_samples).
 #include <cstdio>
+#include <strings.h>
 #include <cstring>
 
 #include <ctime>
@@ -147,6 +148,10 @@ bool Storage::sample_poll(Engine& e) {
         delete res;
         return true;
     }
+    if (req.op == StorageOp::SampleDelete || req.op == StorageOp::SampleRename) {   // WG1
+        sample_file(e, root, req);
+        return true;
+    }
     if (req.op == StorageOp::SampleEdit) {   // SAMPLE EDIT (storage_sample_edit.cpp)
         sample_edit(e, root, req);
         return true;
@@ -207,6 +212,80 @@ bool Storage::sample_poll(Engine& e) {
     push_result(e, *res);
     delete res;
     return true;
+}
+
+// WG1: a file of the browsed folder moves to Trash/Samples/<folder>/<name> <stamp>.<ext> (never erased), or
+// is renamed in place. The folder list is read again and published either way; the answer is a SampleResult
+// (audition 4 delete, 5 rename). The engine already refused folders and files the project plays.
+void Storage::sample_file(Engine& e, const char* root, const StorageRequest& req) {
+    SampleListData& L = *slist_;
+    const bool ren = req.op == StorageOp::SampleRename;
+    SampleResult* res = new SampleResult();
+    res->audition = ren ? 5 : 4;
+    res->zone = -1;
+    if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & kSampleEntryDir)) {
+        res->err = 255;
+        push_result(e, *res);
+        delete res;
+        return;
+    }
+    const SampleEntry en = L.e[req.index];
+    std::snprintf(res->what, sizeof res->what, "%s", en.name);
+    char rel[kSamplePathLen], from[700], to[900];
+    join(rel, L.dir, en.name);
+    std::snprintf(from, sizeof from, "%s/%s", root, rel);
+    const char* dot = std::strrchr(en.name, '.');
+    const char* ext = dot ? dot : ".wav";
+    const size_t stem = dot ? size_t(dot - en.name) : std::strlen(en.name);
+    bool ok = false;
+    struct stat st;
+    if (ren) {
+        char nn[kProjectNameLen + 8];
+        std::snprintf(nn, sizeof nn, "%.*s%s", kProjectNameLen - 1, req.name, ext);
+        std::snprintf(res->what, sizeof res->what, "%s", nn);
+        char nrel[kSamplePathLen];
+        join(nrel, L.dir, nn);
+        std::snprintf(to, sizeof to, "%s/%s", root, nrel);
+        if (::stat(to, &st) == 0 && strcasecmp(nn, en.name) != 0) res->err = 2;   // exists
+        else ok = ::rename(from, to) == 0;
+    } else {
+        auto mk = [&](const char* path) { ::mkdir(path, 0777); };
+        char d[900];
+        std::snprintf(d, sizeof d, "%s/Trash", dir_);
+        mk(d);
+        std::snprintf(d, sizeof d, "%s/Trash/Samples", dir_);
+        mk(d);
+        for (const char* s = L.dir; *s;) {   // one level at a time: Trash/Samples/DRUMS, .../808 KIT
+            const char* slash = std::strchr(s, '/');
+            const size_t n = slash ? size_t(slash - s) : std::strlen(s);
+            std::snprintf(d + std::strlen(d), sizeof d - std::strlen(d), "/%.*s", int(n), s);
+            mk(d);
+            s += n + (slash ? 1 : 0);
+        }
+        char stamp[32];
+        const time_t now = std::time(nullptr);
+        struct tm tmv;
+        localtime_r(&now, &tmv);
+        std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &tmv);
+        for (int k = 1; k < 100; k++) {
+            if (k == 1) std::snprintf(to, sizeof to, "%s/%.*s %s%s", d, int(stem), en.name, stamp, ext);
+            else std::snprintf(to, sizeof to, "%s/%.*s %s %d%s", d, int(stem), en.name, stamp, k, ext);
+            if (::stat(to, &st) != 0) break;
+        }
+        ok = ::rename(from, to) == 0;
+    }
+    res->ok = ok ? 1 : 0;
+    if (!ok && res->err == 0) res->err = 1;
+    if (ok) {   // the folder as it is now
+        char dir[kSamplePathLen];
+        std::snprintf(dir, sizeof dir, "%s", L.dir);
+        sample_list_read(root, dir, L);
+        L.gen++;
+        if (L.gen == 0) L.gen = 1;
+        e.sample_list.write(L);
+    }
+    push_result(e, *res);
+    delete res;
 }
 
 // A file as one zone (all keys, all velocities, its own root), or a folder's files as zones (15 §2,

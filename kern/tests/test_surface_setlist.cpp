@@ -130,7 +130,7 @@ void test_page() {
     r.tap(pad(4));   // pad 5: SET LIST
     r.render();
     CHECK(r.sv.menu_page == 4 && r.sv.setlist_cursor == 0);   // on the open project's entry
-    CHECK(r.cmds.empty());
+    CHECK(r.count(Cmd::ProjectRescan) == 2 && r.cmds.size() == 2);   // MENU opening and SET LIST read the card again, nothing else
     // Pads: the open entry white-blended and bright, the missing one dim red, empty rows faint.
     const Rgb open = r.out.pads[kRow2 + 0], gone = r.out.pads[kRow2 + 2];
     CHECK(gone.r > 2 * gone.g && gone.r > 2 * gone.b && r.sum(kRow2 + 2) < r.sum(kRow2 + 3));
@@ -218,7 +218,7 @@ void test_jog() {
     r.jog(1);
     r.jog(1);
     r.render();
-    CHECK(r.sv.setlist_cursor == 2 && r.cmds.empty());
+    CHECK(r.sv.setlist_cursor == 2 && r.cmds.size() == size_t(r.count(Cmd::ProjectRescan)));
     r.jog(5);   // clamped
     r.render();
     CHECK(r.sv.setlist_cursor == 3);

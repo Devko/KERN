@@ -150,10 +150,11 @@ PAD35 | press | - | CLIP,MASTER | EUCLID | EUCLID on the selected track; held + 
 PAD35 | press | SHIFT | CLIP,MASTER | EUCLID | EUCLID: add the hits to the trigs there
 PAD7..PAD56 colsC0 | press | - | CLIP,MASTER | performance effect | effect while held (glides in)
 PAD7..PAD56 colsC0 | press | SHIFT | CLIP,MASTER | performance effect latch | latch the effect (again: off)
-PAD1..PAD64 | press | - | NAVIGATE | chain slot / pattern | slot: jump at the end; pattern: queue / append
+PAD1..PAD64 | press | - | NAVIGATE | chain slot / pattern | slot: jump at the end (hold: put patterns there); pattern: queue / append
 PAD1..PAD64 | press | SHIFT | NAVIGATE | chain jump now | jump to the slot now
 PAD1..PAD64 | press | DELETE | NAVIGATE | chain remove slot | remove the slot; chain pad: clear
-PAD33..PAD48 | press | COPY | NAVIGATE | chain slot / pattern | pattern: append to the chain
+PAD33..PAD48 | press | COPY | NAVIGATE | chain slot / pattern | pattern: append to the chain; a slot held: insert before it
+PAD33..PAD48 | press | hold chain slot | NAVIGATE | chain slot / pattern | pattern: into the slot (COPY: before it)
 PAD1..PAD32 | press | EDIT | NAVIGATE | song section capture | slot's section: the state now
 PAD1..PAD64 | press | - | XYFX | XY | XY: hold = momentary, tap = latch
 PAD1 | press | - | MASTER | jam recording | JAM REC: record the set to the card

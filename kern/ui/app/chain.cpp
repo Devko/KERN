@@ -101,7 +101,7 @@ public:
         if (scroll_.step(f.dt)) f.keep_alive();
         if (land_.step(f.dt)) f.keep_alive();
         if (f.now - land_t_ < 0.7) f.keep_alive();
-        edit_.set(m.sv.chain_edit ? 1.f : 0.f);
+        edit_.set(m.sv.chain_edit || held_empty(m) ? 1.f : 0.f);   // the end slot shows where a pattern lands
         if (edit_.step(f.dt)) f.keep_alive();
         if (len != len_) {
             if (len > len_ && len_ >= 0) { grow_t_ = f.now; }
@@ -228,7 +228,9 @@ public:
                     g.rrect_stroke(win.x, win.y, win.w, win.h, T.r14, T.sw2, hex(T.light, 0.92f));
                     win.x = std::max(win.x, well_.x + 4);
                     win.w = std::min(x1, well_.r() - 4) - win.x;
-                    std::snprintf(win_txt_, sizeof win_txt_, "PADS  \xC2\xB7  SLOTS %d-%d", a + 1, b + 1);
+                    // The chain runs to 64 slots on two pad pages: the arrow keys UP / DOWN turn them.
+                    std::snprintf(win_txt_, sizeof win_txt_, "PADS  \xC2\xB7  SLOTS %d-%d%s", a + 1, b + 1,
+                                  a > 0 ? "  \xC2\xB7  UP: 1-32" : len >= 32 ? "  \xC2\xB7  DOWN: 33-64" : "");
                 }
             }
         }
@@ -358,6 +360,10 @@ public:
             h = fnv(n, unsigned(std::strlen(n)) + 1, h);
         }
         return h;
+    }
+    // An empty slot held on the pads (SurfaceView.held_slot at or past the chain's end).
+    static bool held_empty(const Model& m) {
+        return song_view::has_sections(m.ev) && m.sv.held_slot < kChainLen && m.sv.held_slot >= m.ev.chain_len;
     }
     static void count_uses(const Model& m, int* uses) {
         for (int p = 0; p < kPatternSlots; ++p) uses[p] = 0;
@@ -724,13 +730,22 @@ public:
             std::snprintf(s, sizeof s, "/ %02d", st.len);
             g.text_cap(c2 + in + adv + U * .5f, vy, kMonoBold, T.fs20, NVG_ALIGN_LEFT, ink3, s);
         }
-        // The append prompt while NAVIGATE is held (chain_edit): amber, it will happen.
-        if (edit_.x > 0.5f && st.ok) {
+        // The prompt while a pattern pad would land in the song, amber, it will happen: NAVIGATE held
+        // (it appends), an empty slot held (the patterns pressed go onto the end), a slot held (a
+        // pattern pad replaces its pattern, COPY + pad inserts one before it).
+        const int hs = song_view::held_slot(m.ev, m.sv);
+        if (st.ok && (edit_.x > 0.5f || hs >= 0)) {
             g.pending(c3 + 1, y0, c4 - c3 - 1, h);
-            g.legend(c3 + in, ly, "NAVIGATE HELD", amber);
-            if (st.len < kChainLen) std::snprintf(s, sizeof s, "PRESS A PATTERN: SLOT %02d", st.len + 1);
-            else std::snprintf(s, sizeof s, "THE SONG IS FULL (%d SLOTS)", kChainLen);
-            g.text_cap(c3 + in, vy, kSansSemi, T.fs20, NVG_ALIGN_LEFT, amber, s);
+            if (hs >= 0) {
+                std::snprintf(s, sizeof s, "SLOT %02d HELD", hs + 1);
+                g.legend(c3 + in, ly, s, amber);
+                g.text_cap(c3 + in, vy, kSansSemi, T.fs20, NVG_ALIGN_LEFT, amber, "PATTERN: REPLACE \xC2\xB7 COPY: INSERT");
+            } else {
+                g.legend(c3 + in, ly, m.sv.chain_edit ? "NAVIGATE HELD" : "EMPTY SLOT HELD", amber);
+                if (st.len < kChainLen) std::snprintf(s, sizeof s, "PRESS A PATTERN: SLOT %02d", st.len + 1);
+                else std::snprintf(s, sizeof s, "THE SONG IS FULL (%d SLOTS)", kChainLen);
+                g.text_cap(c3 + in, vy, kSansSemi, T.fs20, NVG_ALIGN_LEFT, amber, s);
+            }
         } else if (st.len && song_view::has_sections(m.ev)) {
             draw_section_cells(f, c3, c4, y0, h, ly, vy, in);
         }
@@ -1200,7 +1215,7 @@ private:
     bool layer_pass_ = false;       // drawing into the layer: blocks as they rest (no land, no grow)
     uint64_t layer_key_ = 0;
     float layer_scale_ = 0;
-    char win_txt_[40] = {};
+    char win_txt_[56] = {};
     int pos_ = -1, len_ = -1;
     int bank_ = 0;                  // the bank of 16 the project's table shows (follow_bank)
     uint8_t nav_seen_ = 255;

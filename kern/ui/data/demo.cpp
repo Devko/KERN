@@ -924,7 +924,7 @@ void Demo::apply_command(const Command& c) {
     switch (c.type) {   // edits make the project dirty (the engine: every command but transport and views)
     case Cmd::SetStep: case Cmd::ToggleStep: case Cmd::ClearTrack: case Cmd::SetParam: case Cmd::NudgeParam:
     case Cmd::SetLevel: case Cmd::SetPan: case Cmd::SetSend: case Cmd::SetPatternName: case Cmd::SetPatternColour: case Cmd::SetTrackName:
-    case Cmd::ChainAppend: case Cmd::ChainDelete: case Cmd::ChainClear: case Cmd::SetStepField: case Cmd::ClearStep:
+    case Cmd::ChainAppend: case Cmd::ChainDelete: case Cmd::ChainClear: case Cmd::ChainSet: case Cmd::SetStepField: case Cmd::ClearStep:
     case Cmd::CopyStep: case Cmd::CopyTrack: case Cmd::CopyPattern: case Cmd::ClearPattern:
         s.dirty = 1;
         break;
@@ -1009,6 +1009,22 @@ void Demo::apply_command(const Command& c) {
         if (t >= 0 && t < kDemoTracks) track_name_of(c, s.renamed[t]);
         break;
     case Cmd::ChainAppend: if (s.chain_len < kChainLen && c.a >= 0 && c.a < kPatternSlots) s.chain[s.chain_len++] = uint8_t(c.a); break;
+    case Cmd::ChainSet:   // the engine's: a = slot, b = pattern; param 1 inserts, the slot after the last appends
+        if (c.a >= 0 && c.b >= 0 && c.b < kPatternSlots) {
+            if (c.a >= s.chain_len) {
+                if (s.chain_len < kChainLen) s.chain[s.chain_len++] = uint8_t(c.b);
+            } else if (c.param == 1) {
+                if (s.chain_len < kChainLen) {
+                    for (int i = s.chain_len; i > c.a; --i) s.chain[i] = s.chain[i - 1];
+                    s.chain[c.a] = uint8_t(c.b);
+                    ++s.chain_len;
+                    if (s.chain_pos >= c.a) ++s.chain_pos;
+                }
+            } else {
+                s.chain[c.a] = uint8_t(c.b);
+            }
+        }
+        break;
     // SQ4: speed and play mode of the track (b = 1: a is a turn, along kSpeedOrder / the modes).
     case Cmd::SetTrackSpeed:
         if (t >= 0) {

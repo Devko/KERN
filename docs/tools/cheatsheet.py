@@ -578,11 +578,14 @@ def page_pads():
         c[5][cc] = ('pat', f'B{cc + 1}')
     c[7][0] = ('chain', 'CHAIN\nON')
     grid(s, gx[2], gy[1], cell, c, 'NAVIGATE (chain)', [
-        (None, 'rows 1-4: chain slots (UP / DOWN: 33-64), tap = jump at the end; SHIFT: now'),
+        (None, 'rows 1-4: slots (UP 1-32, DOWN 33-64), tap = jump'),
         (None, 'rows 5-6: patterns (LEFT / RIGHT: bank), tap = queue'),
-        ('HOLD', 'NAVIGATE (or COPY) + pattern: append; slot + Q-Links: its song section'),
-        ('EDIT', '+ slot: capture the section; DELETE: remove; CHAIN ON: clear (twice)'),
-    ], ['PAD33..PAD48|press|COPY|NAVIGATE', 'PAD1..PAD32|press|EDIT|NAVIGATE', 'Q1..Q8|turn|hold chain slot|NAVIGATE', 'PAD1..PAD64|press|-|NAVIGATE', 'PAD1..PAD64|press|SHIFT|NAVIGATE', 'PAD1..PAD64|press|DELETE|NAVIGATE'], W8)
+        ('HOLD', 'NAVIGATE or COPY + pattern: append at the end'),
+        ('HOLD', 'a slot + pattern: put it there (empty: the end)'),
+        ('HOLD', 'a slot + COPY + pattern: insert; + Q-Links: section'),
+        ('EDIT', '+ slot: capture its section'),
+        ('DELETE', '+ slot: remove; + CHAIN ON twice: clear the song'),
+    ], ['PAD33..PAD48|press|COPY|NAVIGATE', 'PAD33..PAD48|press|hold chain slot|NAVIGATE', 'PAD1..PAD32|press|EDIT|NAVIGATE', 'Q1..Q8|turn|hold chain slot|NAVIGATE', 'PAD1..PAD64|press|-|NAVIGATE', 'PAD1..PAD64|press|SHIFT|NAVIGATE', 'PAD1..PAD64|press|DELETE|NAVIGATE'], W8)
 
     # XYFX
     c = fill('xy')
@@ -658,7 +661,7 @@ QPAGES = [
     ('RESAMPLE page (SHIFT + MASTER)', ['SOURCE LENGTH START INPUT LOOP-LEN MONITOR LOOP-LEVEL Q8: TAKE (or the LOOPER)']),
     ('SAMPLE EDIT page (SHIFT + EDIT)', ['EDIT (TRIM NORMALISE REVERSE FADE IN/OUT CHOP FIND BPM) AMOUNT CHOP-BY ... RESULT; '
                                          'jog PUSH runs it on the selected track\'s sample, UNDO takes it back']),
-    ('Held pattern (CLIP, NAVIGATE) / held chain slot (NAVIGATE)', ['pattern: Q1 = the kit of its bank; slot: the Q-Links are its song section']),
+    ('Held pattern (CLIP, NAVIGATE) / held chain slot (NAVIGATE)', ['pattern: Q1 = the kit of its bank; slot: pattern pad = put it there, Q-Links = its song section']),
 ]
 
 GESTURES = [

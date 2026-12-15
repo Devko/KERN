@@ -16,6 +16,7 @@
 #endif
 
 #include "core/song.hpp"
+#include "core/songauto.hpp"
 #include "engine_check.hpp"
 
 namespace {
@@ -210,7 +211,55 @@ void test_chain_brings_the_kit() {
 
 }  // namespace
 
+// The song chain edited on the pads (ChainSet): a slot takes another pattern and keeps its section;
+// a slot past the end appends; param 1 inserts before a slot, the sections and the song lines'
+// points moving up with the slots after it; each is one undo step.
+void test_chain_set_and_insert() {
+    Engine* e = chain_rig();   // A1 A2
+    const Project& p = e->project();
+    set(*e, 1, SectionField::Repeats, 3);
+    AutoLane* l = auto_take(const_cast<Project&>(p).song_auto, 3);   // a song line, to follow the slots
+    auto_put(*l, auto_key(1, 10), 77);
+    const int depth = e->undo_depth();
+    // Replace slot 1: the pattern changes, the section stays, one undo step.
+    e->command(cmd(Cmd::ChainSet, 0, 0, 0, 1, 9));
+    run_blocks(*e, 1);
+    CHECK(p.chain_len == 2 && p.chain[1] == 9 && section_repeats(p.section[1]) == 3);
+    CHECK(e->undo_depth() == depth + 1);
+    e->command(cmd(Cmd::ChainSet, 0, 0, 0, 1, 9));   // the same pattern: nothing changes, no step
+    CHECK(e->undo_depth() == depth + 1);
+    // The slot past the end (or any slot past it) appends.
+    e->command(cmd(Cmd::ChainSet, 0, 0, 0, 255, 5));
+    run_blocks(*e, 1);
+    CHECK(p.chain_len == 3 && p.chain[2] == 5 && section_repeats(p.section[2]) == 1);
+    CHECK(e->undo_depth() == depth + 2);
+    // Insert before slot 1: A1 [7] A10 A6; the old slot 1 (with its REPEAT 3) is slot 2 now.
+    e->command(cmd(Cmd::ChainSet, 0, 1, 1, 1, 7));
+    run_blocks(*e, 1);
+    CHECK(p.chain_len == 4 && p.chain[0] == 0 && p.chain[1] == 7 && p.chain[2] == 9 && p.chain[3] == 5);
+    CHECK(section_repeats(p.section[1]) == 1 && section_repeats(p.section[2]) == 3);
+    CHECK(e->undo_depth() == depth + 3);
+    const AutoLane* al = auto_find(p.song_auto, 3);
+    CHECK(al && al->n == 1 && al->pt[0].slot == 2 && al->pt[0].v == 77);   // the line followed its slot
+    // UNDO takes the insert back whole: the slots, the sections and the line's point.
+    e->command(cmd(Cmd::Undo));
+    run_blocks(*e, 1);
+    CHECK(p.chain_len == 3 && p.chain[1] == 9 && section_repeats(p.section[1]) == 3 && e->undo_depth() == depth + 2);
+    al = auto_find(p.song_auto, 3);
+    CHECK(al && al->n == 1 && al->pt[0].slot == 1);
+    // Insert at the end appends; a full chain refuses, the chain unchanged.
+    e->command(cmd(Cmd::ChainSet, 0, 0, 1, 40, 2));
+    run_blocks(*e, 1);
+    CHECK(p.chain_len == 4 && p.chain[3] == 2);
+    for (int i = p.chain_len; i < kChainLen; i++) e->command(cmd(Cmd::ChainAppend, 0, 0, 0, 0));
+    const int full = e->undo_depth();
+    e->command(cmd(Cmd::ChainSet, 0, 0, 1, 0, 4));
+    CHECK(p.chain_len == kChainLen && p.chain[0] == 0 && e->undo_depth() == full);
+    delete e;
+}
+
 int main() {
+    test_chain_set_and_insert();
     test_repeats();
     test_state_lands_on_the_line();
     test_turns_and_undo();

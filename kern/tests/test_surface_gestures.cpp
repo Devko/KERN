@@ -924,6 +924,64 @@ static void test_performance_depth() {
     CHECK(r.count(Cmd::ChainClear) == 1 && r.eng.view().chain_len == 0);
 }
 
+// The song chain edited on the pads: hold a slot (empty or filled) and tap a pattern. A filled slot
+// takes the pattern (COPY: it goes in before the slot instead); an empty slot puts the patterns
+// tapped onto the chain's end, one after the other; none of it jumps when the slot is let go.
+static void test_chain_slot_edit() {
+    Rig r;
+    r.tap(Control::Navigate);
+    r.press(Control::Navigate);
+    r.tap(pad(4, 0));
+    r.tap(pad(4, 1));
+    r.tap(pad(4, 2));                                          // A1 A2 A3
+    r.release(Control::Navigate);
+    CHECK(r.eng.view().chain_len == 3);
+    r.clear();
+    // Slot 2 held + A8 (pad row 5 column 8 = pattern 15): replaced, no jump on release.
+    r.press(pad(0, 1));
+    CHECK(r.sv().held_slot == 1);
+    r.tap(pad(5, 7));
+    CHECK(r.count(Cmd::ChainSet) == 1 && r.last(Cmd::ChainSet)->a == 1 && r.last(Cmd::ChainSet)->b == 15 &&
+          r.last(Cmd::ChainSet)->param == 0);
+    r.tap(pad(5, 6));                                          // the slot is still held: replaced again
+    CHECK(r.count(Cmd::ChainSet) == 2 && r.eng.view().chain[1] == 14);
+    r.release(pad(0, 1));
+    CHECK(r.count(Cmd::ChainJump) == 0 && r.count(Cmd::QueuePattern) == 0 && r.count(Cmd::ChainAppend) == 0);
+    CHECK(r.eng.view().chain_len == 3 && r.eng.view().chain[0] == 0 && r.eng.view().chain[2] == 2);
+    CHECK(r.sv().held_slot == 255);
+    // COPY with slot 1 held: the pattern goes in before it; the next goes in before the same slot.
+    r.clear();
+    r.press(pad(0, 0));
+    r.press(Control::Copy);
+    r.tap(pad(4, 4));                                          // A5 before A1
+    r.tap(pad(4, 5));                                          // A6 after A5, still before A1
+    r.release(Control::Copy);
+    r.release(pad(0, 0));
+    CHECK(r.count(Cmd::ChainSet) == 2 && r.last(Cmd::ChainSet)->param == 1 && r.last(Cmd::ChainSet)->a == 1);
+    CHECK(r.eng.view().chain_len == 5 && r.eng.view().chain[0] == 4 && r.eng.view().chain[1] == 5 &&
+          r.eng.view().chain[2] == 0 && r.eng.view().chain[3] == 14);
+    CHECK(r.count(Cmd::ChainJump) == 0);
+    // An empty slot held (slot 8, past the end): the lights say where a pattern lands; the patterns go
+    // onto the end, one after the other, whichever empty slot was held.
+    r.clear();
+    const int before_lit = [&] { const Rgb x = r.frame().pads[5]; return int(x.r) + x.g + x.b; }();
+    r.press(pad(0, 7));
+    CHECK(r.sv().held_slot == 7);
+    const Rgb x = r.frame().pads[5];
+    CHECK(int(x.r) + x.g + x.b > 2 * before_lit);
+    r.tap(pad(5, 0));
+    r.tap(pad(5, 1));
+    r.release(pad(0, 7));
+    CHECK(r.count(Cmd::ChainSet) == 2 && r.count(Cmd::ChainAppend) == 0);
+    CHECK(r.eng.view().chain_len == 7 && r.eng.view().chain[5] == 8 && r.eng.view().chain[6] == 9);
+    CHECK(r.count(Cmd::ChainJump) == 0 && r.sv().held_slot == 255);
+    // Past slot 32 the pads turn to the second page, so the slot just filled is on them.
+    r.press(Control::Navigate);
+    for (int i = r.eng.view().chain_len; i < 33; ++i) r.tap(pad(4, 0));
+    r.release(Control::Navigate);
+    CHECK(r.eng.view().chain_len == 33 && r.sv().chain_scroll == 32);
+}
+
 // Pad dynamics (surface-map): velocity source, pressure routes (keys -> track, repeat -> level,
 // step pads ignored), commands only on change.
 static void test_pad_dynamics() {
@@ -2020,6 +2078,7 @@ static void test_mode_closes_editor() {
 }
 
 int main() {
+    test_chain_slot_edit();
     test_step_toggle();
     test_binding_review();
     test_hold_step_turn_lock();

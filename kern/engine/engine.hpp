@@ -73,7 +73,7 @@ struct SavedSound {
 //   SetListEdit       the set list (core/setlist.hpp): flag = SetListEditKind, index = entry, gen = the
 //                     new index (move), name = the project (append); KERN-DATA/setlist.txt rewritten
 enum class StorageOp : uint8_t { Save, Load, Autosave,
-                                 ProjSave, ProjLoad, ProjNew, ProjDuplicate, ProjDelete, Recover, Dismiss, Rescan,
+                                 ProjSave, ProjLoad, ProjNew, ProjDuplicate, ProjDelete, ProjRename, Recover, Dismiss, Rescan,
                                  Preload, SetListEdit,
                                  // EXPORT (SM26, engine/storage_export.cpp): slot = source, flag = format,
                                  // dirty = stems | midi << 1, name = the project; the answer's slot
@@ -93,6 +93,9 @@ enum class StorageOp : uint8_t { Save, Load, Autosave,
                                  // file or folder below Samples/, slot = track, all zones replaced
                                  // SampleEdit: see StorageRequest::edit
                                  SampleScan, SampleAssign, SampleAudition, SampleAssignPath, SampleEdit,
+                                 // SampleDelete / SampleRename (WG1): index = entry, gen = the list's; rename's
+                                 // new name (no extension) is `name`; the answer is a SampleResult, audition 4
+                                 SampleDelete, SampleRename,
                                  // the USER effect presets (FX7b, engine/fx_user_store.hpp), through the presets'
                                  // rings: FxUserScan reads every folder; FxUserSave writes `fx` as the type's
                                  // preset `name` (flag 1 replaces); FxUserDelete: slot = the type, index = the
@@ -779,7 +782,7 @@ private:
     void arp_latch(int t, bool on);
     void arp_resync(double clock);                // the arp clock jumps (play from top): hits onto its grid
     void arp_panic();                             // every arp stops, latched chords forgotten
-    void chain_edit(int op, int a, int b);
+    void chain_edit(int op, int a, int b, int param = 0);
     // CLIPS and FOLLOW ACTIONS (engine/clips.cpp, docs/concept/30-clip-launch.md, LV37 / WM17)
     static constexpr uint8_t kClipRefStopped = 255;   // clip_ref_: silent (a follow action's STOP)
     static constexpr uint8_t kClipRefHome = 254;      // clip_qref_ only: back on the playing pattern's row (a gate's release)
@@ -1276,6 +1279,7 @@ private:
     SampleListData* slist_ = nullptr;             // the last good copy of sample_list (heap, init)
     SampleListData* slist_tmp_ = nullptr;
     uint32_t slist_seen_ = 0;
+    bool sample_file_busy_ = false;               // a SampleDelete / SampleRename (WG1) is out
     bool sample_busy_ = false;                    // a SampleAssign (or a SampleEdit) is out
     uint8_t ed_op_ = 0, ed_chop_ = 0;             // SAMPLE EDIT's operation and chop mode (rig, kept for the session)
     int8_t ed_amt_[8][4] = {};                    // its AMOUNT step per operation and chop mode; 0 is the default (stored +1)

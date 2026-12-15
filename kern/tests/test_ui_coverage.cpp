@@ -71,6 +71,7 @@ bool put_state(Model& m, step::Mod md) {
     case step::Mod::HoldScene: m.sv.held_scene = 0; return true;
     case step::Mod::HoldStep: m.sv.held_steps = 1; return true;
     case step::Mod::HoldTrack: m.sv.held_track = 0; return true;
+    case step::Mod::HoldSlot: m.sv.held_slot = 0; return true;
     default: return false;
     }
 }

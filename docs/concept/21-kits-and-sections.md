@@ -125,6 +125,30 @@ is (§5).
 | KS7 | CHAIN screen: mark the fields the hand holds (EngineView `hand_set`, `hand_mutes`), ARR REC's take, a ramp running | **Next** (design thread); the panel's LEDs and the NEXT cell's HOLD are done |
 | KS8 | ARR REC: a pattern launched inside a cycle shortens that slot's last play; the take keeps it whole (the chain plays whole cycles). Moves between two pattern starts land on the next start; recording them inside a slot is LV34's lanes | **Idea** |
 
+## 4a. Editing the chain on the pads (SQ18)
+
+The owner, 2026-12-15 (v0.06): "how do I add a clip to the chain? ... how do I change one? select the chain place plus
+the pattern does not work". Until then COPY or NAVIGATE held + a pattern only appended, an empty slot could not be
+pressed, and nothing replaced or inserted. Now, on NAVIGATE:
+
+| Gesture | Result |
+| --- | --- |
+| hold a filled slot, tap a pattern | the slot plays that pattern (its section stays); more taps replace again |
+| hold a filled slot + COPY, tap a pattern | the pattern goes in before the slot; the next one goes in before the same slot, after it |
+| hold an empty slot, tap patterns | each goes onto the end of the chain, one after the other (any empty slot is "the end") |
+| NAVIGATE or COPY held, tap a pattern (no slot held) | appended, as before |
+| DELETE + slot | remove, as before |
+
+One `Cmd::ChainSet` per tap (a = slot, b = pattern; param 1 inserts; a slot at or past the end appends), so one undo step
+per tap, sections and song-automation points moving up with the slots they belong to (`auto_slot_inserted`). A slot
+let go after a pattern tap does not jump. Past slot 32 the pads turn to slots 33-64 by themselves, so the slot just
+filled is on them; UP / DOWN turn the pages by hand. Lights: the held slot white-ish, the first empty slot faintly lit
+(pulsing white while a pattern would land there), the patterns brighter while a slot is held. Screen (CHAIN): the
+held slot in crop marks (as for sections), the end slot's "+ PRESS A PATTERN" while an empty slot is held, the title
+row's SLOT n HELD prompt, the hint row and the strip band say what the next pad does, and the pad window's tab names the other page
+("DOWN: 33-64" / "UP: 1-32"). Tests: `test_surface_gestures` test_chain_slot_edit, `test_engine_sections`
+test_chain_set_and_insert. Not tried on the Force.
+
 ## 5. Performing a song
 
 The workflow review of 2026-12-13 (WM3-WM5) found the song overruling the performer: a section's MUTES undid

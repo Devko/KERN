@@ -369,19 +369,26 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
     switch (peek_) {
     case Mode::Navigate: {
         // Rows 1-4: the chain's slots in their pattern's colour; the playing slot bright and
-        // breathing, the next one pulsing; with NAVIGATE held the free slot where an append lands
-        // glows white. Rows 5-6: the 16 patterns. Row 8 pad 1: chain playback (green = on).
+        // breathing, the next one pulsing; the first free slot glows faintly, and where an append
+        // lands (NAVIGATE held, or a slot held) it pulses white. A slot held (empty or not): its
+        // pad white-ish, and the patterns lit up, since the next tap puts one there. Rows 5-6: the
+        // 16 patterns. Row 8 pad 1: chain playback (green = on).
         const bool edit = chain_edit();
+        const bool slot_held = held_slot_ >= 0;
+        const bool end_held = slot_held && held_slot_ >= v.chain_len;
         for (int i = 0; i < 32; ++i) {
             const int slot = chain_scroll_ + i;
             if (slot < v.chain_len) {
                 const Rgb8 hue = palette::kTrack[v.pattern_colours[v.chain[slot] % kPatternSlots] % palette::kCount];
-                if (slot == v.chain_pos) px[i] = pad_light(mix(hue, kWhite, 0.35f), v.playing ? 0.85f + 0.15f * beat_pulse : kFull);
+                if (slot == held_slot_) px[i] = pad_light(mix(hue, kWhite, 0.6f), kFull);
+                else if (slot == v.chain_pos) px[i] = pad_light(mix(hue, kWhite, 0.35f), v.playing ? 0.85f + 0.15f * beat_pulse : kFull);
                 else if (slot == v.chain_next) px[i] = pad_light(hue, 0.25f + 0.75f * beat_pulse);
                 else px[i] = pad_light(hue, del_ ? 0.3f : kDim);
                 if (del_) px[i] = pad_light(mix(hue, palette::kDelete, 0.6f), kDim);
-            } else if (slot == v.chain_len && edit) {
+            } else if (slot == v.chain_len && (edit || end_held)) {
                 px[i] = pad_light(kWhite, 0.35f + 0.3f * beat_pulse);
+            } else if (slot == v.chain_len) {
+                px[i] = pad_light(kWhite, 0.1f);   // where the chain goes on
             } else if (slot < kChainLen) {
                 px[i] = pad_light(kWhite, 0.04f);
             }
@@ -392,7 +399,7 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
             const bool used = (v.pattern_used[pat >> 6] >> (pat & 63)) & 1u;
             if (pat == v.queued_pattern) px[pad] = pad_light(hue, 0.25f + 0.75f * beat_pulse);
             else if (pat == v.pattern) px[pad] = pad_light(mix(hue, kWhite, 0.35f), kFull);
-            else px[pad] = pad_light(hue, edit ? kMid : (used ? kDim : 0.12f));
+            else px[pad] = pad_light(hue, edit || slot_held ? kMid : (used ? kDim : 0.12f));
         }
         px[56] = v.chain_on ? pad_light(palette::kTrack[4], v.playing ? 0.8f + 0.2f * beat_pulse : kFull)
                             : pad_light(palette::kTrack[4], 0.15f);

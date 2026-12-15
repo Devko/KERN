@@ -288,11 +288,14 @@ public:
             if (ls.step(f.dt, nrows_, rh, vh)) f.keep_alive();
         }
 
-        // Samples: the list is read when SAMPLES first opens; a new folder starts at its top.
-        if (view_ == View::Samples && mbrowse::has_samples_view(ev) && ev.sample_gen == 0 && !asked_read_) {
+        // Samples: the folder is read again each time SAMPLES comes up (files copied onto the card
+        // since show without a restart); a new folder starts at its top.
+        const bool smp_view = op && view_ == View::Samples && mbrowse::has_samples_view(ev);
+        if (smp_view && !asked_read_) {
             f.act.send(mbrowse::browse_cmd(ev, 0));
             asked_read_ = true;
         }
+        if (!smp_view) asked_read_ = false;
         if (std::strncmp(dir_, ev.sample_dir, sizeof dir_) != 0) {
             std::memcpy(dir_, ev.sample_dir, sizeof dir_);
             dir_[sizeof dir_ - 1] = 0;
@@ -307,10 +310,11 @@ public:
 
         if (!del_.armed(ev, f.now)) del_.clear();
         if (!clr_.armed(ev, track_, f.now)) clr_.clear();
+        if (fdel_entry_ >= 0 && !file_armed(ev, f.now)) fdel_entry_ = -1;
         // Off the sample level (PRESETS, a machine without samples): an audition stops.
         leave_level(f, op && view_ == View::Samples);
         if (pop_.step(f.dt)) f.keep_alive();
-        if (f.now - land_t_ < 0.5 || f.now - mland_t_ < 0.5 || del_.index >= 0 || clr_.track >= 0 || naming_ ||
+        if (f.now - land_t_ < 0.5 || f.now - mland_t_ < 0.5 || del_.index >= 0 || clr_.track >= 0 || fdel_entry_ >= 0 || naming_ ||
             psheet::reading(ev) || ev.preset_busy || pressed_ >= 0 || f.now - tap_any_ < 0.5 || hold_until_ > 0 ||
             (view_ == View::Samples && (ev.sample_busy || !mbrowse::list_read(ev))))
             f.keep_alive();
@@ -452,6 +456,7 @@ public:
             return;
         }
         if (was < 0 || act_at(p.x, p.y) != was) return;
+        if (was >= kActs && view_ == View::Samples) { file_action(f, was - kActs); return; }
         if (was >= 2 && view_ == View::Samples) { sample_action(f, SAct(was - 2)); return; }
         const Act a = Act(was);
         if (!psheet::enabled(ev, a)) {
@@ -576,6 +581,39 @@ private:
         }
     }
 
+    // RENAME FILE (the name entry, then SampleRename) and DELETE FILE (two taps, then SampleDelete; the file
+    // goes to Trash on the card) of the picked file (WG1). The engine refuses a folder and a file the project plays.
+    bool file_picked(const EngineView& ev) const {
+        return mbrowse::sample_valid(ev, entry_) && !mbrowse::is_dir(ev, entry_) && !ev.sample_busy;
+    }
+    float decay_left(double now) const { return float(std::clamp(1.0 - (now - fdel_t_) / kDelArmS, 0.0, 1.0)); }
+    bool file_armed(const EngineView& ev, double now) const {
+        return fdel_entry_ >= 0 && fdel_entry_ == entry_ && fdel_gen_ == ev.sample_gen && now >= fdel_t_ && now - fdel_t_ < kDelArmS;
+    }
+    void file_action(Frame& f, int which) {
+        const EngineView& ev = f.m.ev;
+        if (!file_picked(ev)) {
+            f.act.toast(ev.sample_busy ? "LOADING SAMPLES" : "PICK A FILE");
+            return;
+        }
+        tap_t_[kActs + which] = f.now;
+        tap_any_ = f.now;
+        if (which == 0) {
+            char stem[kSampleEntryLen] = {};
+            std::snprintf(stem, sizeof stem, "%s", ev.sample[entry_].name);
+            if (char* dot = std::strrchr(stem, '.')) *dot = 0;
+            begin_naming(4, stem, entry_, ev.sample_gen);
+            return;
+        }
+        if (file_armed(ev, f.now)) {
+            fdel_entry_ = -1;
+            f.act.cmd(Cmd::SampleDelete, 0, 0, entry_, 0, int(int32_t(ev.sample_gen)));
+        } else {
+            fdel_entry_ = entry_;
+            fdel_gen_ = ev.sample_gen;
+            fdel_t_ = f.now;
+        }
+    }
     // ASSIGN TO TRACK, TO ZONE, CLEAR (SampleAssign / SampleClear on the browsed track).
     void sample_action(Frame& f, SAct a) {
         const EngineView& ev = f.m.ev;
@@ -800,13 +838,21 @@ private:
     }
     // KEEP and CANCEL under the column's legend; the three of the view (the user preset's, or the
     // samples') under a second legend.
+    // On the SAMPLES view two more cells share one row under the three sample actions: RENAME and
+    // DELETE of the picked file (WG1), half the column each.
+    static constexpr int kFileActs = 2, kSampleActCount = kActs + kFileActs;
     Rect act_rect(int a) const {
         const float h = T.psh_act_h, y0 = act_.y + T.psh_head_h;
+        if (a >= kActs) {
+            const float w = act_.w / float(kFileActs);
+            return {act_.x + w * float(a - kActs), y0 + 2 * h + T.psh_head_h + h * float(kActs - 2), w, h};
+        }
         const float y = a < 2 ? y0 + h * float(a) : y0 + 2 * h + T.psh_head_h + h * float(a - 2);
         return {act_.x, y, act_.w, h};
     }
     int act_at(float x, float y) const {
-        for (int a = 0; a < kActs; ++a)
+        const int n = view_ == View::Samples ? kSampleActCount : kActs;
+        for (int a = 0; a < n; ++a)
             if (act_rect(a).contains(x, y)) return a;
         return -1;
     }
@@ -1513,8 +1559,33 @@ private:
                 else g.text_fit(r.x + 2 * U, ty + lc + U + cap, r.w - 3 * U, kLegend, T.fs_legend, kLM, Gfx::rev_ink(sc, rv), cs);
             }
         }
+        // RENAME and DELETE of the picked file (WG1): half a column each, in one row.
+        if (smp) {
+            for (int k = 0; k < kFileActs; ++k) {
+                const Rect r = act_rect(kActs + k);
+                g.hrule(act_.x, r.b(), act_.w);
+                if (k) g.vrule(r.x, r.y, r.h);
+                const bool en = file_picked(ev);
+                const bool armed = k == 1 && file_armed(ev, f.now);
+                const NVGcolor fg = hex(en ? (k == 1 ? T.rec : T.text) : T.faint);
+                const char* sub = !en ? (ev.sample_busy ? "LOADING" : "PICK A FILE")
+                                      : k == 0 ? "THE FILE'S NAME" : armed ? "TAP AGAIN: TO TRASH" : "TO TRASH";
+                const float tap = decay(float(f.now - tap_t_[kActs + k]), T.pulse_tap);
+                if (en && tap > 0.01f) g.reversed(r.x + 1, r.y + 1, r.w - 1, r.h - 1, 0.25f * tap);
+                if (pressed_ == kActs + k || tap > 0.01f)
+                    g.hand(r.x + 1, r.y + 1, r.w - 2, r.h - 2, std::max(pressed_ == kActs + k ? 1.f : 0.f, tap), -U * .5f, 2 * U, hex(T.light));
+                if (armed) {
+                    g.frame(r.x + 1, r.y + 1, r.w - 1, r.h - 1, T.rule_heavy, hex(T.rec));
+                    g.rect(r.x + 1, r.b() - T.rule_heavy - 1, Gfx::snap((r.w - 1) * decay_left(f.now)), T.rule_heavy, hex(T.rec));
+                }
+                const float lc = T.fs22 * T.cap_h;
+                const float ty = r.y + (r.h - lc - U - cap) * .5f;
+                g.text_cap(r.x + 2 * U, ty, kSansSemi, T.fs22, NVG_ALIGN_LEFT, fg, k == 0 ? "RENAME" : "DELETE");
+                g.text_fit(r.x + 2 * U, ty + lc + U + cap, r.w - 3 * U, kLegend, T.fs_legend, kLM, armed ? hex(T.rec) : ink3, sub);
+            }
+        }
         // The plate: what the panel does while the sheet is up.
-        const float py = act_rect(kActs - 1).b() + 2 * U;
+        const float py = (smp ? act_rect(kSampleActCount - 1) : act_rect(kActs - 1)).b() + 2 * U;
         static constexpr const char* kKey[3] = {"JOG", "MODE", "Q-LINKS"};
         // LV27: while the transport runs and the track is heard, a turn only moves the cursor (the
         // audience hears no search) and the push loads; the line says so in amber.
@@ -1577,9 +1648,22 @@ private:
     bool can_commit(const EngineView& ev) const {
         if (naming_ == 3) return true;   // SEARCH: any query; none clears it
         if (!psheet::name_ok(name_)) return false;
+        if (naming_ == 4) return !file_name_taken(ev);   // a sample file: not its own name, not another's
         if (naming_ == 2 && std::strcmp(name_, orig_) == 0) return false;
         if (naming_ == 2 && psheet::same_name(name_, orig_)) return true;   // only the case changes
         return !psheet::name_taken(ev, name_);
+    }
+
+    // RENAME FILE: the name (without the extension) is the file's own, or another file's of the folder.
+    bool file_name_taken(const EngineView& ev) const {
+        for (int i = 0; i < ev.sample_count && i < kSampleListMax; ++i) {
+            char stem[kSampleEntryLen] = {};
+            std::snprintf(stem, sizeof stem, "%s", ev.sample[i].name);
+            if (!(ev.sample[i].flags & kSampleEntryDir))
+                if (char* dot = std::strrchr(stem, '.')) *dot = 0;
+            if (psheet::same_name(stem, name_)) return i != rename_index_ || std::strcmp(name_, orig_) == 0;
+        }
+        return false;
     }
 
     void commit_name(Frame& f) {
@@ -1602,6 +1686,7 @@ private:
         psheet::name_chunks(name_, c);
         for (const Command& k : c) f.act.send(k);
         if (naming_ == 1) f.act.cmd(Cmd::PresetSave, ev.preset_track, 0, 0, 0, 0);
+        else if (naming_ == 4) f.act.cmd(Cmd::SampleRename, 0, 0, rename_index_, 0, int(int32_t(rename_gen_)));
         else f.act.cmd(Cmd::PresetRename, 0, 0, 0, rename_index_, int(int32_t(rename_gen_)));
         naming_ = 0;
     }
@@ -1626,9 +1711,10 @@ private:
             if (len_ == 0) std::snprintf(title, sizeof title, "%s", "SEARCH MACHINES, TAGS AND PRESET NAMES  \xC2\xB7  \"ACID\", \"808\", \"PAD\"");
             else std::snprintf(title, sizeof title, "SEARCH  \xC2\xB7  %d MACHINE%s  \xC2\xB7  %d PRESET%s%s", nm, nm == 1 ? "" : "S",
                                np, np == 1 ? "" : "S", published_preset_index() ? "" : "  \xC2\xB7  NO PRESET INDEX ON THIS ENGINE");
-        } else std::snprintf(title, sizeof title, "RENAME THE USER PRESET %s", orig_);
+        } else if (naming_ == 4) std::snprintf(title, sizeof title, "RENAME THE SAMPLE FILE %s  \xC2\xB7  ON THE CARD", orig_);
+        else std::snprintf(title, sizeof title, "RENAME THE USER PRESET %s", orig_);
         g.legend(field_.x, list_.y + 2 * U, title);
-        const bool taken = naming_ != 3 && psheet::name_ok(name_) && !can_commit(ev) && !(naming_ == 2 && std::strcmp(name_, orig_) == 0);
+        const bool taken = naming_ != 3 && psheet::name_ok(name_) && !can_commit(ev) && !((naming_ == 2 || naming_ == 4) && std::strcmp(name_, orig_) == 0);
         // The field: a ruled cell, the name large, the cursor, the count.
         const Rect& fr = field_;
         g.ruled_cell(fr.x, fr.y, fr.w, fr.h, Gfx::kEdgeAll, hex(T.rule), hex(T.field));
@@ -1652,7 +1738,7 @@ private:
         g.text(fr.r() - 2 * U, fr.b() - 2 * U, kMono, T.fs13, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE, len_ >= psheet::kNameMax ? ink : ink3, cnt);
         if (taken) g.legend(fr.r() - 2 * U, fr.y + 2 * U, "TAKEN \xC2\xB7 ANOTHER NAME", ink, NVG_ALIGN_RIGHT);
         // CANCEL a ruled cell, DONE reversed when the name can go to the card.
-        const bool can = can_commit(ev) && (naming_ == 3 || !ev.preset_busy);
+        const bool can = can_commit(ev) && (naming_ == 3 || (naming_ == 4 ? !ev.sample_busy : !ev.preset_busy));
         g.ruled_cell(cancel_.x, cancel_.y, cancel_.w, cancel_.h, Gfx::kEdgeT | Gfx::kEdgeB | Gfx::kEdgeL);
         g.ruled_cell(done_.x, done_.y, done_.w, done_.h, Gfx::kEdgeAll);
         if (can) g.reversed(done_.x + 1, done_.y + 1, done_.w - 1, done_.h - 1);
@@ -1719,7 +1805,7 @@ private:
     int last_cur_ = -2;
     uint32_t last_gen_ = 0, seq_ = 0;
     double land_t_ = -100, row_t_ = -100, cat_t_ = -100, tap_any_ = -100;
-    double tap_t_[kActs] = {-100, -100, -100, -100, -100};
+    double tap_t_[kSampleActCount] = {-100, -100, -100, -100, -100, -100, -100};
     int pressed_ = -1, cat_down_ = -1, row_down_ = -1, tapped_row_ = -1, tap_cat_ = -1, tap_tab_ = -1;
     int tab_down_ = -1, sw_down_ = -1, crumb_down_ = -1, drag_list_ = -1;
     psheet::DeleteArm del_;
@@ -1727,6 +1813,9 @@ private:
     // The sample level: the picked entry (by name), the zone TO ZONE fills, CLEAR's arm.
     mbrowse::Pick pick_;
     mbrowse::ClearArm clr_;
+    int fdel_entry_ = -1;       // DELETE FILE armed on this entry of list fdel_gen_ at fdel_t_ (WG1)
+    uint32_t fdel_gen_ = 0;
+    double fdel_t_ = -100;
     bool at_samples_ = false;   // open on the sample level (leaving it stops an audition)
     int entry_ = -1, zone_t_ = -1, nzones_ = 0, ftapped_ = -1;
     double ftap_t_ = -100, ztap_t_ = -100, crumb_t_[2] = {-100, -100};

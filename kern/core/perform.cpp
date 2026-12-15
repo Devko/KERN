@@ -218,4 +218,17 @@ bool chain_delete(Project& p, int slot) {
     return true;
 }
 
+bool chain_insert(Project& p, int slot, int pattern) {
+    if (p.chain_len >= kChainLen || pattern < 0 || pattern >= kPatternSlots || slot < 0) return false;
+    if (slot >= p.chain_len) return chain_append(p, pattern);
+    for (int i = p.chain_len; i > slot; i--) {
+        p.chain[i] = p.chain[i - 1];
+        p.section[i] = p.section[i - 1];   // SQ7: a slot's section moves with it
+    }
+    p.chain[slot] = uint8_t(pattern);
+    section_default(p.section[slot]);
+    p.chain_len++;
+    return true;
+}
+
 }  // namespace kern

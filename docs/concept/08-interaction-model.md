@@ -132,8 +132,10 @@ copies the cycle into the new bars, a slower grid keeps each trig at its time th
 or NAVIGATE) + Q-Link 1 turns the kit its bank (A-P) plays, two detents a kit; a kit no bank plays yet
 starts as a copy. On NAVIGATE a chain slot (rows 1-4) held + the Q-Links edits that slot's section: Q1 REPEAT,
 Q2 SCN A, Q3 SCN B, Q4 MORPH, Q5 ENERGY, Q6 TEMPO, Q7 TRANSP, Q8 MUTES (fully left: KEEP); EDIT + slot stores
-the state now (G8's EDIT + target = its settings). A slot tap still jumps at the pattern's end, on release,
-unless a Q-Link was turned; SHIFT + slot jumps now on the press. These are held-target gestures (G1); no Force
+the state now (G8's EDIT + target = its settings). A pattern pad pressed while a slot is held puts that pattern in the slot (it replaces the slot's pattern and keeps its
+section; more taps replace again); with COPY held too it goes in before the slot instead, and the next one before the
+same slot; a held empty slot takes the patterns tapped onto the end of the chain, one after the other (SQ18). A slot tap
+still jumps at the pattern's end, on release, unless a Q-Link was turned or a pattern was tapped; SHIFT + slot jumps now on the press. These are held-target gestures (G1); no Force
 label is printed for them. On NAVIGATE LAUNCH 1 turns the chain on and off; SHIFT + LAUNCH 1 steps its END: LOOP (back to slot 1), LAST (the last slot's pattern goes on) or STOP (the transport stops after the last slot; PLAY plays the song again), [BACKLOG](../BACKLOG.md) SQ12. What is held is on the OLEDs (KS3): a held slot turns all eight into its section's
 fields, tag SLOT nn, KEEP for a field the slot leaves alone; a held pattern makes Q1's OLED its bank's KIT.
 

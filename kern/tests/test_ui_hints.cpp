@@ -185,8 +185,11 @@ int main() {
         e.chain[1] = 1;
         SurfaceView sv = idle(Mode::Navigate);
         sv.held_slot = 1;
-        UCHECK(next_action(sv, e, -1, 0, -1, h) && is(h, "SLOT 02", "turn Q1-Q8 to set its section") && !std::strcmp(h.context, "A2 GROOVE"));
-        sv.held_slot = 5;   // past the chain: not a slot (stopped: what PLAY starts)
+        UCHECK(next_action(sv, e, -1, 0, -1, h) && is(h, "SLOT 02", "tap a pattern to replace it \xC2\xB7 COPY + pattern: insert before \xC2\xB7 Q1-Q8: section") &&
+               !std::strcmp(h.context, "A2 GROOVE"));
+        sv.held_slot = 5;   // past the chain: an empty slot (SQ18), the patterns tapped go onto the end
+        UCHECK(next_action(sv, e, -1, 0, -1, h) && is(h, "SLOT 06", "empty \xC2\xB7 tap patterns to add them to the chain \xC2\xB7 let go: done"));
+        sv.held_slot = 255;   // none (stopped: what PLAY starts)
         UCHECK(next_action(sv, e, -1, 0, -1, h) && is(h, "PLAY", "starts"));
         sv = idle(Mode::Clip);
         sv.held_pattern = 1;

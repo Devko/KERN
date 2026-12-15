@@ -122,7 +122,9 @@ enum class Cmd : uint16_t {
     ChainAppend,        // a = pattern: append a slot (up to kChainLen)
     ChainDelete,        // a = slot: remove it, later slots move up
     ChainClear,         // the whole chain
-    ChainSet,           // a = slot, b = pattern: overwrite a slot
+    ChainSet,           // a = slot, b = pattern: overwrite a slot (a at or past the end: append);
+                        // param 1: insert before slot a instead (later slots, their sections and
+                        // automation points move up one; a at or past the end: append). One undo step.
     ChainJump,          // a = slot, b = 0 at the end of the current pattern, 1 now
     ChainEnable,        // a = 0 off, 1 on, 2 toggle: at each pattern end, play the next slot.
                         // param 1: the chain's END instead, a = 0 LOOP, 1 LAST, 2 STOP, 3 the next
@@ -629,6 +631,18 @@ enum class Cmd : uint16_t {
     // step (UndoLabel::RackSplit). Refused (a toast) when the pad has no sample, no track is free, or the
     // destination is in use.
     RackSplit,
+    // WG1 (docs/reviews/2026-12-15-workflow-gaps.md): a sample file of the browsed folder. param = the entry,
+    // b = the list's generation (as SampleAssign). SampleDelete: the file moves to Trash/Samples/<folder>/
+    // <name> <yyyymmdd-hhmmss>.wav, never erased. SampleRename: the file gets the staged name (PresetName
+    // chunks) plus ".wav", in the same folder. Both refuse a folder, a file this project's zones use (CLEAR
+    // ZONES first) and a busy storage thread; not project edits, not undoable.
+    SampleDelete,
+    SampleRename,
+    // WG2: the project of list entry a (b = the list's generation) gets the staged name (ProjectName chunks).
+    // The folder is renamed in place; the open project keeps being the open one under its new name, and
+    // set list entries that named it follow. A name that exists, an invalid name and a project that waits for
+    // its launch line are refused with a toast.
+    ProjectRename,
 };
 constexpr int kOverAll = 0, kOverTrack = 1, kOverGroup = 2, kOverMaster = 3;
 // GEN's ops (Cmd::Spine param). kSpineOpDial: step = kSpineDial*, a = the value, b = 1: a is a turn (clamped);

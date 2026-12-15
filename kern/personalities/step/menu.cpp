@@ -96,6 +96,7 @@ void StepMap::menu_enter() {
     proj_armed_ = 0;
     mpc_ok_ = sys::mpc_switch_available();
     proj_cursor_ = view_.proj_current != 255 ? view_.proj_current : 0;
+    send(Cmd::ProjectRescan, 0, 0, 0, 0);   // a copy onto the card since shows without a restart
 }
 
 void StepMap::menu_jog(int d) {
@@ -177,6 +178,7 @@ void StepMap::menu_pad(int n, uint64_t now) {
     if (n == kPadSetList) {
         menu_page_ = 4;
         proj_armed_ = 0;
+        send(Cmd::ProjectRescan, 0, 0, 0, 0);   // setlist.txt written on a PC since
         const EngineView& v = view_;
         set_cursor_ = v.setlist_pos != 255 ? v.setlist_pos : v.setlist_next != 255 ? v.setlist_next : 0;
         return;
@@ -198,6 +200,7 @@ void StepMap::menu_pad(int n, uint64_t now) {
         if (n == 3 && menu_page_ == 3) { menu_mpc(now); return; }
         menu_page_ = n;
         proj_armed_ = 0;
+        if (n == 0) send(Cmd::ProjectRescan, 0, 0, 0, 0);   // PROJECTS again: read the card
         if (n == 3) mpc_ok_ = sys::mpc_switch_available();
         if (n == 2) settings_enter();
         return;
@@ -284,7 +287,7 @@ void StepMap::render_menu_pads(Rgb* px, uint64_t now) {
         }
         return;
     }
-    if (menu_page_ != 2) render_find_pads(px, now);   // row 8 (and FIND's rows 2-3): find.cpp
+    if (menu_page_ != 2) render_find_pads(px, now);   // row 8 (and FIND's rows 2-4): find.cpp
     if (menu_page_ == 4) {
         render_set_pads(px, now);
         return;
@@ -293,7 +296,7 @@ void StepMap::render_menu_pads(Rgb* px, uint64_t now) {
         render_settings_pads(px, now);
         return;
     }
-    if (menu_page_ == mpads::kPageFind) return;   // FIND: rows 2-3 drawn above
+    if (menu_page_ == mpads::kPageFind) return;   // FIND: rows 2-4 drawn above
     // The list's room: empty rows glow faintly, like the ghost steps that show a track's length.
     for (int i = v.proj_count; i < 48; ++i) px[kProjPad0 + i] = light(Rgb8{90, 96, 104}, 0.02f);
     for (int i = 0; i < v.proj_count && i < 48; ++i) {

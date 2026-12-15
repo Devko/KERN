@@ -233,10 +233,14 @@ constexpr Binding kTable[] = {
     {P(6), P(55), T::Press, D::None, kLive, Act::PerfPad, false, "effect while held (glides in)", 0xC0},
     {P(6), P(55), T::Press, D::Shift, kLive, Act::PerfLatch, false, "latch the effect (again: off)", 0xC0},
     // ---- NAVIGATE (chain) ----
-    {P(0), P(63), T::Press, D::None, kNav, Act::NavPad, false, "slot: jump at the end; pattern: queue / append"},
+    {P(0), P(63), T::Press, D::None, kNav, Act::NavPad, false, "slot: jump at the end (hold: put patterns there); pattern: queue / append"},
     {P(0), P(63), T::Press, D::Shift, kNav, Act::NavNow, false, "jump to the slot now"},
     {P(0), P(63), T::Press, D::Delete, kNav, Act::NavDelete, false, "remove the slot; chain pad: clear"},
-    {P(32), P(47), T::Press, D::Copy, kNav, Act::NavPad, false, "pattern: append to the chain"},
+    {P(32), P(47), T::Press, D::Copy, kNav, Act::NavPad, false, "pattern: append to the chain; a slot held: insert before it"},
+    // The chain edited on the pads: hold a slot (empty or filled), tap a pattern. Filled: the slot
+    // plays that pattern now (its section stays); empty: the pattern goes onto the chain's end, and
+    // the next tap after it. COPY (above) with a filled slot held: insert before it.
+    {P(32), P(47), T::Press, D::HoldSlot, kNav, Act::NavPad, false, "pattern: into the slot (COPY: before it)"},
     {P(0), P(31), T::Press, D::Edit, kNav, Act::SectionCapture, false, "slot's section: the state now"},
     // ---- XYFX, MASTER ----
     {P(0), P(63), T::Press, D::None, kXy, Act::XyPad, false, "XY: hold = momentary, tap = latch"},

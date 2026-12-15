@@ -8,6 +8,14 @@ KERN is in beta. Every build the update server offers on the DEV line has a sect
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and
 signatures are on <https://kern.einblick.dev/>, not in the GitHub releases.
 
+## v0.07
+2026-12-15, DEV.
+- Song chain editing on the pads: hold a slot (empty or filled) and press a pattern to put it there, COPY inserts before the slot, an
+  empty slot appends.
+- FIND lists every binding. Project RENAME, and sample file DELETE and RENAME on the unit.
+- The project, set list and sample lists refresh when their page opens, so a file added or removed is there without a restart. A list
+  that did not change stays quiet.
+
 ## v0.06
 2026-12-15, DEV. Builds v0.04 and v0.05 were test builds that never went on the update line; their changes are in this one.
 - RACK, a drum machine with per-pad sample zones. A pad and its steps can be split off to a track of their own (one undo step).

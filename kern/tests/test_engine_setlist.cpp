@@ -602,6 +602,62 @@ void test_preload_samples() {
     }
 }
 
+// A project copied onto the card from a PC while KERN runs shows after a Rescan (a page opening
+// asks): no busy flag, nothing published when the card is as the list had it (the generation
+// stays, so the screen does not cascade the rows again), the set list follows its file.
+void copy_file(const char* from, const char* to) {
+    FILE* in = std::fopen(from, "rb");
+    FILE* out = std::fopen(to, "wb");
+    CHECK(in != nullptr && out != nullptr);
+    if (in && out) {
+        char buf[4096];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof buf, in)) > 0) std::fwrite(buf, 1, n, out);
+    }
+    if (in) std::fclose(in);
+    if (out) std::fclose(out);
+}
+
+void test_rescan() {
+    Rig r("/tmp/kern-setlist-rescan-XXXXXX");
+    r.start(true);
+    r.save_as("ALPHA", 100.0f);
+    r.save_as("BRAVO", 120.0f);
+    r.view();
+    const uint32_t gen0 = r.v->proj_gen, set0 = r.v->setlist_gen;
+    const int n0 = r.v->proj_count;
+    CHECK(find(*r.v, "ALPHA") >= 0 && find(*r.v, "BRAVO") >= 0);
+
+    // The card is as the list had it: asked and answered, nothing busy, nothing published.
+    r.e->command(cmd(Cmd::ProjectRescan));
+    run_blocks(*r.e, 1);
+    r.view();
+    CHECK(r.v->project_busy == 0);
+    settle(*r.e, *r.st, *r.v);
+    CHECK(r.v->project_busy == 0 && r.v->proj_gen == gen0 && r.v->setlist_gen == set0 && r.v->proj_count == n0);
+
+    // A copy from a PC: a new folder with a project file in it.
+    char from[200], dir[200], to[200];
+    r.path("Projects/BRAVO/project.kern", from, sizeof from);
+    r.path("Projects/CHARLIE", dir, sizeof dir);
+    r.path("Projects/CHARLIE/project.kern", to, sizeof to);
+    CHECK(::mkdir(dir, 0755) == 0);
+    copy_file(from, to);
+    r.e->command(cmd(Cmd::ProjectRescan));
+    settle(*r.e, *r.st, *r.v);
+    CHECK(r.v->proj_count == n0 + 1 && find(*r.v, "CHARLIE") >= 0 && r.v->proj_gen != gen0);
+    CHECK(r.v->project_busy == 0 && std::strcmp(r.v->project_name, "BRAVO") == 0);
+
+    // setlist.txt written on a PC: the list follows it, the project list stays as it is.
+    const uint32_t gen1 = r.v->proj_gen, set1 = r.v->setlist_gen;
+    char sl[200];
+    r.path("setlist.txt", sl, sizeof sl);
+    write_text(sl, "ALPHA\nCHARLIE\n");
+    r.e->command(cmd(Cmd::ProjectRescan));
+    settle(*r.e, *r.st, *r.v);
+    CHECK(r.v->setlist_count == 2 && r.v->setlist_gen != set1 && r.v->proj_gen == gen1);
+}
+
 void test_memory() {
     std::printf("set list: the preload buffer is one Project, %zu bytes\n", sizeof(Project));
     CHECK(sizeof(Project) < 8u * 1024 * 1024);
@@ -615,6 +671,7 @@ int main() {
     test_parse();
     test_storage_file();
     test_next();
+    test_rescan();
     test_preload_samples();
     test_memory();
     return finish("test_engine_setlist");

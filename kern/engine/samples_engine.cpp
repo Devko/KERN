@@ -109,6 +109,32 @@ void Engine::sample_command(const Command& c) {
             sample_busy_ = true;
             return;
         }
+        case Cmd::SampleDelete:
+        case Cmd::SampleRename: {   // WG1: a file of the browsed folder to Trash, or under a new name
+            const bool ren = c.type == Cmd::SampleRename;
+            if (sample_busy_ || sample_file_busy_) { toast("Storage busy, try again"); return; }
+            if (uint32_t(c.b) != slist_->gen || c.param < 0 || c.param >= slist_->count) { toast("List changed, try again"); return; }
+            const SampleEntry& en = slist_->e[c.param];
+            if (en.flags & kSampleEntryDir) { toast("Folders stay: only files %s", ren ? "are renamed" : "are deleted"); return; }
+            char full[kSampleDirLen + kSampleEntryLen + 2];
+            std::snprintf(full, sizeof full, "%s%s%s", slist_->dir, slist_->dir[0] ? "/" : "", en.name);
+            for (int i = 0; i < kProjectSamples; i++)
+                if (p.sample_path[i][0] && project_sample_used(p, i) && std::strcmp(p.sample_path[i], full) == 0) {
+                    toast("%.24s is in use: CLEAR ZONES first", en.name);
+                    return;
+                }
+            StorageRequest r{};
+            r.op = ren ? StorageOp::SampleRename : StorageOp::SampleDelete;
+            r.index = c.param;
+            r.gen = uint32_t(c.b);
+            if (ren) {
+                if (!preset_name_valid(preset_staged_)) { toast("Name not allowed"); return; }
+                std::memcpy(r.name, preset_staged_, sizeof preset_staged_);
+            }
+            if (!to_samples.push(r)) { toast("Storage busy, try again"); return; }
+            sample_file_busy_ = true;
+            return;
+        }
         case Cmd::SampleClear: {
             const int t = c.track;
             if (t >= p.track_count || p.tracks[t].smap.nzones == 0) return;
@@ -194,6 +220,14 @@ void Engine::sample_command(const Command& c) {
 }
 
 void Engine::sample_result(const SampleResult& r) {
+    if (r.audition == 4 || r.audition == 5) {   // WG1: a file deleted (4) or renamed (5)
+        sample_file_busy_ = false;
+        if (r.ok) toast(r.audition == 4 ? "%.24s moved to Trash" : "Renamed to %.24s", r.what);
+        else if (r.err == 255) toast("List changed, try again");
+        else if (r.err == 2) toast("A file named %.24s exists", r.what);
+        else toast("Card error: %.24s not %s", r.what, r.audition == 4 ? "deleted" : "renamed");
+        return;
+    }
     if (r.audition == 2) {   // a RESAMPLE take (resample.cpp)
         resample_result(r);
         return;

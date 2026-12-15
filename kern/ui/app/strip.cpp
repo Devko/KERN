@@ -219,7 +219,10 @@ public:
         }
         case KnobTarget::Section: {   // KS3: the held chain slot's section (the hint row says so first)
             const int slot = song_view::held_slot(m.ev, m.sv);
-            std::snprintf(band, sizeof out.text, "SECTION  \xC2\xB7  SLOT %02d", (slot < 0 ? 0 : slot) + 1);
+            if (slot < 0)   // an empty slot held: nothing to set yet
+                std::snprintf(band, sizeof out.text, "SLOT %02d  \xC2\xB7  EMPTY  \xC2\xB7  TAP A PATTERN TO PUT IT THERE", (m.sv.held_slot & 63) + 1);
+            else
+                std::snprintf(band, sizeof out.text, "SECTION  \xC2\xB7  SLOT %02d", slot + 1);
             break;
         }
         case KnobTarget::Gen:   // the GEN SONG panel (v65, 50)

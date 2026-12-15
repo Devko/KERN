@@ -95,7 +95,7 @@ struct Button {
     const char* label;
     int id;
 };
-enum BtnId { kLoad, kSave, kSaveAs, kDuplicate, kNew, kDemo, kDelete, kBtnCount };
+enum BtnId { kLoad, kSave, kSaveAs, kDuplicate, kNew, kDemo, kRename, kDelete, kBtnCount };
 constexpr int kBtnRows = (kBtnCount + 1) / 2;   // two columns; an odd last tile spans both
 
 }  // namespace
@@ -340,7 +340,11 @@ public:
             f.act.cmd(Cmd::ProjectNew, 0, 0, 0, b == kDemo ? 1 : 0);
             break;
         case kSave: f.act.cmd(Cmd::ProjectSave); break;
-        case kSaveAs: open_sheet(ev); break;
+        case kSaveAs: open_sheet(ev, false); break;
+        case kRename:   // WG2: the selected project's folder under a new name
+            if (sel_ >= 0 && sel_ < n && !queued(ev)) open_sheet(ev, true);
+            else if (queued(ev)) f.act.toast("A load waits for its line: cancel it first");
+            break;
         case kDuplicate:
             if (sel_ >= 0 && sel_ < n) f.act.cmd(Cmd::ProjectDuplicate, 0, 0, 0, sel_, int32_t(ev.proj_gen));
             break;
@@ -425,6 +429,7 @@ private:
         switch (b) {
         case kLoad: return have && (cancels(m.ev) || !(sel_ == m.ev.proj_current && !m.ev.project_dirty));
         case kDuplicate: return have;
+        case kRename: return have && !queued(m.ev);
         case kDelete: return can_delete(m);
         default: return true;
         }
@@ -762,7 +767,7 @@ private:
         }
         nvgRestore(vg);
         // The actions: raised tiles. LOAD carries the project's colour; only DELETE is red.
-        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "DELETE"};
+        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "RENAME", "DELETE"};
         const bool dirty = ok && ev.project_dirty;
         for (int b = 0; b < kBtnCount; ++b) {
             const Rect r = button_rect(b);
@@ -902,20 +907,27 @@ private:
         return {x, sugg_y_, sugg_w_[i], 64};
     }
 
-    void open_sheet(const EngineView& ev) {
+    void open_sheet(const EngineView& ev, bool rename) {
         sheet_open_ = true;
-        // Start from the open project's name: SAVE AS usually makes a variant of it.
-        std::snprintf(name_, sizeof name_, "%s", ev.project_name);
+        rename_ = rename && sel_ >= 0 && sel_ < ev.proj_count;
+        rename_gen_ = ev.proj_gen;
+        rename_idx_ = rename_ ? sel_ : -1;
+        // Start from the open project's name (SAVE AS usually makes a variant of it), or the selected one's (RENAME).
+        std::snprintf(name_, sizeof name_, "%s", rename_ ? ev.proj[sel_].name : ev.project_name);
         len_ = int(std::strlen(name_));
         for (char& c : name_) c = (c >= 'a' && c <= 'z') ? char(c - 32) : c;
-        make_suggestions(ev);
+        if (rename_) nsugg_ = 0;
+        else make_suggestions(ev);
         sheet_.snap(0);
         sheet_.set(1);
     }
 
+    // SAVE AS: the name is another project's. RENAME: another project's, or the project's own name as it is (a change
+    // of case alone is a rename).
     bool name_exists(const EngineView& ev) const {
         for (int i = 0; i < ev.proj_count; ++i)
-            if (strcasecmp(ev.proj[i].name, name_) == 0) return true;
+            if (strcasecmp(ev.proj[i].name, name_) == 0)
+                return !rename_ || i != rename_idx_ || std::strcmp(ev.proj[i].name, name_) == 0;
         return false;
     }
     bool name_ok() const { return len_ > 0 && name_[0] != ' ' && name_[len_ - 1] != ' '; }
@@ -960,7 +972,8 @@ private:
                 std::memcpy(&c.f, buf + 8 * k + 4, 4);
                 f.act.send(c);
             }
-            f.act.cmd(Cmd::ProjectSaveAs, 0, 0, 0, 0);
+            if (rename_) f.act.cmd(Cmd::ProjectRename, 0, 0, 0, rename_idx_, int32_t(rename_gen_));
+            else f.act.cmd(Cmd::ProjectSaveAs, 0, 0, 0, 0);
             std::snprintf(sel_name_, sizeof sel_name_, "%s", name_);   // select it when the list arrives
             sheet_open_ = false;
         }
@@ -975,7 +988,7 @@ private:
         // A floating sheet over the page; the field recessed, the keys raised tiles.
         g.float_panel(rect.x, rect.y + 8, rect.w, rect.h, T.r24);
         g.rrect(rect.cx() - 30, rect.y + 18, 60, 4, T.r2, hex(T.faint));
-        g.label(field_.x, rect.y + 48, T.fs11, kLM, hex(T.text3), "SAVE AS  \xC2\xB7  A NEW PROJECT FOLDER ON THE CARD");
+        g.label(field_.x, rect.y + 48, T.fs11, kLM, hex(T.text3), rename_ ? "RENAME  \xC2\xB7  THE PROJECT FOLDER ON THE CARD" : "SAVE AS  \xC2\xB7  A NEW PROJECT FOLDER ON THE CARD");
         const bool exists = name_exists(ev);
         if (exists) g.glow_rect(field_.x, field_.y, field_.w, field_.h, T.r14, T.glow14, hex(T.queue, 0.25f));
         g.recess(field_.x, field_.y, field_.w, field_.h, T.r14);
@@ -1007,7 +1020,7 @@ private:
         } else {
             g.recess(done_.x, done_.y, done_.w, done_.h, T.r14);
         }
-        g.label(done_.cx(), done_.cy() + .5f, T.fs15, kCM, can ? hex(T.ink) : hex(T.faint), "SAVE");
+        g.label(done_.cx(), done_.cy() + .5f, T.fs15, kCM, can ? hex(T.ink) : hex(T.faint), rename_ ? "RENAME" : "SAVE");
         // Suggestions: raised chips between the field and the keys.
         if (nsugg_) g.label(field_.x, sugg_y_ - 13, T.fs11, kLM, hex(T.text3), "SUGGESTED");
         for (int i = 0; i < nsugg_; ++i) {
@@ -1412,7 +1425,7 @@ private:
     // its hold fills it red from the left.
     void draw_buttons_panel(Gfx& g, Frame& f, const EngineView& ev, bool ok) {
         const float U = T.grid_unit;
-        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "DELETE"};
+        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "RENAME", "DELETE"};
         const bool dirty = ok && ev.project_dirty;
         for (int b = 0; b < kBtnCount; ++b) {
             const Rect r = button_rect(b);
@@ -1499,7 +1512,7 @@ private:
         // The sheet: the ground over the whole page, ruled at its top.
         g.rect(rect.x, rect.y, rect.w, rect.h + 4 * U, hex(T.bg));
         g.hrule(rect.x, rect.y, rect.w, hex(T.rule), T.rule_heavy);
-        g.legend(field_.x, rect.y + 3 * U, "SAVE AS  \xC2\xB7  A NEW PROJECT FOLDER ON THE CARD");
+        g.legend(field_.x, rect.y + 3 * U, rename_ ? "RENAME  \xC2\xB7  THE PROJECT FOLDER ON THE CARD" : "SAVE AS  \xC2\xB7  A NEW PROJECT FOLDER ON THE CARD");
         const bool exists = name_exists(ev);
         // The field: a ruled cell; the name at 44 in the panel's numerals face, the cursor an ink bar.
         g.frame(field_.x, field_.y, field_.w + 1, field_.h + 1, exists ? T.rule_heavy : T.rule_w, exists ? hex(T.text) : hex(T.rule));
@@ -1530,7 +1543,7 @@ private:
         if (can) g.reversed(done_.x + 1, done_.y + 1, done_.w - 1, done_.h - 1);
         const float bc = (cancel_.h - T.fs20 * T.cap_h) * .5f;
         g.text_cap(cancel_.cx(), cancel_.y + bc, kSansSemi, T.fs20, NVG_ALIGN_CENTER, hex(T.text), "CANCEL");
-        g.text_cap(done_.cx(), done_.y + bc, kSansBold, T.fs20, NVG_ALIGN_CENTER, can ? hex(T.ink) : hex(T.faint), "SAVE");
+        g.text_cap(done_.cx(), done_.y + bc, kSansBold, T.fs20, NVG_ALIGN_CENTER, can ? hex(T.ink) : hex(T.faint), rename_ ? "RENAME" : "SAVE");
         // Suggestions: ruled cells in a row.
         if (nsugg_) g.legend(field_.x, sugg_y_ - 2 * U - 2, "SUGGESTED");
         for (int i = 0; i < nsugg_; ++i) {
@@ -1583,9 +1596,11 @@ private:
     int gone_row_ = -1;
     int pressed_ = -1, holding_ = -1, armed_ = -1;
     double hold_t0_ = 0, armed_t_ = 0;
-    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10};
+    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10, -10};
     // name sheet
-    bool sheet_open_ = false;
+    bool sheet_open_ = false, rename_ = false;   // the sheet renames the selected project (WG2) instead of SAVE AS
+    int rename_idx_ = -1;
+    uint32_t rename_gen_ = 0;
     Spring sheet_{0, T.sp_sheet}, pop_{1, T.sp_pop};
     char name_[kProjectNameLen] = {};
     int len_ = 0;

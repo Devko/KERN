@@ -4,8 +4,8 @@
 // touch is the panel's own pad press (a category: its row 8 pad; a function: its pad in rows 2-3,
 // once to point, again to go there).
 //
-// Left: the eight categories as a ruled column. Right: the category's functions in two columns of
-// eight (pads 9-16, 17-24), each its name and its path as printed on the panel; the pointer's row
+// Left: the eight categories as a ruled column. Right: the category's functions in three columns of
+// eight (pads 9-16, 17-24, 25-32), each its name and its path as printed on the panel; the pointer's row
 // filled, a function with a place to go marked "GO". Instrument panel only (both looks draw it);
 // sizes from the SETTINGS page's tokens.
 #include <algorithm>
@@ -54,7 +54,7 @@ public:
         const float dx = cats_.r() + in;
         g.legend(dx, ly, "WHERE EACH FUNCTION IS, AS PRINTED ON THE PANEL");
         g.text_fit(dx, vy + T.fs17 * T.cap_h, top_.r() - dx - in, kSansSemi, T.fs17, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, ink2,
-                   "ROW 8 CATEGORIES \xC2\xB7 PADS 9-24 FUNCTIONS \xC2\xB7 AGAIN OR PUSH: GO THERE");
+                   "ROW 8 CATEGORIES \xC2\xB7 PADS 9-32 FUNCTIONS \xC2\xB7 AGAIN OR PUSH: GO THERE");
         // The categories.
         g.vrule(cats_.r(), cats_.y, cats_.h);
         for (int c = 0; c < fd::kCats; ++c) {
@@ -68,9 +68,9 @@ public:
             g.text_cap(r.x + 5 * U, r.y + U + 2, sel ? kSansBold : kSansSemi, T.fs20, NVG_ALIGN_LEFT, sel ? ink : ink2, fd::kCatName[c]);
             g.hrule(r.x, r.b(), r.w, hex(T.rule_faint));
         }
-        // The functions: two columns of eight.
+        // The functions: three columns of eight.
         const int n = fd::find_count(cat);
-        for (int i = 0; i < 16; ++i) {
+        for (int i = 0; i < fd::kMaxItems; ++i) {
             const Rect r = cell(i);
             if (i % 8 == 0 && i) g.vrule(r.x, table_.y, table_.h, hex(T.rule_faint));
             g.hrule(r.x, r.b(), r.w, hex(T.rule_faint));
@@ -106,7 +106,7 @@ public:
 
 private:
     Rect cell(int i) const {
-        const float w = table_.w / 2.f;
+        const float w = table_.w / float(fd::kMaxItems / 8);
         return {table_.x + float(i / 8) * w, table_.y + float(i % 8) * row_h_, w, row_h_};
     }
     int hit(float x, float y) const {
@@ -114,7 +114,7 @@ private:
             const int c = int((y - cats_.y) / cat_h_);
             return c >= 0 && c < fd::kCats ? 100 + c : -1;
         }
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < fd::kMaxItems; ++i)
             if (cell(i).contains(x, y)) return i;
         return -1;
     }

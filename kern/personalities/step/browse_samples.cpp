@@ -55,7 +55,7 @@ void StepMap::smp_open() {
 
 void StepMap::smp_enter() {
     smp_level_ = true;
-    if (view_.sample_gen == 0) send(Cmd::SampleBrowse, 0, 0, 0, 0);   // nothing read yet: read the folder
+    send(Cmd::SampleBrowse, 0, 0, 0, 0);   // read the folder again: files copied onto the card since show
     if (smp_cursor_ >= smp_count()) smp_cursor_ = 0;
 }
 

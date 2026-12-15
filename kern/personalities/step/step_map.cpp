@@ -694,14 +694,14 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         }
         break;
     case Act::SectionTurn:   // SQ7: the held slot's field; MORPH and TEMPO one a detent, the rest one per two
-        if (held_slot_ >= 0 && shift_ && (idx == int(SectionField::Morph) || idx == int(SectionField::Energy))) {
+        if (held_slot_ >= 0 && held_slot_ < view_.chain_len && shift_ && (idx == int(SectionField::Morph) || idx == int(SectionField::Energy))) {
             // WM3: SHIFT + MORPH / ENERGY on a held slot: its RAMP (right on, left off)
             if (e.value != 0) send(Cmd::SectionSet, 0, 0, int(SectionField::Ramp), held_slot_, e.value > 0 ? 1 : 0);
             for (auto& p : pads_)
                 if (p.active && p.act == Act::SlotHold) p.used = true;
             break;
         }
-        if (held_slot_ >= 0 && idx >= 0 && idx < kSectionFields) {
+        if (held_slot_ >= 0 && held_slot_ < view_.chain_len && idx >= 0 && idx < kSectionFields) {
             const bool fine = idx == int(SectionField::Morph) || idx == int(SectionField::Tempo);
             section_acc_[idx] += float(e.value) * (fine ? 1.0f : 0.5f);
             const int steps = int(section_acc_[idx]);
@@ -2360,7 +2360,18 @@ void StepMap::nav_pad(Act a, int n, uint64_t now) {
     if (row < 4) {
         p.act = Act::None;
         const int slot = chain_scroll_ + n;
-        if (slot >= v.chain_len) return;
+        if (slot >= v.chain_len) {
+            // An empty slot can be held too: the patterns tapped meanwhile go onto the end of the
+            // chain, one after the other (nothing to jump to or edit in it).
+            if (a == Act::NavPad && slot < kChainLen) {
+                p.act = Act::SlotHold;
+                p.note = uint8_t(slot);
+                p.used = false;
+                held_slot_ = slot;
+                for (float& acc : section_acc_) acc = 0.f;
+            }
+            return;
+        }
         if (a == Act::NavDelete) {
             send(Cmd::ChainDelete, 0, 0, 0, slot);
             flash(n, 1, now);
@@ -2385,10 +2396,30 @@ void StepMap::nav_pad(Act a, int n, uint64_t now) {
         p.note = uint8_t(pat);
         held_pattern_ = pat;
         if (a == Act::NavDelete) return;
-        if (chain_edit() || copy_) {
+        if (held_slot_ >= 0) {
+            // A slot held (empty or not) + a pattern: the pattern goes there. Held and filled: it
+            // replaces the slot's pattern (its section stays), with COPY it goes in before it. Held
+            // and empty: it lands at the chain's end. One command, so one undo step per tap.
+            const bool empty = held_slot_ >= v.chain_len;
+            const bool insert = copy_ && !empty;
+            const int at = empty ? int(v.chain_len) : held_slot_;   // (the view may lag a tap: the end is any slot past it)
+            send(Cmd::ChainSet, 0, 0, insert ? 1 : 0, empty ? 255 : at, pat);
+            if (empty || insert) {
+                if (view_.chain_len < kChainLen) view_.chain_len++;   // optimistic: the next tap lands after it
+                held_slot_ = empty ? int(view_.chain_len) : held_slot_ + 1;   // the next empty slot / the same slot, one on
+                if (held_slot_ >= kChainLen) held_slot_ = kChainLen - 1;
+                chain_scroll_ = at >= 32 ? 32 : chain_scroll_;
+            }
+            for (auto& hp : pads_)
+                if (hp.active && hp.act == Act::SlotHold) { hp.used = true; hp.note = uint8_t(held_slot_); }   // no jump on release
+            const int pad = at - chain_scroll_;
+            if (pad >= 0 && pad < 32) flash(pad, 2, now);
+            mode_used_ = true;
+        } else if (chain_edit() || copy_) {
             send(Cmd::ChainAppend, 0, 0, 0, pat);
-            const int at = v.chain_len - chain_scroll_;
-            if (at >= 0 && at < 32) flash(at, 2, now);
+            const int at = v.chain_len;
+            if (at >= 32) chain_scroll_ = 32;   // the slot it lands in stays on the pads
+            if (at - chain_scroll_ >= 0 && at - chain_scroll_ < 32) flash(at - chain_scroll_, 2, now);
             if (view_.chain_len < kChainLen) view_.chain_len++;   // optimistic: the next append lands after it
             mode_used_ = true;   // NAVIGATE held was a gesture, not a tap
         } else if (a == Act::NavNow) {
