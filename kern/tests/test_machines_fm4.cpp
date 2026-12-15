@@ -431,8 +431,8 @@ void test_engine() {
                       bank.budget_poly(MachineId::VaPoly, 1)->budget_voices();
         most = n > most ? n : most;
     }
-    std::printf("engine: FM4 + VA POLY voices at most %d of %d\n", most, Engine::kPolyBudget);
-    CHECK(most <= Engine::kPolyBudget && most >= 12);
+    std::printf("engine: FM4 + VA POLY voices at most %d of %d\n", most, Engine::kPolyMaxVoices);
+    CHECK(most <= Engine::kPolyMaxVoices && most >= 12);
     CHECK(bank.budget_poly(MachineId::Kick, 0) == nullptr && bank.budget_poly(MachineId::Wave, 0) == nullptr);
 
     // No allocation on the audio path: notes, chords, every algorithm, a machine switch, tempo.

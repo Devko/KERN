@@ -168,7 +168,17 @@ struct ProjectListData {
 class Engine {
 public:
     static constexpr int kBlock = 64;
-    static constexpr int kPolyBudget = 16;        // VA POLY, WAVE POLY and FM4 voices across all tracks
+    // The poly machines' voice budget across all tracks (VA POLY, WAVE POLY, FM4, keys, PLUCK, SUPERSAW), docs/concept/55
+    // sections 4.1 and 8. A voice weighs its machine's `cost` (core/machines.hpp: 8 voices' mean per-mille of a block on the
+    // Force; VA POLY 46, FM4 80, PLUCK 20), so the sum of voices x cost may not reach kPolyCost: 64 VA POLY voices, 37 FM4,
+    // 128 PLUCK (about 37 % of a block, 45 % p99.9 for VA POLY), and no more than kPolyMaxVoices. A note past a limit steals the
+    // quietest voice of any of them (poly_make_room), so the sum can pass the limit by one voice at most.
+    // Over kPolyShed of the block (the audio thread's recent peak) and with kPolyShedFloor voices sounding, a new voice
+    // steals instead of adding: a light set is never touched, a heavy one stops growing.
+    static constexpr int kPolyCost = 8 * 370;
+    static constexpr int kPolyMaxVoices = 128;
+    static constexpr float kPolyShed = 0.85f;
+    static constexpr int kPolyShedFloor = 16;
     static constexpr int kPublishBlocks = 12;     // ~60 views a second at 44.1 kHz
     // The Force is often switched off at the wall, so edits are autosaved: at most every 20 s
     // while there are unsaved edits.
@@ -185,6 +195,9 @@ public:
     static constexpr float kSwitchFadeS = 0.020f;
     // Preset loads on one track less than this apart (- / + pressed in a row) are one undo step.
     static constexpr uint64_t kPresetGesture = 2 * 44100;
+    // RackPad edits within this of each other (a knob turned) are one undo step (55).
+    static constexpr uint64_t kRackGesture = 44100;
+    int rack_last_track_ = -1, rack_last_note_ = -1, rack_last_field_ = -1;   // the pad and field the last RackPad edit moved
 
     Engine();
     ~Engine();
@@ -199,6 +212,12 @@ public:
     // still be building on another thread; until one is there a track asking for it plays Classic.
     // Without this call every WAVE table plays Classic (the tests).
     void set_werk_tables(const mach::PolyWerkTables* tables);
+    // The poly bench (headless.cpp kDemoPoly): the voice budget across all tracks is a number to measure, so the
+    // bench lifts it (and the CPU shed); the engine keeps its limits. poly_voices(): the budgeted machines' sounding voices now.
+    void lift_poly_budget() {
+        poly_lifted_ = true;
+    }
+    int poly_voices() const;
     const Project& project() const { return *live_; }
     const mach::Mixer& mixer() const { return *mixer_; }   // the effect slots' state (tests, FX1)
     // JAM REC's ring, shared with the storage thread (engine/jamrec.hpp); the output rate.
@@ -572,6 +591,7 @@ private:
     void preset_command(const Command& c);
     void preset_result(const StorageResult& r);
     void sample_command(const Command& c);        // samples_engine.cpp
+    void rack_split(const Command& c);            // Cmd::RackSplit (samples_engine.cpp)
     void sample_result(const SampleResult& r);
     // An assign's or a take's zones onto its track (samples_engine.cpp): how many were placed, -1
     // when the track plays no samples (any more).
@@ -903,6 +923,8 @@ private:
     mach::PolyWerkPool* werk_pool_ = nullptr;   // bank_'s
     const mach::PolyWerkPresets* werk_presets_ = nullptr;   // the 205 factory patches, made in init
     const mach::PolyWerkTables* werk_tables_ = nullptr;
+    bool poly_lifted_ = false;   // lift_poly_budget: the bench only
+    uint64_t poly_shed_toast_ = 0;   // the frame of the last "voice stolen" toast
     // SUBWERK (docs/concept/12 W6): its synths (1.6 KiB each; the pool is the CPU cap) and its 108
     // factory patches, both made in init.
     mach::SubWerkPool* sub_pool_ = nullptr;     // bank_'s
@@ -1278,6 +1300,9 @@ private:
     int8_t psample_track_ = -1;                   // a preset's samples waiting for sample_busy_, -1 none
     bool psample_factory_ = false;                // ... from a factory preset (only onto a track with none)
     char psample_[kSamplePathLen] = {};
+    uint16_t ppad_has_ = 0;                       // a RACK preset's pad values (55 section 5): bit n = pad n, waiting for its zone
+    PadVoice ppad_[kRackPads] = {};
+    void preset_pads_now(int t);                  // ... written into the pads the track has
     // The audition (Cmd::SampleAudition): its number (a newer request makes older answers stale),
     // its state (0 off, 1 loading, 2 sounding), its entry, and an unload the ring refused.
     uint8_t aud_seq_ = 0;

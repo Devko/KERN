@@ -71,7 +71,7 @@ for audio timing, performance and the real panel.
 
 ## 4. Deploy over SSH
 
-The owner-facing path (build, card, starter, first boot, updates) is [INSTALL.md](../../INSTALL.md); this section is the developer's.
+The owner-facing path (build, card, starter, first boot, updates) is [INSTALL.md](../../INSTALL.md) (build: [BUILD.md](../guides/BUILD.md), updates: [UPDATE.md](../guides/UPDATE.md)); this section is the developer's.
 
 The owner's Force accepts root SSH on MPC OS 3.10.1, logged as the `none` method (no key, probably an empty password) [V:S12]; whether it comes from MockbaMod's leftovers or
 from Developer mode is unknown [A60]. The only enable link visible in `/etc` is MockbaMod's leftover; the root
@@ -82,7 +82,7 @@ point 11) [A55]. Without any of these, a build is copied to the card in a PC car
 
 | Command | Does |
 |---|---|
-| `make deploy FORCE=root@<ip>` (planned: today the same steps are done by hand, [INSTALL §8](../../INSTALL.md#8-updating-the-card)) | Builds, uploads to `<card>/KERN.new/` with `tar` over `ssh` (the device has no `rsync` [V:S12 "Libraries"]), then swaps it into place with `mv`. Writes only to the card |
+| `make deploy FORCE=root@<ip>` (planned: today the same steps are done by hand, [UPDATE.md](../guides/UPDATE.md)) | Builds, uploads to `<card>/KERN.new/` with `tar` over `ssh` (the device has no `rsync` [V:S12 "Libraries"]), then swaps it into place with `mv`. Writes only to the card |
 | `make restart FORCE=...` | Restarts KERN: `kern-launch restart` if KERN runs; otherwise `systemctl restart kern-boot`, which decides again between KERN and MPC |
 | `make logs FORCE=...` | Follows `KERN-DATA/logs/kern.log` |
 | `make bench FORCE=...` | Deploys `kern-bench`, runs the scenarios, copies results back |

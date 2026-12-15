@@ -69,6 +69,8 @@ public:
     bool throw_held() const { return throw_on_; }
     float throw_feedback_ride() const { return throw_fb_; }   // FX4: the ride, for a slot's FDBK on return A
     static constexpr float kThrowAttackMs = 20.0f, kThrowReleaseMs = 60.0f, kThrowFeedback = 0.85f;
+    // The delay return's gain at the top of a throw: x1.6, about +4 dB on the echoes.
+    static constexpr float kThrowReturnBoost = 0.6f;
     // master_prepare: the plan on the sends and the master; `eq` is the kill EQ's three knob
     // gains (0 kill .. 1 flat .. 2 +6 dB) before the switches.
     void apply_master(mach::SendSettings& s, mach::MasterSettings& m, const float eq[3], mach::Mixer& mixer);

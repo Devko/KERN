@@ -100,12 +100,12 @@ GPL or LGPL code (DaisySP-LGPL's reverb is out): KERN may be published.
 The block is 64 frames, 1,451 us. `Engine::kCpuGuard` is 70 %. Today's sets peak at about 19-26 % of the
 block on the owner's Force, and four POLYWERK tracks add about 26 % [A39] [A90].
 
-- **Cost classes** [A90]: S under 0.5 % of the block (7 us), M 0.5-2 % (up to 29 us), L 2-8 % (up to
-  116 us; 04 §2 puts a stereo reverb at 100 us [A27]). OFF, and MIX 0 once the tail has died, cost 0.
-- **FX budget: 20 % of the block**, all slots together, summed from the declared classes. The defaults
-  (DIGITAL, HALL, CHORUS) use about 9 %. A TYPE turn that would pass the budget is refused with a toast
-  ("FX FULL: 18 % OF 20 %"), as the fifth POLYWERK is. Worst case: 26 % today + 26 % POLYWERK + 20 % FX
-  is 72 %, so the guard that stops AddBank also stops FX past it.
+- **Cost per type** [A90] [A128] [A152]: each type's mean time at its dearest setting, in hundredths of a percent of the
+  block, measured with `--fx-bench` on the Force ([58 §3](58-fx-budget.md#3-the-bench)). OFF, and MIX 0 once the tail has died, cost 0. (The classes S 0.5 %, M 2 %, L 8 % of the first design are gone.)
+- **FX budget: 30 % of the block**, all slots together, summed from the types' costs; the defaults (DIGITAL, HALL,
+  CHORUS) use about 2.8 %. An edit that would pass the budget is refused with a toast ("FX FULL: 30.4 % OF 30 %"), as the
+  fifth POLYWERK is. **Live check**: an edit that adds cost is also refused when the audio thread's recent peak plus that
+  cost would pass 70 % (`FX FULL: CPU 66 % + 5.1 % PAST 70 %`), so the guard that stops AddBank also stops FX past it.
 - **Heavy inserts** (any reverb, LONG) come from a pool of 4.
 - **Headroom when it is needed**: the returns can move to a worker core, as [04 §2](04-performance.md#2-cpu-budget)'s fork-join plan draws
   (reverb on core 1, delay on core 2). Not in the MVP.
@@ -113,8 +113,7 @@ block on the owner's Force, and four POLYWERK tracks add about 26 % [A39] [A90].
   type (LONG 12 s stereo 4.2 MiB, SPACE about 2 MiB), about 25 MiB for four; insert delays from a pool of
   16 lines of 4 s stereo (22 MiB), insert reverbs from the pool of 4 (8 MiB); small effects live in the
   slot. About 55 MiB of the 1.9 GB free with MPC stopped [V:S13].
-- The costs are estimates until the FX bench runs on the Force (FX8); the bench's figures replace the
-  classes, and 14's MR4 cost budget uses the same numbers.
+- The costs are the Force's (FX8, 2026-12-15); 14's MR4 cost budget uses the same numbers.
 
 ## 5. Controls on the panel
 
@@ -129,7 +128,7 @@ p.211]; EDIT opens the selected track, MASTER the master, MIXER the sends (08 §
 | Bypass | Q1 held, the BYPASS pad (row 8) | The slot on or off, its settings kept; the TYPE's OLED shows BYP. Not SHIFT + touch: that is D4's saved value (G10), which now also reaches an insert's knobs (FX4b, [40 §5](40-effects-backlog.md#5-fx4b-what-is-done)) |
 | Swap 1 and 2 | Touch only: drag one insert row over the other on SOUND | Rare, so no panel gesture |
 | Send amounts | MIXER, KNOBS cycles LEVEL, PAN, SEND A, SEND B, SEND C, SEND D | Eight tracks at once, as the Force's mixer. SOUND's bank 3 keeps SEND A-C beside PAN, DUCK and the LFO; SEND D is on MIXER and the screen |
-| Returns | MASTER, KNOBS cycles MASTER, MASTER 2, then RETURN A-D, MASTER FX 1-2 as bank 3 onwards | Q1 TYPE, Q2-Q6 the effect, Q7 FEED (to the next return), Q8 LEVEL; hold KNOBS shows the banks, a touched Q-Link picks one |
+| Returns | MASTER, KNOBS cycles MASTER, MASTER 2, then RETURN A-D, MASTER FX 1-2 as bank 3 onwards | A tap on MASTER while MASTER is up jumps to RETURN A, the next tap back (UI38). Q1 TYPE, Q2-Q6 the effect, Q7 FEED (to the next return), Q8 LEVEL; hold KNOBS shows the banks, a touched Q-Link picks one |
 | Freeze | Today's delay freeze perf FX | Takes return A's, or SPACE's FREEZE where a return holds SPACE (built: FX4 below) |
 
 MASTER's set-up bank (bank 2 after WM7: COMP, WARMTH, DLY TIME, DLY FDBK, REV SIZE, REV TONE, LOOP MIX, FX

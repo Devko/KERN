@@ -146,8 +146,10 @@ INSTALL) if it is still on the row that ran.
 
 A static site on Cloudflare Pages at **kern.einblick.dev**, deployed by hand with wrangler from the owner's PC like
 the STRATA card builder (strata.einblick.dev); the repository is not connected to Cloudflare
-([`kern/update/server/README.md`](../../kern/update/server/README.md)). It is one page where a visitor picks STABLE
-or DEV and sees that line's release (version, number, notes, size, hash, the three files), plus the files a card
+([`kern/update/server/README.md`](../../kern/update/server/README.md)). It has three pages (`site/build.py` makes them from `site/src/`
+and INSTALL.md): the home (what KERN is, the three install steps, the no-warranty notice), the **install guides** at `/install/` and `/install/shell/`
+(INSTALL.md and INSTALL-SHELL.md rendered, so the site and the repository carry one text), and `/releases/` where a visitor picks STABLE or DEV and
+sees that line's release (version, number, notes, size, hash, the three files) and the first-install zips, plus the files a card
 downloads: `<channel>/{manifest.json, manifest.json.sig, kern-<seq>.tar}` and `release.pub`. `publish.sh`
 assembles the site from `release.sh`'s output, checks every manifest against `release.pub` and deploys. The page
 needs no script beyond the one in it and the files need no Function. The site holds nothing secret and a hacked
@@ -157,10 +159,10 @@ deployed from this repository's work; the owner creates the Pages project and th
 
 ## 9. Developer SSH stays off by default
 
-KERN-mode SSH ([INSTALL §7](../../INSTALL.md#7-ssh-while-kern-runs-development)) already starts only when the card
+KERN-mode SSH ([DEV-SSH.md](../guides/DEV-SSH.md)) already starts only when the card
 holds `KERN-DATA/ssh/authorized_keys` and a host key, and `make dist` ships neither. What changes is the story told
 to a player: the install needs root SSH once (Developer mode, switched off afterwards), and from then on **updates
-need no SSH at all**; the "over the network by hand" recipe in INSTALL §8 becomes the developer's route.
+need no SSH at all**; the "over the network by hand" recipe in [UPDATE.md](../guides/UPDATE.md) becomes the developer's route.
 
 ## 10. Assumptions and open items
 
@@ -172,7 +174,7 @@ need no SSH at all**; the "over the network by hand" recipe in INSTALL §8 becom
 | A146 | Mbed TLS's client (1.2 or 1.3) completes a handshake with the owner's server on a Cortex-A17 in a few seconds and `kern-fetch` fits the update's 5 MB in about a minute on the Force's Wi-Fi |
 | A147 | The Force's BusyBox 1.36.1 has the applets `kern-update` uses (`tar -tf/-tvf/-xof`, `find`, `df -Pk`, `awk`, `sort`, `cut`, `tr`, `head`, `sed`, `ls`, `mv`, `rm`, `kill`); the tests ran under Ubuntu's BusyBox 1.36.1, the same version |
 | A148 | Cloudflare Pages serves `kern-fetch` like a browser: no bot challenge, an identity-encoded `.tar`, a certificate from one of the bundled roots over TLS, a release under 25 MiB |
-| A149 | A Windows person can do the first install from the two zips alone (Explorer for the card, WSL, Git Bash or Windows' own `ssh.exe` and `tar.exe` for the starter); only WSL's and Git Bash's OpenSSH is known to work with the Force |
+| A149 | A Windows person can do the first install from the two zips alone: Explorer for the card and the `kern-starter` folder on it, Windows' own `ssh.exe` to run the starter from `/media/KERN` while MPC runs; only WSL's and Git Bash's OpenSSH with a `tar` pipe to `/tmp` is known to work with the Force |
 
 Work:
 
@@ -190,14 +192,14 @@ Work:
 
 ## 11. First-install zips (UP9)
 
-An update needs a card that already runs KERN. For the first card a player has had to build it in WSL (INSTALL §3b),
+An update needs a card that already runs KERN. For the first card a player has had to build it in WSL ([BUILD.md](../guides/BUILD.md)),
 copy it and type the starter commands. The release maker now also publishes the card as a download
 ([owner's pick, 2026-12-14](../BACKLOG.md): a prebuilt zip, no installer program).
 
 | File (in `<channel>/` on the site) | What it is |
 |---|---|
 | `kern-card-<version>.zip` | `KERN/` (the release archive's files, so `install/RELEASE` and the release key are in) and `KERN-DATA/` (`kern/content`: the demo project). Extracted into the root of an exFAT card labelled `KERN` |
-| `kern-starter-abi<N>-r<seq>.zip` | `kern-starter/`: `spikes/starter` without its `card/` folder. What INSTALL §5 sends to the Force over SSH; never on the card |
+| `kern-starter-abi<N>-r<seq>.zip` | `kern-starter/`: `spikes/starter` without its `card/` folder. What INSTALL.md step 4 runs on the Force: copied to the card for the install (or sent over SSH to `/tmp`) and deleted afterwards |
 | `card.json`, `card.json.sig` | One flat JSON object (`product` `kern-card`: names, sizes and SHA-512 of the two zips, `seq`, `version`, `starter_abi`), signed with the release key like `manifest.json` |
 
 `update/card-zip.sh --out build/release --channel dev --key ~/keys/kern-release.key` makes the three files from a
@@ -217,3 +219,8 @@ holds the version's commit (`update/server/github-release.sh`, steps in [PUBLIC-
 page links each version to its changelog section and, from release 2 on, to the GitHub release; v0.01 has none, because
 no public commit matches it. The manifest is not extended: the page builds the links from `version`, and the card shows
 the one-line `notes`. The release notes carry no files; the signed downloads stay on the site.
+
+On an exFAT or FAT card the names are not case-sensitive, so the card's `KERN-DATA/Update/` (a release waiting for FROM STICK)
+and the updater's own `KERN-DATA/update/` are one folder. Found on the first FROM STICK run (2026-12-15): CHECK had written its
+cached copy as `manifest.json` there and replaced the release that was waiting. The updater now keeps its cached manifest as
+`last.json` and `last.sig`, and `manifest.json` in that folder is only ever a release a person put there.

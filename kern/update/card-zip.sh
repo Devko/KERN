@@ -3,7 +3,7 @@
 #   kern-card-<version>.zip     the SD card's contents: KERN/ (exactly the release archive's files) and KERN-DATA/
 #                               (the demo content). Extracted to the root of an exFAT card labelled KERN.
 #   kern-starter-abi<N>-r<seq>.zip   the starter installer's folder (spikes/starter, without its card/ folder): what the
-#                               one eMMC write runs, from the PC over SSH (INSTALL.md §5). Never on the card.
+#                               one eMMC write runs, from the PC over SSH (INSTALL.md step 4). Never on the card.
 #   card.json, card.json.sig    a flat JSON manifest of the two zips (names, sizes, SHA-512), signed with the
 #                               release key like manifest.json, so a page or a person can check a download.
 # Runs on the release maker's PC (Linux, WSL) after release.sh, once per channel; needs GNU tar, python3, sha512sum.

@@ -30,6 +30,7 @@
 #include "../core/projfile.hpp"
 #include "../machines/wavetable.hpp"
 #include "../machines/werk/polywerk.hpp"
+#include "../machines/werk/subwerk.hpp"
 #include "../ipc/shm.hpp"
 #include "../platform/platform.hpp"
 #include "../surface/runtime.hpp"
@@ -127,7 +128,8 @@ void audio_cb(void* user, float* out, int out_channels, const float* in, int in_
 int usage() {
     std::fprintf(stderr,
                  "usage: kern-engine [--data DIR] [--factory] [--restarted]\n"
-                 "       kern-engine --headless-render SECONDS out.wav [--no-demo | --depth-demo | --heavy]\n");
+                 "       kern-engine --headless-render SECONDS out.wav [--no-demo | --depth-demo | --heavy | --poly-bench]\n"
+                 "       kern-engine --fx-bench\n");
     return 2;
 }
 
@@ -135,10 +137,38 @@ int headless(double seconds, const char* path, int demo) {
     kern::Engine* e = new kern::Engine;
     e->init(44100.0f);
     kern::Project* p = new kern::Project;
-    kern::factory_project(*p);
-    kern::name_factory_patterns(*p);
+    if (demo == kern::kDemoPoly) {
+        kern::project_init(*p);   // the poly bench: an empty project, headless.cpp adds its tracks
+    } else {
+        kern::factory_project(*p);
+        kern::name_factory_patterns(*p);
+    }
     e->set_project(*p);
     delete p;
+    if (demo == kern::kDemoPoly) {
+        // The tables a machine reads while it plays are part of its cost: build them here, not on a thread as live.
+        const int bm = kern::bench_machine_from_env();
+        if (bm < 0) {
+            std::fprintf(stderr, "kern-engine: KERN_BENCH_MACHINE is not a machine name\n");
+            delete e;
+            return 2;
+        }
+        const auto id = kern::MachineId(bm);
+        if (id == kern::MachineId::Wave || id == kern::MachineId::WavePoly) {
+            auto* waves = new kern::mach::WaveLibrary;
+            if (waves->reserve(kern::mach::kWaveTables)) {
+                waves->want((1u << kern::mach::kWaveTables) - 1u);
+                while (waves->step()) {
+                }
+                kern::mach::set_wave_library(waves);
+            }
+        }
+        if (id == kern::MachineId::PolyWerk) {
+            auto* tables = new kern::mach::PolyWerkTables;
+            tables->build_all();
+            e->set_werk_tables(tables);
+        }
+    }
     // AU6 bench: KERN_RENDER_CORES 0-3 as the RENDER setting (default 0), helpers pinned like the engine's.
     // On the Force the render thread takes kern-audio's place on core 3 so the numbers are comparable.
     kern::RenderPool pool;
@@ -173,9 +203,18 @@ int headless(double seconds, const char* path, int demo) {
     }
     const double peak_db = st.peak > 0.0f ? 20.0 * std::log10(double(st.peak)) : -999.0;
     const double rms_db = st.rms > 0.0 ? 20.0 * std::log10(st.rms) : -999.0;
-    std::printf("rendered %.1f s to %s: peak %.2f dBFS, RMS %.2f dBFS, %s, %llu denormals, cpu mean %.1f%% p50 %.1f%% p99 %.1f%% p99.9 %.1f%% max %.1f%% (this host)\n",
+    std::printf("rendered %.1f s to %s: peak %.2f dBFS, RMS %.2f dBFS, %s, %llu denormals, cpu mean %.2f%% p50 %.1f%% p99 %.1f%% p99.9 %.1f%% max %.1f%% (this host)\n",
                 double(st.frames) / 44100.0, path, peak_db, rms_db, st.finite ? "finite" : "NOT FINITE",
                 static_cast<unsigned long long>(st.denormals), 100.0 * st.cpu_mean, 100.0 * st.cpu_p50, 100.0 * st.cpu_p99, 100.0 * st.cpu_p999, 100.0 * st.cpu_max);
+    if (demo == kern::kDemoPoly) {
+        std::printf("poly: %s, %s tracks, %s voices each, preset %s, inserts %s, pools PolyWerk %d SubWerk %d | sounding voices min %u mean %.1f max %u\n",
+                    kern::machine_name(kern::MachineId(kern::bench_machine_from_env())),
+                    std::getenv("KERN_BENCH_TRACKS") ? std::getenv("KERN_BENCH_TRACKS") : "4",
+                    std::getenv("KERN_BENCH_VOICES") ? std::getenv("KERN_BENCH_VOICES") : "8",
+                    std::getenv("KERN_BENCH_PRESET") ? std::getenv("KERN_BENCH_PRESET") : "0",
+                    std::getenv("KERN_BENCH_INSERTS") ? std::getenv("KERN_BENCH_INSERTS") : "0",
+                    int(kern::mach::PolyWerkPool::kSize), int(kern::mach::SubWerkPool::kSize), st.voices_min, st.voices_mean, st.voices_max);
+    }
     {
         const kern::Engine::RenderStats rs = e->take_render_stats();
         std::printf("render: %llu blocks, %llu shared, %llu with shared group inserts, jobs max %u; lane jobs %llu / %llu / %llu, lane busy %.0f / %.0f / %.0f ms; audio waited %llu us, helper sleeps %llu\n",
@@ -207,6 +246,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--no-demo")) demo = kern::kDemoNone;
         else if (!std::strcmp(argv[i], "--depth-demo")) demo = kern::kDemoDepth;
         else if (!std::strcmp(argv[i], "--heavy")) demo = kern::kDemoHeavy;
+        else if (!std::strcmp(argv[i], "--poly-bench")) demo = kern::kDemoPoly;
+        else if (!std::strcmp(argv[i], "--fx-bench")) return kern::fx_bench();
         else if (!std::strcmp(argv[i], "--headless-render") && i + 2 < argc) {
             render_s = std::atof(argv[++i]);
             render_path = argv[++i];

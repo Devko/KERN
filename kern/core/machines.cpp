@@ -85,7 +85,7 @@ constexpr MachineDesc kMachines[kMachineCount] = {
     {MachineId::VaPoly, "VA POLY", "VA POLY", "VAPL", MachineCategory::Poly,
      kTagStrata | kTagAnalog | kTagPoly, kMachVa | kMachOwnFilter | kMachChord | kMachPoly,
      tier(EnergyTier::pad), -1, kVaPoly, 0,
-     VOICE(byte(5) | byte(11) | byte(30), kVaPolyVoice), kFactoryTables, 0, 0},
+     VOICE(byte(5) | byte(11) | byte(30), kVaPolyVoice), kFactoryTables, 0, 46},
     {MachineId::PolyWerk, "POLYWERK", "POLYWERK", "PWRK", MachineCategory::Poly,
      kTagWerk | kTagWavetable | kTagPoly, kMachOwnFilter | kMachPresetKnob | kMachPoly | kMachStereo,
      tier(EnergyTier::pad), -1, kPolyWerk, 0,
@@ -130,24 +130,24 @@ constexpr MachineDesc kMachines[kMachineCount] = {
      kTagStrata | kTagWavetable | kTagPoly, kMachVa | kMachOwnFilter | kMachChord | kMachPoly,
      tier(EnergyTier::pad), -1, kWavePoly, 0,
      VOICE(byte(4) | byte(5) | byte(10) | byte(11) | byte(30) | byte(31) | byte(43), kWavePolyVoice),
-     kFactoryTables, 0, 0},
+     kFactoryTables, 0, 38},
     // FM4 (19 §3, machines/fm4.hpp): four operators, eight algorithms, KERN's own DSP. No filter of
     // its own: the insert chain's is on the FILTER bank. PAD tier, as core/energy.hpp always had it.
     {MachineId::Fm4, "FM4", "FM4", "FM4", MachineCategory::Synth, kTagFm | kTagPoly,
      kMachChord | kMachPoly, tier(EnergyTier::pad), -1, kFm4, 0,
-     VOICE(byte(11) | byte(27) | byte(28) | byte(30) | byte(31) | byte(40) | byte(41), kFm4Voice), kFactoryTables, 0, 0},
+     VOICE(byte(11) | byte(27) | byte(28) | byte(30) | byte(31) | byte(40) | byte(41), kFm4Voice), kFactoryTables, 0, 80},
     // The keys (27, machines/keys.hpp): KERN's own, polyphonic, stereo through the wide path (the
-    // tremolo's pan, the rotary speaker, the ensemble), the shared 16-voice budget and CHORD. Pad
+    // tremolo's pan, the rotary speaker, the ensemble), the shared voice budget (Engine::kPolyCost) and CHORD. Pad
     // tier for ENERGY. E-PIANO and STRINGS keep the chain's filter on the FILTER bank, as FM4.
     {MachineId::Epiano, "EPIANO", "E-PIANO", "EP", MachineCategory::Poly, kTagPoly,
      kMachChord | kMachPoly | kMachStereo, tier(EnergyTier::pad), -1, kEpiano, 0,
-     VOICE(byte(11), kEpianoVoice), kFactoryTables, 0, 0},
+     VOICE(byte(11), kEpianoVoice), kFactoryTables, 0, 34},
     {MachineId::Organ, "ORGAN", "ORGAN", "ORGN", MachineCategory::Poly, kTagPoly,
      kMachChord | kMachPoly | kMachStereo, tier(EnergyTier::pad), -1, kOrgan, 0,
-     VOICE(byte(11) | byte(42) | byte(43), kOrganVoice), kFactoryTables, 0, 0},
+     VOICE(byte(11) | byte(42) | byte(43), kOrganVoice), kFactoryTables, 0, 37},
     {MachineId::Strings, "STRINGS", "STRINGS", "STRG", MachineCategory::Poly, kTagPoly | kTagAnalog,
      kMachChord | kMachPoly | kMachStereo, tier(EnergyTier::pad), -1, kStrings, 0,
-     VOICE(byte(11), kStringsVoice), kFactoryTables, 0, 0},
+     VOICE(byte(11), kStringsVoice), kFactoryTables, 0, 30},
     // ACID (28, machines/acid.hpp): a mono bass with its own ladder filter and the step's ACCENT and
     // SLIDE. The line tier, as VA MONO.
     {MachineId::Acid, "ACID", "ACID", "ACID", MachineCategory::Bass, kTagAnalog | kTagMono,
@@ -159,13 +159,19 @@ constexpr MachineDesc kMachines[kMachineCount] = {
     // SUPER and NOISE have their own.
     {MachineId::Pluck, "PLUCK", "PLUCK", "PLCK", MachineCategory::Poly, kTagPoly,
      kMachChord | kMachPoly, tier(EnergyTier::pad), -1, kPluck, 0,
-     VOICE(byte(11), kPluckVoice), kFactoryTables, 0, 0},
+     VOICE(byte(11), kPluckVoice), kFactoryTables, 0, 20},
     {MachineId::Super, "SUPER", "SUPERSAW", "SSAW", MachineCategory::Poly, kTagAnalog | kTagPoly,
      kMachOwnFilter | kMachChord | kMachPoly, tier(EnergyTier::pad), -1, kSuper, 0,
-     VOICE(byte(5) | byte(11), kSuperVoice), kFactoryTables, 0, 0},
+     VOICE(byte(5) | byte(11), kSuperVoice), kFactoryTables, 0, 33},
     {MachineId::Noise, "NOISE", "NOISE", "NOIS", MachineCategory::Texture, kTagNoise,
      kMachOwnFilter | kMachStereo, tier(EnergyTier::pad), -1, kNoise, 0,
      VOICE(byte(5) | byte(11), kNoiseVoice), kFactoryTables, 0, 0},
+    // The drum rack (docs/concept/55-drum-rack.md): a kit on one track, a pad a zone of the track's sample
+    // map (kMachSampleMap: SAMPLES assign to it, a folder fills the pads), on the SAMPLER's voice. Poly: a
+    // step's chord is several pads. Its sound is the pads', so the one voice byte is the chain's.
+    {MachineId::Rack, "RACK", "DRUM RACK", "RACK", MachineCategory::Sample, kTagPoly,
+     kMachPoly | kMachStereo | kMachSampleMap, tier(EnergyTier::mid), -1, kRack, 0,
+     kNoVoice, kFactoryTables, 0, 0},
 };
 #undef VOICE
 

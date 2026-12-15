@@ -724,7 +724,7 @@ float g_gr_max = 0.0f, g_gr_mean = 0.0f;   // the last render's gain reduction (
 // perf_fx > 0: the performance effect (core/perffx.hpp slot) pressed at `perf_from_s` at amount perf_amount,
 // at once (Cmd::PerfFx param 0), as a Q-Link or the VALUE knob would.
 std::vector<float> render(const Project& song, double seconds, const std::string& tmp, uint64_t solo_mask = 0,
-                          int perf_fx = 0, int perf_amount = 0, double perf_from_s = 0.0) {
+                          int perf_fx = 0, int perf_amount = 0, double perf_from_s = 0.0, int throw_track = -1) {
     Project* p = new Project(song);
     if (solo_mask) {
         p->chain_on = 0;
@@ -748,6 +748,8 @@ std::vector<float> render(const Project& song, double seconds, const std::string
         if (done >= total && done < total + Engine::kBlock) e->command(Command{Cmd::Stop, 0, 0, 0, 0, 0, 0.0f});
         if (perf_fx > 0 && done >= size_t(perf_from_s * kRate) && done < size_t(perf_from_s * kRate) + Engine::kBlock)
             e->command(Command{Cmd::PerfFx, 0, 0, 0, int16_t(perf_fx), perf_amount, 0.0f});
+        if (throw_track >= 0 && done >= size_t(perf_from_s * kRate) && done < size_t(perf_from_s * kRate) + Engine::kBlock)
+            e->command(Command{Cmd::SendThrow, uint8_t(throw_track), 0, 0, 1, 0, 0.0f});   // THROW held (WM16)
         const int n = int(std::min<size_t>(Engine::kBlock, total + tail - done));
         e->render(&out[2 * done], n);
         done += size_t(n);
@@ -811,6 +813,16 @@ void perf_fx_levels(const Project& p, const std::string& tmp, const char* only) 
     const std::vector<float> dry = render(*q, s8, tmp);
     momentary(dry, from, s8, dry_mean, dry_top);
     std::printf("dry PEAK: mean %.1f LUFS, top %.1f LUFS (momentary, from %.1f s)\n", dry_mean, dry_top, from);
+    if (!only || !std::strcmp(only, "THROW")) {   // the THROW pad (WM16): one track into the delay, held from the same bar
+        for (int t : {int(CLAP), int(HAT), int(BASS), int(ARP), int(LEAD)}) {
+            double mean, top;
+            const std::vector<float> v = render(*q, s8, tmp, 0, 0, 0, from, t);
+            momentary(v, from, s8, mean, top);
+            std::printf("THROW %-8s    : mean %6.1f (%+5.1f dB)  top %6.1f (%+5.1f dB)\n", p.tracks[t].name, mean,
+                        mean - dry_mean, top, top - dry_top);
+        }
+        if (only) return;
+    }
     for (int fx = 1; fx <= kPerfSlots; fx++) {
         if (fx == int(PerfFx::morph) || fx == int(PerfFx::looper)) continue;
         if (only && std::strcmp(only, perf_fx_short(PerfFx(fx))) != 0) continue;

@@ -438,6 +438,36 @@ public:
         const float y = track_rect().b();
         return {r.x, y, r.w, r.b() - y};
     }
+    // A DRUM RACK (55 section 6, RK5): the zone map is a 4 x 4 block of pad tiles (pad 1 bottom left, as the hardware's pads), and under
+    // it the selected pad's values, a cell each; a tap on a cell's left half turns it down, on its right half up.
+    struct RackGeo { Rect map, strip; };
+    RackGeo rack_geo() const {
+        const float U = T.grid_unit;
+        const Rect a = picker_area();
+        const float env_h = (track_ok_ ? 14 : preset_ok_ ? 17 : 19) * U;
+        const Rect zr{a.x, a.y, a.w, a.h - env_h};
+        const float strip_h = 8 * U;
+        return {Rect{zr.x + 2 * U, zr.y + T.snd_zone_head_h + 2 * U, zr.w - 4 * U, zr.h - T.snd_zone_head_h - strip_h - 4 * U},
+                Rect{a.x, zr.b() - strip_h, a.w, strip_h}};
+    }
+    Rect rack_tile(int i) const { return rack_geo().map.row(3 - i / 4, 4, T.grid_unit).col(i % 4, 4, T.grid_unit); }
+    Rect rack_cell(int k) const { return rack_geo().strip.col(k, kRackCells + 1); }   // the 8th is SPLIT
+    // What a point on a RACK's panel is: a pad tile (0..15), a value cell's lower half (16 + 2k) or upper half (17 + 2k), -1 nothing.
+    int rack_at(float x, float y) const {
+        for (int i = 0; i < kRackPads; ++i)
+            if (rack_tile(i).contains(x, y)) return i;
+        for (int k = 0; k <= kRackCells; ++k) {   // k == kRackCells: SPLIT
+            const Rect c = rack_cell(k);
+            if (c.contains(x, y)) return 16 + 2 * k + (x >= c.cx() ? 1 : 0);
+        }
+        return -1;
+    }
+    static constexpr int kRackCells = 7;
+    static int rack_field(int k) {
+        static const int f[kRackCells] = {kPadFTune, kPadFLevel, kPadFPan, kPadFDecay, kPadFChoke, kPadFPlay, kPadFStart};
+        return f[k];
+    }
+
     // A sample machine's SAMPLES key: the right of the zone map's head, as wide as the machine key.
     Rect samples_key() const {
         const Rect a = picker_area();
@@ -996,11 +1026,12 @@ public:
         const NVGcolor ink = hex(T.text), ink2 = hex(T.text2), ink3 = hex(T.text3), warn = hex(T.warn), faint = hex(T.rule_faint);
         const Rect a = picker_area();
         const int t = ev.selected_track, nz = mbrowse::zones(ev, t), miss = mbrowse::missing_count(ev, t);
+        const bool rack = ev.tracks[t].machine == uint8_t(MachineId::Rack);
         const float env_h = (track_ok_ ? 14 : preset_ok_ ? 17 : 19) * U;
         const Rect zr{a.x, a.y, a.w, a.h - env_h};
         // The head: ZONES n / 16, the missing chip, the SAMPLES key (the whole row tall).
         draw_samples_key(f);
-        g.legend(a.x + 2 * U, a.y + U + 2, "ZONES");
+        g.legend(a.x + 2 * U, a.y + U + 2, rack ? "PADS" : "ZONES");
         {
             char cnt[8];
             std::snprintf(cnt, sizeof cnt, "%d", nz);
@@ -1019,6 +1050,11 @@ public:
             }
         }
         g.hrule(a.x, a.y + T.snd_zone_head_h, a.w);
+        if (rack) {
+            draw_rack_pads(f);
+            draw_env(f, Rect{a.x, zr.b(), a.w, env_h}, a.y);
+            return;
+        }
         // The map: keys across, velocity up; octave ticks under it.
         const float mode_h = 5 * U;
         const Rect map{zr.x + 2 * U, zr.y + T.snd_zone_head_h + 2 * U, zr.w - 4 * U, zr.h - T.snd_zone_head_h - mode_h - 5 * U};
@@ -1072,6 +1108,81 @@ public:
             }
         }
         draw_env(f, Rect{a.x, zr.b(), a.w, env_h}, a.y);
+    }
+
+    // The DRUM RACK's pad tiles and the selected pad's values (see rack_geo).
+    void draw_rack_pads(Frame& f) {
+        Gfx& g = f.g;
+        const EngineView& ev = f.m.ev;
+        const float U = T.grid_unit, cap = T.fs_legend * T.cap_h;
+        const NVGcolor ink = hex(T.text), ink2 = hex(T.text2), ink3 = hex(T.text3), faint = hex(T.rule_faint);
+        const RackGeo geo = rack_geo();
+        const int sel = std::clamp(rack_sel_, 0, kRackPads - 1);
+        for (int i = 0; i < kRackPads; ++i) {
+            const Rect r = rack_tile(i);
+            const bool has = (ev.rack_have >> i) & 1u;
+            char nm[16], no[8];
+            std::snprintf(no, sizeof no, "%d", i + 1);
+            if (ev.rack_name[i][0]) std::snprintf(nm, sizeof nm, "%.7s", ev.rack_name[i]);
+            else std::snprintf(nm, sizeof nm, "%s", has ? "" : "\xE2\x80\x94");
+            if (i == sel) g.reversed(r.x, r.y, r.w, r.h);
+            else {
+                g.rect(r.x, r.y, r.w, r.h, hex(T.field));
+                g.frame(r.x, r.y, r.w, r.h, T.rule_w, has ? ink2 : faint);
+            }
+            const NVGcolor tc = i == sel ? hex(T.ink) : has ? ink : ink3;
+            g.text_cap(r.x + U, r.y + U, kMono, T.fs11, NVG_ALIGN_LEFT, tc, no);
+            g.text_fit(r.x + U, r.cy() + T.fs15 * T.cap_h * .5f, r.w - 2 * U, kSansBold, T.fs15, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, tc, nm);
+        }
+        // The selected pad's values, and SPLIT (the pad and its steps to a track of its own) at the right.
+        g.hrule(geo.strip.x, geo.strip.y, geo.strip.w);
+        {
+            const Rect c = rack_cell(kRackCells);
+            const bool can = (ev.rack_have >> sel) & 1u;
+            g.vrule(c.x, c.y + U, c.h - 2 * U, faint);
+            g.frame(c.x + 2 * U, c.y + 2 * U, c.w - 4 * U, c.h - 4 * U, T.rule_w, can ? ink2 : faint);
+            g.text_fit(c.x + 3 * U, c.cy() + T.fs15 * T.cap_h * .5f, c.w - 6 * U, kSansBold, T.fs15, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE,
+                       can ? ink : ink3, "SPLIT");
+        }
+        const uint8_t* o = ev.rack_pad[sel];
+        const bool has = (ev.rack_have >> sel) & 1u;
+        for (int k = 0; k < kRackCells; ++k) {
+            const Rect c = rack_cell(k);
+            static const char* const kName[kRackCells] = {"TUNE", "LEVEL", "PAN", "DECAY", "CHOKE", "PLAY", "START"};
+            char v[24] = "\xE2\x80\x94";
+            if (has) {
+                const int tune = int8_t(o[0]), level = int8_t(o[2]), pan = int8_t(o[3]), flags = o[5] ;
+                switch (k) {
+                case 0: std::snprintf(v, sizeof v, "%+d", tune); break;
+                case 1: std::snprintf(v, sizeof v, "%+d dB", level); break;
+                case 2:
+                    if (pan == 0) std::snprintf(v, sizeof v, "C");
+                    else std::snprintf(v, sizeof v, "%c%d", pan < 0 ? 'L' : 'R', pan < 0 ? -pan : pan);
+                    break;
+                case 3:
+                    if (o[4] == 0) std::snprintf(v, sizeof v, "OFF");
+                    else std::snprintf(v, sizeof v, "%d", int(o[4]));
+                    break;
+                case 4:
+                    if ((flags & kPadChokeMask) == 0) std::snprintf(v, sizeof v, "-");
+                    else std::snprintf(v, sizeof v, "%d", flags & kPadChokeMask);
+                    break;
+                case 5: std::snprintf(v, sizeof v, "%s", (flags & kPadReverse) ? "REVERSE" : (flags & kPadGate) ? "GATE" : "ONE SHOT"); break;
+                default: std::snprintf(v, sizeof v, "%d", int(o[6])); break;
+                }
+            }
+            if (k) g.vrule(c.x, c.y + U, c.h - 2 * U, faint);
+            g.legend(c.x + 2 * U, c.y + 2 * U, kName[k], ink3);
+            g.text_fit(c.x + 2 * U, c.b() - 2 * U, c.w - 4 * U, kMonoBold, T.fs17, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, has ? ink : ink3, v);
+            if (has) {
+                g.text_cap(c.x + U * .5f, c.cy() - cap * .5f, kMono, T.fs11, NVG_ALIGN_LEFT, faint, "-");
+                g.text_cap(c.r() - U * .5f, c.cy() - cap * .5f, kMono, T.fs11, NVG_ALIGN_RIGHT, faint, "+");
+            }
+        }
+        if (rack_hit_ >= 0) {
+            const Rect r = rack_hit_ < 16 ? rack_tile(rack_hit_) : rack_cell((rack_hit_ - 16) / 2);
+            g.hand(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 1.f, -3, T.hand_arm + 2, hex(T.light));
+        }
     }
 
     // The SAMPLES key at the right of a sample machine's head (the whole row tall): the browser's
@@ -1831,6 +1942,16 @@ public:
         if (chip_down_) return true;
         samples_down_ = (side_ == Side::Samples || side_ == Side::Grain) && browser_ok_ && !picker_ && samples_key().contains(p.x, p.y);
         if (samples_down_) return true;
+        rack_hit_ = -1;
+        if (side_ == Side::Samples && !picker_ && f.m.ev.tracks[f.m.ev.selected_track].machine == uint8_t(MachineId::Rack)) {
+            rack_hit_ = rack_at(p.x, p.y);
+            if (rack_hit_ >= 0 && rack_hit_ < kRackPads) {   // a pad tile: select it and sound it (not while REC would write it)
+                rack_sel_ = rack_hit_;
+                if (!f.m.ev.recording) f.act.cmd(Cmd::NoteOn, f.m.ev.selected_track, 0, 0, kRackFirstNote + rack_hit_, 100);
+                else rack_hit_ = -1;
+            }
+            if (rack_hit_ >= 0) return true;
+        }
         preset_down_ = preset_ok_ && !picker_ && preset_rect().contains(p.x, p.y);
         if (preset_down_) return true;
         name_down_ = !picker_ && name_rect().contains(p.x, p.y);
@@ -1851,6 +1972,20 @@ public:
     }
     void drag(Frame& f, Pointer& p) override { drags_.drag(f, p); }
     void release(Frame& f, Pointer& p) override {
+        if (rack_hit_ >= 0) {
+            const int h = rack_hit_;
+            rack_hit_ = -1;
+            const int t = f.m.ev.selected_track;
+            if (h < kRackPads) {
+                f.act.cmd(Cmd::NoteOff, t, 0, 0, kRackFirstNote + h);
+            } else if (!p.moved && rack_at(p.x, p.y) == h && (f.m.ev.rack_have >> std::clamp(rack_sel_, 0, kRackPads - 1)) & 1u) {
+                const int k = (h - 16) / 2, up = (h - 16) % 2;   // a value cell: one step down or up on the selected pad
+                const int note = kRackFirstNote + std::clamp(rack_sel_, 0, kRackPads - 1);
+                if (k == kRackCells) f.act.cmd(Cmd::RackSplit, t, 0, note, -1);   // SPLIT: the pad and its steps to a track of its own
+                else f.act.cmd(Cmd::RackPad, t, rack_field(k), note, 1, up ? 1 : -1);
+            }
+            return;
+        }
         const bool chip = chip_down_, preset = preset_down_, samples = samples_down_, name = name_down_;
         const int track = track_down_;
         chip_down_ = preset_down_ = samples_down_ = name_down_ = false;
@@ -1935,6 +2070,7 @@ private:
     }
     bool picker_ = false, chip_down_ = false, preset_down_ = false, preset_ok_ = false, track_ok_ = false;
     bool browser_ok_ = false, samples_down_ = false, name_down_ = false;
+    int rack_sel_ = 0, rack_hit_ = -1;   // the DRUM RACK's selected pad (0..15) and what the finger is on (rack_at)
     Side side_ = Side::Plots;
     int track_down_ = -1;
     ValueDrags drags_;

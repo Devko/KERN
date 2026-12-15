@@ -26,8 +26,9 @@ namespace kern {
 // playback of a sample (machines/grain.hpp, docs/concept/18-grain.md). Wave, WavePoly: VA MONO and
 // VA POLY on the wavetables; Fm4: four-operator FM (machines/fm4.hpp; docs/concept/19-fm4-wave.md).
 // Epiano, Organ, Strings: the keys machines (machines/keys.hpp; docs/concept/33-keys-acid.md); Acid: a
-// 303-style bass with accent and slide (machines/acid.hpp; docs/concept/33-keys-acid.md §5).
-enum class MachineId : uint8_t { Kick = 0, Snare, Hat, Perc, Va, VaPoly, PolyWerk, SubWerk, Sampler, Midi, Loop, Grain, Wave, WavePoly, Fm4, Epiano, Organ, Strings, Acid, Pluck, Super, Noise, Count };
+// 303-style bass with accent and slide (machines/acid.hpp; docs/concept/33-keys-acid.md §5). Rack: the drum rack,
+// a kit on one track, a pad a zone (machines/sampler.hpp set_rack; docs/concept/55-drum-rack.md).
+enum class MachineId : uint8_t { Kick = 0, Snare, Hat, Perc, Va, VaPoly, PolyWerk, SubWerk, Sampler, Midi, Loop, Grain, Wave, WavePoly, Fm4, Epiano, Organ, Strings, Acid, Pluck, Super, Noise, Rack, Count };
 constexpr int kMachineCount = int(MachineId::Count);
 // Read from the machine's descriptor (core/machines.hpp).
 const char* machine_name(MachineId m);              // "KICK", "VA POLY", <= 10 chars; "?" unknown

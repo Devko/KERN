@@ -47,11 +47,17 @@ int main() {
     UCHECK(knob_target(sv) == KnobTarget::StepLocks);
     sv.held_scene = 1;
     UCHECK(knob_target(sv) == KnobTarget::SceneEdit);
+    // A held scene button edits that scene's track parameters in every mode, MIXER and MASTER included (the audit,
+    // 2026-12-15: the screen showed the mixer while the Q-Links moved the scene).
+    sv.peek = Mode::Mixer;
+    UCHECK(knob_target(sv) == KnobTarget::SceneEdit);
+    sv.peek = Mode::Master;
+    UCHECK(knob_target(sv) == KnobTarget::SceneEdit);
+    sv.held_step = sv.held_scene = 255;
     sv.peek = Mode::Mixer;
     UCHECK(knob_target(sv) == KnobTarget::Mixer);
     sv.peek = Mode::Master;
     UCHECK(knob_target(sv) == KnobTarget::Master);
-    sv.held_step = sv.held_scene = 255;
     // The control map's knob page wins when published (XYFX puts the master on the knobs; TAP and
     // NOTE held take them over).
     sv.peek = Mode::XyFx;

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://kern.einblick.dev/"><img alt="status: beta" src="https://img.shields.io/badge/status-beta-E8A03C?style=flat-square"></a>
-  <a href="https://kern.einblick.dev/"><img alt="latest DEV release: v0.03" src="https://img.shields.io/badge/DEV%20release-v0.03-6EC2CF?style=flat-square"></a>
+  <a href="https://kern.einblick.dev/"><img alt="latest DEV release: v0.06" src="https://img.shields.io/badge/DEV%20release-v0.06-6EC2CF?style=flat-square"></a>
   <a href="LICENSE"><img alt="licence: MIT" src="https://img.shields.io/badge/licence-MIT-CFC86E?style=flat-square"></a>
   <img alt="runs on the Akai Force, from an SD card" src="https://img.shields.io/badge/runs%20on-Akai%20Force%20%C2%B7%20SD%20card-A67AD3?style=flat-square">
 </p>
@@ -29,7 +29,7 @@
 
 > **Beta.** KERN is published as it is built: expect rough edges, changes between builds, and features that have
 > been tried on a PC but not yet played on a Force. It has run on one Force and one firmware (MPC OS 3.10.1). There
-> is a DEV release line ([v0.03](https://kern.einblick.dev/), 2026-12-14, see the [changelog](CHANGELOG.md)) and no STABLE release yet. The status of
+> is a DEV release line ([v0.06](https://kern.einblick.dev/), 2026-12-15, see the [changelog](CHANGELOG.md)) and no STABLE release yet. The status of
 > every feature is in [docs/BACKLOG.md](docs/BACKLOG.md).
 
 > **No warranty, use at your own risk.** KERN is beta software from one author, tried on one Force. It comes with no
@@ -51,7 +51,8 @@
 
 Every step, including the Developer mode warning and what to do when something fails, is in
 [INSTALL.md](INSTALL.md). Later updates need no zip: from the unit, SETTINGS > CARD > CHECK.
-Prefer to build it yourself? [INSTALL.md §3b](INSTALL.md) builds the card from this repository.
+On Linux, macOS or WSL, [INSTALL-SHELL.md](INSTALL-SHELL.md) installs over the network instead. Prefer to build the card
+yourself? [docs/guides/BUILD.md](docs/guides/BUILD.md) builds it from this repository.
 
 ## What it does
 

@@ -423,7 +423,7 @@ slower per clock for scalar float, so host us x (2.3 / 1.8) x 4..6 = **x5.1 to x
 | factory drop, whole engine (8 tracks, sends, master) | 17 | 87-131 (6-9 %) |
 | 64 tracks of the factory kit, whole engine | 76 | 390-585 (27-40 %) |
 
-Nothing endangers 16-24 tracks on one audio core: 24 busy tracks with the poly budget (16 voices)
+Nothing endangers 16-24 tracks on one audio core: 24 busy tracks with the poly budget (16 flat voices then; weighted since 2026-12-15, 56 §8)
 spent come to roughly 100 us on the host, 0.5-0.8 ms on the Force by this estimate, under the
 1,450 us block. The estimate needs a device run: `kern-engine --headless-render` prints cpu mean
 and max; run it on the Force for the real figure.

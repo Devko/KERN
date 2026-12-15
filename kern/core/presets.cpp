@@ -240,8 +240,18 @@ void preset_capture(const Track& t, Preset& out) {
 
 void preset_capture_samples(const Project& p, int t, Preset& out) {
     out.sample[0] = 0;
+    out.pad_has = 0;
+    std::memset(out.pad, 0, sizeof out.pad);
     if (t < 0 || t >= p.track_count || !machine_has(MachineId(p.tracks[t].machine), kMachSampleMap)) return;
     const SampleMap& m = p.tracks[t].smap;
+    if (MachineId(p.tracks[t].machine) == MachineId::Rack)   // a kit keeps its pads' values (55 section 5)
+        for (int z = 0; z < m.nzones; z++) {
+            const int n = int(m.zones[z].root) - kRackFirstNote;
+            if (n >= 0 && n < kRackPads && !pad_is_default(m.zones[z])) {
+                out.pad[n] = m.zones[z].pad;
+                out.pad_has = uint16_t(out.pad_has | (1u << n));
+            }
+        }
     if (m.nzones == 0) return;
     const char* first = m.zones[0].slot < kProjectSamples ? p.sample_path[m.zones[0].slot] : "";
     if (!first[0]) return;
@@ -336,6 +346,15 @@ size_t preset_write_text(const Preset& p_in, char* buf, size_t cap) {
     }
     for (int k = 0; k < p.nvoice && k < kVoiceBytes; k++) put("VOICE %d = %d\n", p.voice[k].index, p.voice[k].value);
     if (p.sample[0] && machine_has(m, kMachSampleMap)) put("SAMPLE = %.*s\n", int(kSamplePathLen - 1), p.sample);
+    if (m == MachineId::Rack)
+        for (int n = 0; n < kRackPads; n++) {
+            if (!((p.pad_has >> n) & 1u)) continue;
+            SampleZone z{};
+            z.pad = p.pad[n];
+            put("PAD %d =", n + 1);
+            for (int f = 0; f < kPadFields; f++) put(" %d", pad_field_get(z, f));
+            put("%s", "\n");
+        }
     for (int k = 0; k < kTrackInserts; k++) {
         if (!((p.fx_has >> k) & 1u)) continue;
         const mach::FxSlot s = insert_slot(p.fx[k]);
@@ -415,6 +434,26 @@ bool preset_read_text(Preset& p, MachineId m, const char* text, size_t n) {
             copy_str(path, sizeof path, line + vs, len - vs);
             if (machine_has(m, kMachSampleMap) && len - vs < sizeof path && sample_path_ok(path))
                 std::memcpy(p.sample, path, sizeof p.sample);
+            continue;
+        }
+        if (ke > 4 && strncasecmp(line, "PAD ", 4) == 0) {   // PAD n = TUNE FINE LEVEL PAN DECAY CHOKE PLAY START (55 section 5)
+            const int n = std::atoi(line + 4) - 1;
+            if (m == MachineId::Rack && n >= 0 && n < kRackPads) {
+                SampleZone z{};
+                const char* q = line + vs;
+                const char* end = line + len;
+                for (int f = 0; f < kPadFields; f++) {
+                    while (q < end && *q == ' ') q++;
+                    if (q >= end) break;
+                    char* nx = nullptr;
+                    const long v = std::strtol(q, &nx, 10);
+                    if (nx == q) break;
+                    pad_field_set(z, f, int(v));
+                    q = nx;
+                }
+                p.pad[n] = z.pad;
+                p.pad_has = uint16_t(p.pad_has | (1u << n));
+            }
             continue;
         }
         char val[32];

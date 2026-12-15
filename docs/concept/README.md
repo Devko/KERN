@@ -12,7 +12,8 @@ what was decided and built. The feature list with status is [../BACKLOG.md](../B
 | Doc | Contents |
 |---|---|
 | [HANDOVER.md](HANDOVER.md) | **Start here**: the state of the project, the owner's rules, what is next, where everything is |
-| [../../INSTALL.md](../../INSTALL.md) | The install guide for an owner: build the card, copy it, install the starter, first boot, way back to MPC, updates, troubleshooting |
+| [../../INSTALL.md](../../INSTALL.md), [../../INSTALL-SHELL.md](../../INSTALL-SHELL.md) | The two install guides for an owner: copy the starter to the card and run it on the Force (default), or send it with `tar` over ssh from a shell |
+| [../guides/](../guides/BUILD.md) | Build the card, update a card, KERN's development SSH, and what only the author has confirmed |
 | [../BACKLOG.md](../BACKLOG.md) | Every feature discussed with its status, the roadmap now / next / later, what waits on the owner |
 | [00-current-state.md](00-current-state.md) | What exists that KERN can harvest (STRATA, Enaga, SPINE, the Werk plugins), how STRATA is coupled to Enaga and the C674x, effort per module |
 | [01-target-platform.md](01-target-platform.md) | The Force's interfaces and limits, the read-only probe spec, what is still unmeasured |
@@ -68,6 +69,9 @@ what was decided and built. The feature list with status is [../BACKLOG.md](../B
 | [52-machine-sdk.md](52-machine-sdk.md) | The machine SDK (MR8): the API header and its eight rules, the template machine, the contract harness run on every machine, the files a new machine touches, what the harness found in the older machines |
 | [53-pluck-super-noise.md](53-pluck-super-noise.md) | PLUCK (a plucked string), SUPERSAW and NOISE (ids 19-21, SN27): knobs and bytes, presets, tests, open items NS1-NS6 |
 | [54-online-update.md](54-online-update.md) | The online update (SE10): signed releases, `kern-fetch` and `kern-update`, STABLE and DEV channels, promotion, swap and rollback on the card, the static site at kern.einblick.dev (Cloudflare Pages), SSH off by default for players; A143-A148, UP1-UP8 |
+| [55-drum-rack.md](55-drum-rack.md) | Drum rack (SM29): a whole kit on one track, per-pad tune / level / pan / choke, folder load; RK1-RK4 built, what is open; decisions RK-D1-D3 |
+| [56-poly-bench.md](56-poly-bench.md) | The poly bench (AU16): how many polysynth tracks and voices fit before a block is late, `--poly-bench`, `tools/bench-poly.sh`, cloud reference and Force estimate [A151], owner's run commands |
+| [58-fx-budget.md](58-fx-budget.md) | The FX budget from measured cost (FX8, A152): per-type costs from `--fx-bench`, the 30 % cap, the live check against the audio thread's load, "FX FULL" toasts |
 | [ASSUMPTIONS.md](ASSUMPTIONS.md) | Every assumption in one list, each with the check that settles it |
 | [adr/](adr/) | Decision records |
 

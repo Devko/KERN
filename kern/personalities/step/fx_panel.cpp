@@ -58,7 +58,7 @@ constexpr bool blink(uint64_t now, uint64_t ms) { return (now / (ms * kMs)) % 2 
 }  // namespace
 
 int StepMap::fx_panel_slot() const {
-    if (peek_ == Mode::Master || peek_ == Mode::XyFx) {
+    if (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) {
         if (ret_bank_ < 0 || ret_bank_ == kRetGroups || ret_bank_ >= kRetMastering) return -1;   // GROUPS, MASTERING, SIDECHAIN: no slot
         return ret_bank_ < kRetGroups ? kFxPanelReturnA + ret_bank_ : kFxPanelGroup1 + ret_bank_ - kRetGroups - 1;
     }
@@ -72,7 +72,7 @@ void StepMap::knobs_step(int dir) {
         mix_page_ = (mix_page_ + dir + kMixPages) % kMixPages;
         return;
     }
-    if (peek_ == Mode::Master || peek_ == Mode::XyFx) {
+    if (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) {
         constexpr int n = kMasterBanks + kRetBanks;
         int m = ret_bank_ >= 0 ? kMasterBanks + ret_bank_ : master_bank_;
         m = (m + dir + n) % n;
@@ -96,7 +96,7 @@ void StepMap::knobs_step(int dir) {
 // Hold KNOBS + touch Q-Link idx (0-6; 7 is PERFORM): that bank.
 void StepMap::knobs_pick(int idx) {
     if (knob_page() == KnobPage::Mixer) { mix_page_ = idx % kMixPages; return; }
-    if (peek_ == Mode::Master || peek_ == Mode::XyFx) {
+    if (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) {
         if (idx < kMasterBanks) { master_bank_ = idx; ret_bank_ = -1; }
         else if (idx < kMasterBanks + kRetGroups) ret_bank_ = idx - kMasterBanks;
         return;

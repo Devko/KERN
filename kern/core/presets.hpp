@@ -51,6 +51,7 @@
 //   INSERT 1 MIX = 64
 //   INSERT 1 P0 = 40
 //   INSERT 2 = off
+//   PAD 1 = 0 0 -3 0 40 1 0 0   (a RACK: pad n's TUNE FINE LEVEL PAN DECAY CHOKE PLAY START, 55 section 5)
 //
 // An INSERT n line names the effect type by its key (machines/fx_slot.hpp; one this build does not
 // know, or does not allow on an insert, is skipped and leaves the insert alone); MIX and P0..P5 are
@@ -81,6 +82,8 @@ struct Preset {
     mach::FxSlot fx[kTrackInserts];        // the inserts (bypass 0, feed 0); meaningful where fx_has says
     uint8_t fx_has;                        // bit k: this preset sets insert k+1 (an OFF type clears it)
     int8_t fx_trim;                        // tenths of a dB off the preset's LEVEL when its inserts load: see below
+    uint16_t pad_has;                      // RACK: bit n = this preset says pad n's values (55 section 5, `PAD n = ...` lines)
+    PadVoice pad[kRackPads];               // ... the pad's tune, fine, level, pan, decay, choke / gate / reverse, start
 };
 
 // A factory preset's inserts add level (a tape saturation on a -19 LUFS bass: +6 dB) and the factory sounds

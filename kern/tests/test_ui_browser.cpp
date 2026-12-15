@@ -379,7 +379,7 @@ int main() {
             UCHECK(pw && all_tagged);
         }
         n = mbrowse::search("drum", ev, hits, mbrowse::kHitsMax);       // a category: its machines
-        UCHECK(n == 4 && mbrowse::hit_presets(hits, n) == 0);
+        UCHECK(n == 5 && mbrowse::hit_presets(hits, n) == 0);   // the four drums and DRUM RACK (its name says drum too)
         UCHECK(mbrowse::search("", ev, hits, mbrowse::kHitsMax) == 0 && mbrowse::search("zzzz", ev, hits, mbrowse::kHitsMax) == 0);
         // The listed machine's user presets come too, and load by list index and generation.
         ev.preset_machine = uint8_t(MachineId::Kick);

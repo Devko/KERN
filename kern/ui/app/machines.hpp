@@ -10,13 +10,13 @@
 namespace kern::ui {
 
 // The fallback, in MachineId order (core/params.hpp).
-inline constexpr const char* kMachineLabels[] = {"KICK", "SNARE", "HAT", "PERC", "VA MONO", "VA POLY", "POLYWERK", "SUBWERK", "SAMPLER", "MIDI", "LOOP", "GRAIN", "WAVE MONO", "WAVE POLY", "FM4", "E-PIANO", "ORGAN", "STRINGS", "ACID", "PLUCK", "SUPERSAW", "NOISE"};
+inline constexpr const char* kMachineLabels[] = {"KICK", "SNARE", "HAT", "PERC", "VA MONO", "VA POLY", "POLYWERK", "SUBWERK", "SAMPLER", "MIDI", "LOOP", "GRAIN", "WAVE MONO", "WAVE POLY", "FM4", "E-PIANO", "ORGAN", "STRINGS", "ACID", "PLUCK", "SUPERSAW", "NOISE", "DRUM RACK"};
 inline constexpr int kMachineLabelCount = int(sizeof kMachineLabels / sizeof kMachineLabels[0]);
 static_assert(kMachineLabelCount >= kMachineCount, "ui/app/machines.hpp: a MachineId has no screen name");
 
 // The fallback categories (core/machines.cpp kCategoryNames) and each machine's, in MachineId order.
 inline constexpr const char* kCategoryLabels[kMachineCategories] = {"DRUM", "BASS", "SYNTH", "POLY", "TEXTURE", "SAMPLE"};
-inline constexpr uint8_t kMachineCategoryFallback[] = {0, 0, 0, 0, 1, 3, 3, 1, 5, 2, 5, 5, 2, 3, 2, 3, 3, 3, 1, 3, 3, 4};
+inline constexpr uint8_t kMachineCategoryFallback[] = {0, 0, 0, 0, 1, 3, 3, 1, 5, 2, 5, 5, 2, 3, 2, 3, 3, 3, 1, 3, 3, 4, 5};
 static_assert(int(sizeof kMachineCategoryFallback) >= kMachineCount, "ui/app/machines.hpp: a MachineId has no category");
 
 // The catalogue the pages read: the app points this at its Model::catalog every frame

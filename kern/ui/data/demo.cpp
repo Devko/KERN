@@ -1,9 +1,12 @@
 #include "ui/data/demo.hpp"
+#include "core/mod.hpp"
 #include "core/follow.hpp"
 #include "core/sample_edit.hpp"
 #include "core/machines.hpp"
 #include "core/motion.hpp"
+#include "core/mod.hpp"
 #include "core/params.hpp"
+#include "core/spine.hpp"
 #include "personalities/step/song_view.hpp"
 #include <algorithm>
 #include <cmath>
@@ -889,6 +892,14 @@ bool Demo::pin_page(const char* name) {
     else if (!std::strcmp(name, "lines")) { pinned_ = 4; sc_reset(*s_, 5); }
     else if (!std::strcmp(name, "chips")) { pinned_ = 3; sc_reset(*s_, 7); }   // UIC2-UIC7: the status chips and the crossfader marks on MIXER
     else if (!std::strcmp(name, "sampleedit")) { pinned_ = 8; sc_reset(*s_, 6); }   // SHIFT + EDIT's page over SOUND (ED3)
+    else if (!std::strcmp(name, "mod")) { pinned_ = 9; sc_reset(*s_, 6); }   // SHIFT + MIXER's page over PERFORM (UI39)
+    // UI40: the settings pages' screens (page_views.cpp): NOTE, TEMPO, CLICK, ARP, RECORD, GEN SONG.
+    else if (!std::strcmp(name, "note")) pinned_ = 10;
+    else if (!std::strcmp(name, "tempo")) pinned_ = 11;
+    else if (!std::strcmp(name, "click")) pinned_ = 12;
+    else if (!std::strcmp(name, "arp")) pinned_ = 13;
+    else if (!std::strcmp(name, "record")) pinned_ = 14;
+    else if (!std::strcmp(name, "gen")) pinned_ = 15;
     else return false;
     return true;
 }
@@ -3350,6 +3361,31 @@ void Demo::publish(double t) {
     static EngineView ev;   // ~12 KB, built in place, no per-frame allocation
     std::memset(&ev, 0, sizeof ev);
     ev.version = kViewVersion;
+    if (pinned_ == 9) {   // MOD's page: MOD 1 a sine on the bar's FX rate, MOD 2 a free ramp at 1.3 Hz into a destination
+        ev.sel_mod[0][0] = kModSine;
+        ev.sel_mod[1][0] = kModRampDown;
+        ev.sel_mod[1][1] = kModFree | kModRetrig;
+        ev.sel_mod[1][2] = 70;
+        ev.sel_mod[1][3] = uint8_t(int8_t(-38));
+        ev.sel_mod[1][4] = 4;
+    }
+    if (pinned_ == 15) {   // GEN SONG: a score of seven sections, the drums and the bass locked
+        ev.gen_have = 1;
+        ev.gen_sections = 7;
+        ev.gen_bars = 2;
+        ev.gen_locked = 0x03;
+        ev.gen_placed = 0x3f;
+        const uint8_t dial[8] = {70, 45, 60, 55, 20, 30, 40, 25};
+        for (int i = 0; i < 8; ++i) ev.gen_dial[i] = dial[i];
+        ev.gen_dial[kSpineDialSections] = 7;
+        ev.gen_dial[kSpineDialBars] = 1;
+        ev.gen_dial[kSpineDialTarget] = kSpineTargetAuto;
+        for (int r = 0; r < 7; ++r) {
+            ev.gen_kind[r] = uint8_t(r);
+            ev.gen_present[r] = uint8_t(r == 0 || r == 6 ? 0x07 : r == 3 ? 0x1f : 0x3f);
+        }
+        for (int p = 0; p < 6; ++p) ev.gen_part_track[p] = uint8_t(p);
+    }
     ev.launch_quantize = kLaunchQuantizeDefault;   // kViewVersion 9: the header's quantize chip (1 BAR)
     // Note repeat (v17) and JAM REC (v19).
     ev.roll_rate = s.roll_rate;
@@ -3715,7 +3751,7 @@ void Demo::publish(double t) {
     if (pinned_ == 5) { mode = Mode::Clip; edit = 0; }
     if (pinned_ == 6) { mode = Mode::Mixer; edit = 0; }
     if (pinned_ == 7) { mode = Mode::Master; edit = 0; }
-    if (pinned_ == 8) { mode = Mode::StepSeq; edit = 0; }
+    if (pinned_ == 8 || pinned_ == 9 || pinned_ >= 10) { mode = Mode::StepSeq; edit = 0; }
     sv.mode = sv.peek = mode;
     if (pinned_ < 0 && s.peek >= 0) sv.peek = Mode(s.peek);
     sv.modifier = s.modifier;
@@ -3743,6 +3779,12 @@ void Demo::publish(double t) {
     sv.mixer_page = pinned_ == 6 ? 6 : s.mixer_page;
     if (pinned_ == 7) { sv.knob_page = 11; sv.settings_latched = 1; }   // RESAMPLE's page (SHIFT + MASTER)
     if (pinned_ == 8) { sv.knob_page = 15; sv.settings_latched = 1; }   // SAMPLE EDIT's page (SHIFT + EDIT)
+    if (pinned_ == 9) { sv.knob_page = 16; sv.settings_latched = 1; }   // MOD's page (SHIFT + MIXER)
+    if (pinned_ >= 10) {   // UI40: NOTE, TEMPO, CLICK, ARP, RECORD (latched, TEMPO and the held ones too) and GEN SONG
+        static constexpr uint8_t kPg[6] = {3, 4, 5, 7, 8, 18};
+        sv.knob_page = kPg[std::min(pinned_ - 10, 5)];
+        sv.settings_latched = 1;
+    }
     sv.held_steps64 = s.held_step != 255 ? bit64(s.held_step) : 0u;
     sv.held_steps = uint32_t(sv.held_steps64);   // steps 1-32 for older readers
     sv.step_page = s.step_page;

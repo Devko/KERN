@@ -25,6 +25,8 @@ MAX=26214400
 
 [ -f "$PUB" ] || { echo "no $PUB: make the release key first (kern-sign keygen, docs/concept/54 §3)" >&2; exit 1; }
 [ -x "$FETCH" ] || { echo "no $FETCH: run 'make update-tools' in kern/" >&2; exit 1; }
+# The pages (home, releases, the install guides from INSTALL.md and INSTALL-SHELL.md) are built from site/src before anything is copied.
+if [ -f "$SITE/build.py" ]; then python3 -I "$SITE/build.py" --out "$SITE/public" || { echo "the site pages did not build" >&2; exit 1; }; fi
 found=0
 for d in "$OUT"/*/; do
 	[ -f "$d/manifest.json" ] || continue

@@ -83,6 +83,10 @@ int StepMap::note_for_key(int row_from_bottom, int col) const {
 // own note (EngineView.pad_note, as DRUMS does; TUNE moves it); PROGRESSION plays a chord where the
 // track's machine plays chords, else the chord's root; TONNETZ a note a pad.
 int StepMap::pad_notes(int rfb, int col, int* out) const {
+    if (rack_track(key_track())) {   // the drum rack (55): a pad a sound, the block repeated over the grid
+        out[0] = kRackFirstNote + level_index(rfb, col);
+        return 1;
+    }
     const int lay = key_layout();
     if (lay == kLayChords) { out[0] = chord_pad_note(kScales[scale_], root_, octave_, rfb, col); return 1; }   // WM2
     if (layout_levels(lay)) {
@@ -157,8 +161,13 @@ KnobPage StepMap::knob_page() const {
     if (arp_page_) return KnobPage::Arp;
     if (note_page_) return KnobPage::NoteSettings;
     if (perform_) return KnobPage::Perform;   // the PERFORM bank, the same in every mode
-    if (peek_ == Mode::Mixer) return KnobPage::Mixer;
-    if (peek_ == Mode::Master || peek_ == Mode::XyFx) return ret_bank_ >= 0 ? KnobPage::FxSlot : KnobPage::Master;
+    // A scene button held (LAUNCH 4 / 5, ASSIGN A / B): the Q-Links edit that scene's track parameters in every mode
+    // (SceneTurn), so the page is the track's, not MIXER's or MASTER's behind it: the screen then shows the scene's
+    // bank, not levels or master knobs the hand is not turning (the 2026-12-15 audit).
+    if (held_scene_ >= 0 && (knob_mode() == Mode::Mixer || knob_mode() == Mode::Master || knob_mode() == Mode::XyFx))
+        return KnobPage::Track;
+    if (knob_mode() == Mode::Mixer) return KnobPage::Mixer;
+    if (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) return ret_bank_ >= 0 ? KnobPage::FxSlot : KnobPage::Master;
     if (ins_bank_ >= 0) return KnobPage::FxSlot;   // FX4: INSERT 1 / 2 (fx_panel.cpp)
     if (qlink_bank_ == 3 && held_steps_ && held_steps_track_ >= 0) return KnobPage::Trig;
     return KnobPage::Track;
@@ -452,6 +461,7 @@ void StepMap::on_event(const ControlEvent& e, uint64_t now) {
 }
 
 void StepMap::mode_press(Control c, Mode m, uint64_t now) {
+    const bool editor_was_up = edit_ || viz_ || gen_;   // this press only closes it
     start_mode_done_ = true;   // the player has picked a mode: "start in CLIP" no longer applies
     // A mode button leaves the sound editor (EDIT, G8) and shows its own page, as on the Force; a
     // latched editor over every mode read as a dead NAVIGATE / MATRIX / CLIP (the owner, 2026-12-13).
@@ -467,6 +477,7 @@ void StepMap::mode_press(Control c, Mode m, uint64_t now) {
         return;
     }
     reset_armed_ = 0;   // the page changes under a SHIFT + touch: no reset on the lift
+    mode_again_ = !editor_was_up && (m == Mode::Mixer || m == Mode::Master) && latched_ == m && peek_ == m;   // the page it is on: a tap does more (below)
     mode_btn_ = c;
     mode_btn_t_ = now;
     mode_used_ = false;
@@ -478,10 +489,27 @@ void StepMap::mode_press(Control c, Mode m, uint64_t now) {
 
 void StepMap::mode_release(Control c, uint64_t now) {
     if (c != mode_btn_) return;
-    if (!mode_used_ && now - mode_btn_t_ < kTapLatch) latched_ = peek_;
-    else peek_ = latched_;
+    if (!mode_used_ && now - mode_btn_t_ < kTapLatch) {
+        latched_ = peek_;
+        if (mode_again_) mode_again();
+    } else {
+        peek_ = latched_;
+    }
+    mode_again_ = false;
     mode_btn_ = Control::kControlCount;
     note_held_ = false;
+}
+
+// A tap on the button of the page that is already up (the owner, 2026-12-15: the way back from MIXER's
+// send pages and the way to the global effects were five KNOBS presses): MIXER goes back to the track
+// LEVELs; MASTER goes between its own banks and the effect banks (RETURN A on, MASTER again off).
+void StepMap::mode_again() {
+    if (peek_ == Mode::Mixer) {
+        mix_page_ = 0;
+    } else if (peek_ == Mode::Master) {
+        if (ret_bank_ >= 0) ret_bank_ = -1;
+        else ret_bank_ = 0;
+    }
 }
 
 void StepMap::set_mode_now(Mode m) {
@@ -809,7 +837,13 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         }
         break;
     }
-    case Act::SampleEditApply: send(Cmd::SampleEdit, selected_, 0, 0, -1); break;   // zone 1 of the selected track
+    case Act::SampleEditApply:   // zone 1 of the selected track; on a RACK the jog push splits the pad struck last off to a track of its own (55 section 7)
+        if (rack_track(selected_)) {
+            if ((view_.rack_have >> (rack_pad_ & 15)) & 1u) send(Cmd::RackSplit, selected_, 0, rack_lane_note(), -1);
+        } else {
+            send(Cmd::SampleEdit, selected_, 0, 0, -1);
+        }
+        break;
     case Act::SceneCapture:
         send(Cmd::SceneCapture, 0, 0, 0, idx);
         view_.scene_used = uint8_t(view_.scene_used | (1u << idx));
@@ -1421,7 +1455,7 @@ void StepMap::qlink_turn(Act a, int k, int detents, uint64_t now) {
     case Act::TrackTurn:
         track_used_ = true;
         if (page == KnobPage::Track) { send(Cmd::NudgeParam, held_track_, 0, param, 0, 0, d); return; }
-        if (page == KnobPage::Mixer) { mix_nudge(held_track_, d); return; }
+        if (page == KnobPage::Mixer) break;   // the strip under the knob moves, as the screen shows (a held track moved the held one for every knob; the 2026-12-15 audit)
         break;
     case Act::SceneTurn:
         scene_used_ = true;
@@ -1608,6 +1642,24 @@ void StepMap::qlink_turn(Act a, int k, int detents, uint64_t now) {
         break;
     }
     case KnobPage::SampleEdit: {
+        if (rack_track(selected_)) {   // a RACK: the pad last struck (55 §2). Q1 TUNE, Q2 LEVEL, Q3 PAN, Q4 DECAY,
+            // Q5 CHOKE, Q6 PLAY, Q7 START, Q8 FINE. Tune, level, pan, decay, start and fine move a unit a
+            // detent (SHIFT: ten); choke and play one value per two detents.
+            static const uint8_t kField[8] = {kPadFTune, kPadFLevel, kPadFPan, kPadFDecay, kPadFChoke, kPadFPlay, kPadFStart, kPadFFine};
+            const int f = kField[k & 7];
+            if (!(view_.rack_have & (1u << (rack_pad_ & 15)))) break;   // no sample on that pad
+            int steps;
+            if (f == kPadFChoke || f == kPadFPlay) {
+                rack_acc_[k] += float(detents) * 0.5f;
+                steps = int(rack_acc_[k]);
+                if (!steps) break;
+                rack_acc_[k] -= float(steps);
+            } else {
+                steps = detents * (shift_ ? 10 : (f == kPadFDecay || f == kPadFStart || f == kPadFPan) ? 2 : 1);
+            }
+            send(Cmd::RackPad, selected_, f, kRackFirstNote + (rack_pad_ & 15), 1, steps);
+            break;
+        }
         // SHIFT + EDIT (latched): Q1 EDIT (the operation), Q2 AMOUNT (what it needs: the fade, the
         // level, the chop's amount), Q3 CHOP BY; one value per two detents. The jog push applies.
         if (k > 2) break;
@@ -1699,6 +1751,14 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         }
         p.track = uint8_t(t);
         p.step = uint8_t(s);
+        if (toggle && rack_lane(t)) {   // the drum input (55 §6): the press toggles the struck pad's lane, a hold is still a target
+            p.was_on = true;
+            p.used = true;              // the lift does not turn the step off
+            send(Cmd::RackStep, t, s, rack_lane_note());
+            held_steps_ |= 1ull << s;
+            held_steps_track_ = t;
+            return;
+        }
         p.was_on = !toggle || (trig_[t] & (1ull << s));
         p.used = !toggle;
         if (!p.was_on) {                                 // an empty step lights at once, on press
@@ -1802,6 +1862,7 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         const int nn = pad_notes(rfb, col, notes);
         if (nn <= 0) { p.act = Act::None; break; }   // a chord off the top of the range
         p.note = uint8_t(notes[0]);
+        if (rack_track(p.track)) rack_pad_ = p.note - kRackFirstNote;   // the pad SHIFT + EDIT's page edits
         for (int k = 1; k < nn && k <= 4; ++k) p.more[p.nmore++] = uint8_t(notes[k]);
         const int lay = key_layout();
         int v = vel;   // 16 LEVELS (LV39): VELOCITY's pad is the velocity; FILTER and DECAY set the knob, then play
@@ -1827,6 +1888,7 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         const int nn = pad_notes(7 - row, col, notes);   // a chord pad (PROGRESSION) is a chord
         if (nn <= 0) { p.act = Act::None; break; }
         p.note = uint8_t(notes[0]);
+        if (rack_track(selected_)) rack_pad_ = p.note - kRackFirstNote;
         for (int k = 1; k < nn && k <= 4; ++k) p.more[p.nmore++] = uint8_t(notes[k]);
         p.step_note = true;
         // SQ16: another key of this hold is still down: this one joins the step's chord, or leaves it
@@ -1834,8 +1896,10 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         bool joining = false;
         for (auto& q : pads_)
             if (q.active && &q != &p && q.step_note) joining = true;
+        const bool rack_step = rack_track(held_steps_track_);   // a rack: the pad is toggled in the step, a chord of pads (55 §6)
         for (int s = 0; s < kTrackSteps; ++s) {
             if (!(held_steps_ & (1ull << s))) continue;
+            if (rack_step) { send(Cmd::RackStep, held_steps_track_, s, p.note); continue; }
             if (!joining) send(Cmd::SetStepNote, held_steps_track_, s, 0, p.note);
             for (int k = joining ? 0 : 1; k <= p.nmore; ++k)
                 send(Cmd::StepChord, held_steps_track_, s, 0, k == 0 ? p.note : p.more[k - 1], joining ? 0 : 1);
@@ -2345,6 +2409,12 @@ void StepMap::nav_pad(Act a, int n, uint64_t now) {
             view_.chain_on = !view_.chain_on;
         }
     }
+}
+
+// EngineView.rack_pad, one byte of pad `pad` (0..15): 0 tune, 1 fine, 2 level, 3 pan (signed bytes), 4 decay,
+// 5 flags, 6 start, 7 has a sample.
+uint8_t StepMap::rack_pad_field(int pad, int field) const {
+    return pad >= 0 && pad < kRackPads && field >= 0 && field < 8 ? view_.rack_pad[pad][field] : uint8_t(0);
 }
 
 }  // namespace kern::step

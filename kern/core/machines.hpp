@@ -85,7 +85,8 @@ struct MachineDesc {
     VoiceSpec voice;
     PresetSource presets;
     uint8_t pool;               // instances the engine makes; 0: one per track
-    uint16_t cost;              // one instance, a busy patch: p99 per-mille of a 64-frame block; 0 unknown
+    uint16_t cost;              // one instance, 8 voices held: mean per-mille of a 64-frame block on the Force, above the empty
+                                // project; 0 unknown. The poly machines' (56 §4.1) are the voice weight of Engine's budget
 };
 
 int machine_count();                                // == kMachineCount

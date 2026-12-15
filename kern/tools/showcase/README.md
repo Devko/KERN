@@ -15,8 +15,10 @@ on the host. The header comment says what each track and section does.
     build/desktop-gcc/nocturne OUT --perf-fx [SHORT]           # level of each performance effect against the PEAK mix
 
 `--perf-fx` plays PEAK for 8 bars, presses each PERFORM effect at 127, 96 and 64 from bar 3, and prints the
-momentary loudness (BS.1770, 400 ms blocks) against the mix without it. ECHO RISER and REVERB WASH sit about
-3 dB under the song at full (they were +3.4 and +5.6 dB); `SHORT` is the effect's five-character name (ECHO).
+momentary loudness (BS.1770, 400 ms blocks) against the mix without it. At full, ECHO RISER is +0.1 dB,
+ECHO FREEZE -1.2 dB and REVERB WASH +0.5 dB against the song (first +3.4 and +5.6 dB; the half-way fix at -3 dB
+was too quiet on the Force). `--perf-fx THROW` plays the THROW pad (WM16) on five tracks: with the delay return
+at x1.6 while held (was x1.0) a throw on the REESE adds +2.3 dB over the song (was +1.2), on the CLAP +0.5 (was +0.2); `SHORT` is the effect's five-character name (ECHO).
 
 A full render takes a few seconds. It prints integrated loudness (BS.1770, gated), sample peak, L/R
 balance, the side level under 120 Hz and the largest second difference (where to look for a click).

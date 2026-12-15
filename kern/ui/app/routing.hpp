@@ -108,8 +108,11 @@ inline KnobTarget knob_target(const SurfaceView& sv) {
     // SQ7: NAVIGATE, a chain slot pad held (255 none; the control map sets it from v34 on).
     if (sv.knob_page == 0 && sv.peek == Mode::Navigate && sv.held_slot < kChainLen) return KnobTarget::Section;
     // A surface view without knob_page (older publisher): derive it from the mode.
-    if (sv.peek == Mode::Mixer) return KnobTarget::Mixer;
-    if (sv.peek == Mode::Master) return KnobTarget::Master;
+    // (Not with the sound editor up: EDIT shows SOUND over MIXER / MASTER and the Q-Links follow the
+    // track, knob_page 0 on purpose. The owner, 2026-12-15: the hardware knobs worked, the screen's did not.)
+    // A held scene button also gives the track's page (knob_page 0): SceneTurn edits the scene's bank in every mode.
+    if (!sv.edit && sv.held_scene == 255 && sv.peek == Mode::Mixer) return KnobTarget::Mixer;
+    if (!sv.edit && sv.held_scene == 255 && sv.peek == Mode::Master) return KnobTarget::Master;
     if (sv.held_scene != 255) return KnobTarget::SceneEdit;
     if (sv.held_step != 255) return KnobTarget::StepLocks;
     return KnobTarget::TrackParams;

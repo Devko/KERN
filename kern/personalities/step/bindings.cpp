@@ -62,14 +62,14 @@ constexpr Binding kTable[] = {
     {C::Load, C::Load, T::Press, D::None, kAllModes, Act::ModeMenu, true, "project list"},
     {C::Save, C::Save, T::Press, D::None, kAllModes, Act::ProjectSave, true, "save project"},
     {C::Save, C::Save, T::Press, D::Shift, kAllModes, Act::ProjectSaveAs, true, "save as PROJECT nn"},
-    {C::Master, C::Master, T::Press, D::None, kAllModes, Act::ModeMaster, true, "master page"},
+    {C::Master, C::Master, T::Press, D::None, kAllModes, Act::ModeMaster, true, "master page; tap again: the returns and effect banks, again: back"},
     {C::Master, C::Master, T::Press, D::Shift, kAllModes, Act::ResampleSettings, true,
      "resample settings: source, length, start"},
     // RESET PERFORM (LV30, live review LP10 / LD5): two hands, away from the transport (G5: DELETE +
     // target = clear). The overlays only: FX, kills, loop, ENERGY, TRANSPOSE, macros, repeats, XY.
     {C::Master, C::Master, T::Press, D::Delete, kAllModes, Act::PerformReset, true,
      "reset perform at the launch line (SHIFT: now; again: cancel)"},
-    {C::Mixer, C::Mixer, T::Press, D::None, kAllModes, Act::ModeMixer, true, "mixer"},
+    {C::Mixer, C::Mixer, T::Press, D::None, kAllModes, Act::ModeMixer, true, "mixer; tap again: back to the track levels"},
     {C::Mixer, C::Mixer, T::Press, D::Shift, kAllModes, Act::ModSettings, false, "MOD page: two LFOs on the Q-Links (latched)"},
     {C::Mute, C::ClipStop, T::Press, D::None, kAllModes, Act::AssignButton, true, "assign row function"},
     {C::Mute, C::Solo, T::Press, D::Delete, kAllModes, Act::ClearMutes, true, "clear every mute / solo at the line"},

@@ -245,7 +245,7 @@ uint8_t Engine::preset_fx_fit(int t, const mach::FxSlot (&orig)[kTrackInserts]) 
     for (int k = 0; k < kTrackInserts; k++) tr.fx[k] = orig[k];
     const FxLoad before = fx_load(p);
     for (int k = 0; k < kTrackInserts; k++) tr.fx[k] = want[k];
-    if (fx_over_budget(before, fx_load(p)) == nullptr) return 0;
+    if (fx_over_budget(before, fx_load(p), cpu_peak_) == nullptr) return 0;
     // The costlier addition goes back first.
     int first = 0;
     {
@@ -256,14 +256,14 @@ uint8_t Engine::preset_fx_fit(int t, const mach::FxSlot (&orig)[kTrackInserts]) 
         tr.fx[0] = want[0];
         tr.fx[1] = orig[1];
         l1 = fx_load(p);   // insert 2 kept
-        first = l0.tenths <= l1.tenths ? 0 : 1;
+        first = l0.bp <= l1.bp ? 0 : 1;
     }
     uint8_t kept = 0;
     tr.fx[0] = want[0];
     tr.fx[1] = want[1];
     for (int n = 0; n < kTrackInserts; n++) {
         const int k = n == 0 ? first : 1 - first;
-        if (fx_over_budget(before, fx_load(p)) == nullptr) break;
+        if (fx_over_budget(before, fx_load(p), cpu_peak_) == nullptr) break;
         tr.fx[k] = orig[k];
         kept = uint8_t(kept | (1u << k));
     }

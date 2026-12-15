@@ -233,6 +233,12 @@ const char* rec_len_name(int i) { return rec_length_name(kRecLengthBars[i < 0 ? 
 const char* ed_op_name(int i) { return sample_edit_op_name(SampleEditOp(i < 0 ? 0 : (i >= kSampleEditOps ? kSampleEditOps - 1 : i))); }
 const char* ed_chop_name(int i) { return sample_chop_mode_name(ChopMode(i < 0 ? 0 : (i >= kChopModes ? kChopModes - 1 : i))); }
 
+const char* rack_play_name(int i) { return i == 1 ? "GATE" : i == 2 ? "REVERSE" : "ONE SHOT"; }
+const char* rack_choke_name(int i) {
+    static const char* const k[kPadChokeGroups + 1] = {"NONE", "GROUP 1", "GROUP 2", "GROUP 3", "GROUP 4", "GROUP 5", "GROUP 6", "GROUP 7", "GROUP 8"};
+    return k[i < 0 ? 0 : i > kPadChokeGroups ? kPadChokeGroups : i];
+}
+
 const char* speed_order_name(int i) { return speed_name(kSpeedOrder[i < 0 ? 0 : (i >= kSpeeds ? kSpeeds - 1 : i)]); }
 
 OledCard choice(const char* name, const char* value, int n, int index, const char* (*names)(int) = nullptr) {
@@ -1292,6 +1298,50 @@ void StepMap::render_oleds(SurfaceOut& out, uint64_t now) {
             break;
         }
         case KnobPage::SampleEdit: {
+            if (rack_track(selected_)) {   // a RACK (55): the pad last struck, Q1 TUNE .. Q8 FINE (see knob_turn)
+                static const char* const kNm[8] = {"TUNE", "LEVEL", "PAN", "DECAY", "CHOKE", "PLAY", "START", "FINE"};
+                const int pad = rack_pad_ & 15;
+                const bool has = (v.rack_have >> pad) & 1u;
+                const int8_t tune = int8_t(rack_pad_field(pad, 0)), fine = int8_t(rack_pad_field(pad, 1));
+                const int8_t level = int8_t(rack_pad_field(pad, 2)), pan = int8_t(rack_pad_field(pad, 3));
+                const int decay = rack_pad_field(pad, 4), flags = rack_pad_field(pad, 5), start = rack_pad_field(pad, 6);
+                c.name = kNm[k];
+                switch (k) {
+                case 0: c.val = float(tune + 24) / 48.f; c.bar = OledBar::Bipolar; std::snprintf(val, sizeof val, "%+d st", tune); break;
+                case 1: c.val = float(level + 24) / 36.f; std::snprintf(val, sizeof val, "%+d dB", level); break;
+                case 2:
+                    c.val = float(pan + 63) / 126.f;
+                    c.bar = OledBar::Bipolar;
+                    if (pan == 0) std::snprintf(val, sizeof val, "CENTRE");
+                    else std::snprintf(val, sizeof val, "%c %d", pan < 0 ? 'L' : 'R', pan < 0 ? -pan : pan);
+                    break;
+                case 3:
+                    c.val = float(decay) / 127.f;
+                    if (decay == 0) std::snprintf(val, sizeof val, "FULL");
+                    else {
+                        const float ms = 10.f * std::exp2(8.f * float(decay) / 127.f);
+                        if (ms < 1000.f) std::snprintf(val, sizeof val, "%d ms", int(ms + 0.5f));
+                        else std::snprintf(val, sizeof val, "%.1f s", double(ms) * 0.001);
+                    }
+                    break;
+                case 4: c = choice(kNm[k], rack_choke_name(flags & kPadChokeMask), kPadChokeGroups + 1, flags & kPadChokeMask, rack_choke_name); break;
+                case 5: {
+                    const int pl = (flags & kPadReverse) ? 2 : (flags & kPadGate) ? 1 : 0;
+                    c = choice(kNm[k], rack_play_name(pl), 3, pl, rack_play_name);
+                    break;
+                }
+                case 6: c.val = float(start) / 127.f; std::snprintf(val, sizeof val, "%d%%", start * 100 / 127); break;
+                default: c.val = float(fine + 50) / 100.f; c.bar = OledBar::Bipolar; std::snprintf(val, sizeof val, "%+d ct", fine); break;
+                }
+                if (k != 4 && k != 5) c.value = val;
+                c.greyed = !has;
+                if (!has) c.chip = "NO SAMPLE";
+                if (k == 7) std::snprintf(tag, sizeof tag, "PUSH: SPLIT PAD %d", pad + 1);
+                else std::snprintf(tag, sizeof tag, "RACK PAD %d", pad + 1);
+                c.tag = tag;
+                c.held = true;
+                break;
+            }
             // SHIFT + EDIT (latched; 32 §4): Q1 EDIT, Q2 AMOUNT (named for what it sets), Q3 CHOP BY
             // (only for CHOP), Q4 the last answer, Q8 how it runs. The jog push applies.
             const SampleEditOp op = SampleEditOp(v.ed_op < kSampleEditOps ? v.ed_op : 0);

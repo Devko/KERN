@@ -15,6 +15,9 @@ cores. Every cost figure here is an **estimate** until M3 measures it [A27, A39]
 
 ## 2. CPU budget
 
+The poly machines' cost per voice, measured in the cloud and scaled to the Force by one ratio, with the Force run's
+commands, is [56](56-poly-bench.md) (A151); this section's estimates are older.
+
 **Anchor.** The one measured number on this CPU: PolyWerk's 8 voices (two oscillators, LP24 plus drive into
 LP12, envelopes), NEON-shaped 4 voices per vector and profile-guided, cost 4.3% of a 2,902 us block at p99,
 pinned to one core with MPC running [V:S7 PolyForce/docs/PERFORMANCE.md:18, 33-42]. That is 125 us per

@@ -15,7 +15,7 @@ no outside source. Paths without a folder are relative to `kern/`.
 | STRINGS | `STRINGS` | 17 | POLY | CHORD, POLY, STEREO | `machines/keys.{hpp,cpp}` (`Strings`) |
 | ACID | `ACID` | 18 | BASS | OWN FILTER | `machines/acid.{hpp,cpp}` (`Acid`) |
 
-The keys machines are polyphonic and share the engine's 16-voice budget (`Engine::kPolyBudget`) with VA POLY, WAVE
+The keys machines are polyphonic and share the engine's weighted poly voice budget (`Engine::kPolyCost`, [56 §8](56-poly-bench.md#8-the-weighted-budget-built-2026-12-15); 16 flat voices before 2026-12-15) with VA POLY, WAVE
 POLY and FM4, and CHORD (a track's chord stack under one key, from the project key while IN KEY, WM2). The keys all
 render stereo through the engine's wide path: the tremolo's pan, the rotary speaker's two microphones and the
 ensemble's three taps are what make them keys and not tones. ORGAN and STRINGS sum their voices first and make their

@@ -202,6 +202,12 @@ void PerfMix::apply_master(mach::SendSettings& s, mach::MasterSettings& m, const
     if (plan_.delay_feedback > s.delay_feedback) s.delay_feedback = plan_.delay_feedback;
     if (throw_fb_ > 0.0f && s.delay_feedback < kThrowFeedback)   // WM16: the throw's feedback ride
         s.delay_feedback += (kThrowFeedback - s.delay_feedback) * throw_fb_;
+    {   // the delay's return rides up with the throw (Roland 2026-12-15: "delay throw a bit louder"): the send is
+        // already full, so the echoes gain here. The larger of the two rides, so the boost lingers with the
+        // feedback after a release (two beats) and the tail does not drop 4 dB when the pad lifts.
+        const float ride = throw_send_ > throw_fb_ ? throw_send_ : throw_fb_;
+        s.delay_level *= 1.0f + kThrowReturnBoost * ride;
+    }
     if (plan_.reverb_decay_s > s.reverb_decay_s) s.reverb_decay_s = plan_.reverb_decay_s;
     m.eq_low = eq[0] < plan_.eq_low ? eq[0] : plan_.eq_low;   // BASS KILL lowers LOW, never raises it
     m.eq_mid = eq[1];

@@ -86,6 +86,12 @@ Widget* make_quant_sheet(Widget& parent);
 // The SAMPLE EDIT sheet over the main area while SHIFT + EDIT latches knob page 15 (sample_edit_view.cpp, ED3).
 Widget* make_sample_edit(Widget& parent);
 bool sample_edit_up(const Model& m);
+// The MOD page over the main area while SHIFT + MIXER latches knob page 16 (mod_view.cpp, UI39).
+Widget* make_mod_view(Widget& parent);
+bool mod_view_up(const Model& m);
+// NOTE / TEMPO / CLICK / ARP / RECORD / GEN pages over the main area while their Q-Link page is up (page_views.cpp, UI40).
+Widget* make_page_view(Widget& parent);
+bool page_view_up(const Model& m);
 // The idle saver over the whole screen while SurfaceView.saver (saver_view.cpp, BACKLOG UI35).
 Widget* make_saver(Widget& parent);
 // The note grid over STEP while App::roll_up() (roll_view.cpp, BACKLOG SQ15).
@@ -223,6 +229,8 @@ private:
     Widget* quant_ = nullptr;   // quant_sheet.cpp
     Widget* viz_ = nullptr;   // viz_view.cpp (UI24)
     Widget* sample_edit_ = nullptr;   // sample_edit_view.cpp (ED3)
+    Widget* mod_view_ = nullptr;      // mod_view.cpp (UI39)
+    Widget* page_view_ = nullptr;     // page_views.cpp (UI40)
     Widget* saver_ = nullptr;   // saver_view.cpp (UI35)
     Widget* roll_ = nullptr;  // roll_view.cpp (SQ15)
     bool roll_up_ = false;

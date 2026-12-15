@@ -12,6 +12,8 @@
 #include "../../ipc/surface_out.hpp"
 #include "../../core/viz.hpp"
 #include "../../core/mastering.hpp"
+#include "../../core/params.hpp"
+#include "../../core/sample_data.hpp"
 #include "../../ipc/palette.hpp"
 #include "../../ipc/views.hpp"
 #include "accel.hpp"
@@ -119,6 +121,9 @@ public:
     int qlink_bank() const { return qlink_bank_; }
     uint64_t held_steps() const { return held_steps_; }   // bit n: step n (0-63) held
     KnobPage knob_page() const;
+    // The mode the Q-Links and KNOBS follow. EDIT opens the SOUND page over any mode (G8), so while the
+    // editor is open they address the track, not MIXER's or MASTER's pages behind it (the owner, 2026-12-15).
+    Mode knob_mode() const { return edit_ ? Mode::StepSeq : peek_; }
     MixPage mix_page() const { return MixPage(mix_page_); }
     // The assign row's state as the player sees it: the target (where a pending flip goes) and
     // whether a quantized flip waits.
@@ -150,15 +155,15 @@ public:
     // FX11: the GROUPS bank (MASTER: KNOBS past MASTER FX 2): Q1-Q4 the four groups' faders, touching
     // Q5-Q8 mutes G1-G4.
     bool groups_bank() const {
-        return knob_page() == KnobPage::FxSlot && (peek_ == Mode::Master || peek_ == Mode::XyFx) && ret_bank_ == kRetGroups;
+        return knob_page() == KnobPage::FxSlot && (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) && ret_bank_ == kRetGroups;
     }
     // SN10 / SN11: MASTER's last two banks, MASTERING (PSH, CLP, MNO, drum bus) and SIDECHAIN (duck source,
     // times, reverb duck): the engine's Project::mastering / sidechain bytes, no effect slot.
     bool mastering_bank() const {
-        return knob_page() == KnobPage::FxSlot && (peek_ == Mode::Master || peek_ == Mode::XyFx) && ret_bank_ == kRetMastering;
+        return knob_page() == KnobPage::FxSlot && (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) && ret_bank_ == kRetMastering;
     }
     bool sidechain_bank() const {
-        return knob_page() == KnobPage::FxSlot && (peek_ == Mode::Master || peek_ == Mode::XyFx) && ret_bank_ == kRetSidechain;
+        return knob_page() == KnobPage::FxSlot && (knob_mode() == Mode::Master || knob_mode() == Mode::XyFx) && ret_bank_ == kRetSidechain;
     }
     bool chords_layout() const { return peek_ == Mode::Note && note_layout_ == 2; }
     // The layout the key pads have now: NOTE's choice in NOTE, KEYS elsewhere (STEP SEQ's keys).
@@ -221,6 +226,7 @@ private:
     void qlink_restore(int idx);   // SHIFT + touch, let go without a turn: back to the saved value
     void mode_press(Control c, Mode m, uint64_t now);
     void mode_release(Control c, uint64_t now);
+    void mode_again();
     void set_mode_now(Mode m);
     void mark_used();                         // another control acted while a hold was down
     int collect_mods(Mod* out) const;
@@ -343,6 +349,7 @@ private:
     Control mode_btn_ = Control::kControlCount;
     uint64_t mode_btn_t_ = 0;
     bool mode_used_ = false;
+    bool mode_again_ = false;   // this press is on the page that is already up (mode_release acts on a tap)
     Mode pending_mode_ = Mode::StepSeq;
     Mode menu_return_ = Mode::StepSeq;        // MENU again goes back here
     bool have_pending_mode_ = false;
@@ -400,6 +407,27 @@ private:
         const int n = view_.track_count ? view_.track_count : kBankTracks;
         return recording_ && view_.rec_to > 0 && view_.rec_to <= n ? view_.rec_to - 1 : selected_;
     }
+    // The drum rack (55): a RACK track's keys are its 16 pads, a 4 x 4 block of pads repeated over the grid
+    // like 16 LEVELS (level_index), pad n playing note kRackFirstNote + n. rack_pad_ is the pad last struck:
+    // the one SHIFT + EDIT's page edits.
+    bool rack_track(int t) const {
+        return have_view_ && t >= 0 && t < kMaxTracks && view_.tracks[t].machine == uint8_t(kern::MachineId::Rack);
+    }
+    int rack_pad_ = 0;
+    // The drum input (55 §6): on a RACK track the step pads (STEP SEQ, and a step held in NOTE) are the lane of the
+    // pad last struck: a press toggles that pad in the step (Cmd::RackStep). A step held while another pad is struck
+    // toggles that pad too. The rack's trig LEDs: the lane's steps bright, steps with other pads dim.
+    bool rack_lane(int t) const { return rack_track(t) && t == selected_; }
+    int rack_lane_note() const { return kern::kRackFirstNote + (rack_pad_ & 15); }
+    bool rack_step_has(int s, int note) const {   // the selected track's step s holds `note` (EngineView step_note64 / chord)
+        if (!(view_.detail_flags & kDetailSteps) || s < 0 || s >= kTrackSteps) return false;
+        if (view_.step_note64[s] == note) return true;
+        for (int k = 0; k < kViewChordMax; ++k)
+            if (view_.step_chord64[s][k] > 0 && view_.step_note64[s] + view_.step_chord64[s][k] == note) return true;
+        return false;
+    }
+    float rack_acc_[8] = {};
+    uint8_t rack_pad_field(int pad, int field) const;   // EngineView.rack_pad, 0 where there is none
     uint8_t rec_mode_ = 0, v_rec_mode_ = 0;   // 1 REC (replace), 2 OVERDUB; mirror of EngineView.rec_mode
     int8_t touch_param_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};   // recording: the param a touch addresses
     int8_t touch_lane_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};    // recording: the motion lane (LV34)

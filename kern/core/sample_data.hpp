@@ -2,6 +2,7 @@
 // of published samples the audio thread reads, and a track's zone map. No I/O, no allocation here:
 // engine/samples loads and frees, machines/sampler plays.
 #pragma once
+#include <cstring>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,19 @@ struct SampleUse {
     void clear() { for (uint32_t& b : bits) b = 0; }
 };
 
+// RACK pad fields (docs/concept/55-drum-rack.md §2): what only the drum rack reads, a zone being a pad there.
+// Every field's zero is its default, so a zone built without them is a plain pad.
+struct PadVoice {
+    int8_t tune;                      // semitones -24..+24
+    int8_t fine;                      // cents -50..+50
+    int8_t level;                     // dB -24..+12
+    int8_t pan;                       // -63..+63, 0 the middle
+    uint8_t decay;                    // 0: the sample plays out; 1..127: an amp decay, 10 ms .. 2.6 s
+    uint8_t flags;                    // kPadChokeMask (group 0 none, 1..8), kPadGate, kPadReverse
+    uint8_t start;                    // 0..127: where in the sample the pad starts, 0-100 %
+};
+constexpr uint8_t kPadChokeMask = 0x0F, kPadGate = 0x10, kPadReverse = 0x20;
+
 // A zone of a SAMPLER track (15 §2): a sample, the note it plays at its own pitch, the keys and
 // velocities it answers in MULTI mode. Zone 0 is the sample ONE and SLICE play.
 // In a project (Track::smap) `slot` is the project's sample index (core/project_samples.hpp); in
@@ -60,13 +74,20 @@ struct SampleZone {
     uint8_t key_lo, key_hi;
     uint8_t vel_lo, vel_hi;
     uint32_t serial;
+    PadVoice pad;                     // the drum rack's pad (55): defaults all zero
 };
+constexpr int kPadChokeGroups = 8;
+constexpr int kPadFields = 8;         // RackPad's field ids: kPadF* below
+enum PadField : uint8_t { kPadFTune = 0, kPadFFine, kPadFLevel, kPadFPan, kPadFDecay, kPadFChoke, kPadFPlay, kPadFStart };
+// The rack's first pad: a rack's zones have their root at the pad's note, the 16 pads of the pad block
+// being notes 36..51 (the General MIDI drum map's first octave and a half).
+constexpr int kRackFirstNote = 36, kRackPads = 16;
 struct SampleMap {
     uint8_t nzones;                   // zones [0, nzones) are in use
     SampleZone zones[kSampleZones];
 };
 constexpr uint8_t kZoneFileRoot = 255;
-constexpr SampleZone kZoneDefault{kNoSample, 60, 0, 127, 1, 127, 0};   // all keys and velocities
+constexpr SampleZone kZoneDefault{kNoSample, 60, 0, 127, 1, 127, 0, {}};   // all keys and velocities
 
 // The zone a note plays in MULTI mode: the first whose key and velocity ranges hold it; -1 none.
 inline int sample_zone_for(const SampleMap& m, int note, int velocity) {
@@ -152,6 +173,54 @@ inline ZonePick sample_zone_pick(const SampleMap& m, int note, int velocity, uin
     return pk;
 }
 
+// The rack's pad for a note: the zone whose root is the note (keys and velocities mean nothing there:
+// a pad is one note, every velocity); -1 none.
+inline int sample_zone_pad(const SampleMap& m, int note) {
+    for (int z = 0; z < m.nzones && z < kSampleZones; z++)
+        if (m.zones[z].root == note) return z;
+    return -1;
+}
+
+// One pad field's value, clamped to its range (core/sample_data.hpp PadField). `v` is the value as the
+// Command carries it: tune -24..24, fine -50..50, level -24..12, pan -63..63, decay 0..127, choke 0..8,
+// play 0 ONE SHOT / 1 GATE / 2 REVERSE (a reverse pad plays one shot backwards), start 0..127.
+inline bool pad_field_set(SampleZone& z, int field, int v) {
+    auto clamp = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
+    switch (field) {
+        case kPadFTune: z.pad.tune = int8_t(clamp(v, -24, 24)); return true;
+        case kPadFFine: z.pad.fine = int8_t(clamp(v, -50, 50)); return true;
+        case kPadFLevel: z.pad.level = int8_t(clamp(v, -24, 12)); return true;
+        case kPadFPan: z.pad.pan = int8_t(clamp(v, -63, 63)); return true;
+        case kPadFDecay: z.pad.decay = uint8_t(clamp(v, 0, 127)); return true;
+        case kPadFChoke: z.pad.flags = uint8_t((z.pad.flags & ~kPadChokeMask) | clamp(v, 0, kPadChokeGroups)); return true;
+        case kPadFPlay:
+            z.pad.flags = uint8_t(z.pad.flags & ~(kPadGate | kPadReverse));
+            if (v == 1) z.pad.flags |= kPadGate;
+            else if (v >= 2) z.pad.flags |= kPadReverse;
+            return true;
+        case kPadFStart: z.pad.start = uint8_t(clamp(v, 0, 127)); return true;
+    }
+    return false;
+}
+inline int pad_field_get(const SampleZone& z, int field) {
+    switch (field) {
+        case kPadFTune: return z.pad.tune;
+        case kPadFFine: return z.pad.fine;
+        case kPadFLevel: return z.pad.level;
+        case kPadFPan: return z.pad.pan;
+        case kPadFDecay: return z.pad.decay;
+        case kPadFChoke: return z.pad.flags & kPadChokeMask;
+        case kPadFPlay: return (z.pad.flags & kPadReverse) ? 2 : (z.pad.flags & kPadGate) ? 1 : 0;
+        case kPadFStart: return z.pad.start;
+    }
+    return 0;
+}
+// Whether a zone's pad fields are all at their defaults (a file then leaves them out).
+inline bool pad_is_default(const SampleZone& z) {
+    return z.pad.tune == 0 && z.pad.fine == 0 && z.pad.level == 0 && z.pad.pan == 0 && z.pad.decay == 0 &&
+           z.pad.flags == 0 && z.pad.start == 0;
+}
+
 // Slice `index` (0 = the first) of a sample, [start, end) in frames. grid > 0: an equal grid of
 // that many slices; grid 0 (AUTO): the file's cues as slice starts, a slice from 0 added when the
 // first cue is past the start, and a grid of 16 when the file has no cues. False when the index
@@ -178,6 +247,23 @@ inline bool sample_slice(const SampleData& s, int grid, int index, uint32_t& sta
 inline int sample_slice_count(const SampleData& s, int grid) {
     if (grid <= 0 && s.ncues > 0) return s.ncues + (s.cues[0] > 0 ? 1 : 0);
     return grid <= 0 ? 16 : grid;
+}
+
+// A pad's label from its sample's path ("KERN Factory/Kit/03 Hat Closed.wav" -> "HAT CL"): the file name without its
+// extension and the number in front, upper case, 6 letters at most; `out` holds 8 bytes.
+inline void rack_pad_label(const char* path, char* out) {
+    const char* base = path;
+    for (const char* c = path; *c; ++c)
+        if (*c == '/') base = c + 1;
+    const char* end = base;
+    for (const char* c = base; *c; ++c)
+        if (*c == '.') end = c;
+    if (end == base) end = base + std::strlen(base);   // no extension
+    while (base < end && ((*base >= '0' && *base <= '9') || *base == ' ' || *base == '-' || *base == '_' || *base == '.')) ++base;
+    int n = 0;
+    for (const char* c = base; c < end && n < 6; ++c) out[n++] = (*c >= 'a' && *c <= 'z') ? char(*c - 32) : *c;
+    while (n > 0 && out[n - 1] == ' ') --n;
+    out[n] = 0;
 }
 
 }  // namespace kern

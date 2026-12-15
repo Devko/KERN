@@ -61,7 +61,7 @@ int main() {
         // post stage (ORGAN's rotary, STRINGS' ensemble) whose tail outlasts kill_all() by 23 ms. A machine
         // added later gets no exemption.
         if (id < MachineId::Pluck) spec.exact_replay = false;
-        spec.strict_names = !(id == MachineId::Sampler || id == MachineId::Loop || id == MachineId::Grain);
+        spec.strict_names = !(id == MachineId::Sampler || id == MachineId::Loop || id == MachineId::Grain || id == MachineId::Rack);
         spec.exempt_hard_cut = id == MachineId::Organ || id == MachineId::Strings;
         spec.exempt_frame = id == MachineId::Organ;
         // Every contract run takes fresh instances from the bank: the machine of track k, k = 0, 1, 2...

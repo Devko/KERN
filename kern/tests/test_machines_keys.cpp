@@ -656,8 +656,8 @@ void test_engine() {
                       bank.budget_poly(MachineId::Epiano, 1)->budget_voices();
         most = n > most ? n : most;
     }
-    std::printf("engine: STRINGS + E-PIANO voices at most %d of %d\n", most, Engine::kPolyBudget);
-    CHECK(most <= Engine::kPolyBudget && most >= 12);
+    std::printf("engine: STRINGS + E-PIANO voices at most %d of %d\n", most, Engine::kPolyMaxVoices);
+    CHECK(most <= Engine::kPolyMaxVoices && most >= 12);
     // ACID on a track: renders and ends.
     e->command(cmd(Cmd::SetMachine, 2, 0, 0, int(MachineId::Acid)));
     e->command(cmd(Cmd::NoteOn, 2, 0, 0, 36, 110));

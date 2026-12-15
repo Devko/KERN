@@ -88,24 +88,25 @@ PerfPlan perf_plan(PerfFx fx, uint8_t amount) {
             break;
         // The echo riser, the echo freeze and the reverb wash used to push every track's send to 127 into a
         // delay at feedback up to 0.9 (or a 10 s reverb) with the dry mix untouched: +3.4 dB and +5.6 dB over
-        // NOCTURNE's PEAK at full, Roland on the Force, 2026-12-14 ("louder than the song"). Now the send tops
-        // out at half (reverb 0.4) and the dry mix dips as they rise, so the whole sits about 3 dB under the
-        // song at full, as the other risers do (tools/showcase `nocturne OUT --perf-fx`, the table in tools/showcase/README.md).
+        // NOCTURNE's PEAK at full ("louder than the song", Roland on the Force, 2026-12-14). The first fix
+        // (half send, dry mix to half) overshot to -3 dB ("too silent", 2026-12-15). Now the send tops out at
+        // 0.7 (reverb 0.5) and the dry mix dips by a third at most, so the whole sits level with the song at full,
+        // within about +-1 dB (tools/showcase `nocturne OUT --perf-fx`, the table in tools/showcase/README.md).
         case PerfFx::echo_riser:
-            plan.send_delay = byte_of(0.5f * a);
+            plan.send_delay = byte_of(0.7f * a);
             plan.delay_feedback = 0.35f + 0.45f * a;
-            plan.tracks = 1.0f - 0.5f * a;
+            plan.tracks = 1.0f - 0.3f * a;
             break;
         case PerfFx::echo_freeze:
-            plan.send_delay = byte_of(0.5f * a);
+            plan.send_delay = byte_of(0.7f * a);
             plan.delay_feedback = 0.35f + 0.35f * a;
-            plan.tracks = 1.0f - 0.45f * a;
+            plan.tracks = 1.0f - 0.2f * a;
             plan.delay_freeze = clamped >= kPerfFreezeThreshold;
             break;
         case PerfFx::reverb_wash:
-            plan.send_reverb = byte_of(0.4f * a);
+            plan.send_reverb = byte_of(0.5f * a);
             plan.reverb_decay_s = 2.0f + 8.0f * a;
-            plan.tracks = 1.0f - 0.55f * a;
+            plan.tracks = 1.0f - 0.35f * a;
             break;
         case PerfFx::mute_bus:
             // Squared, so the fade sounds even rather than all at the bottom of the knob, and

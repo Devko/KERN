@@ -7,7 +7,7 @@ sends and inserts as every machine. Code paths are relative to `kern/`. Nothing 
 
 | Machine | Id | Key | Category | Voices | Code |
 |---|---|---|---|---|---|
-| PLUCK | 19 | `PLUCK` | POLY | 8 a track, shares the 16-voice budget, CHORD, WID spread | `machines/pluck.{hpp,cpp}` |
+| PLUCK | 19 | `PLUCK` | POLY | 8 a track, shares the poly voice budget, CHORD, WID spread | `machines/pluck.{hpp,cpp}` |
 | SUPERSAW | 20 | `SUPER` | POLY | the same | `machines/supersaw.{hpp,cpp}` |
 | NOISE | 21 | `NOISE` | TEXTURE | one stereo voice a track, outside the budget | `machines/noise.{hpp,cpp}` |
 

@@ -227,7 +227,9 @@ endef
 
 # -DKERN_<binary> lets shared files know which process they are in; -DKERN_TARGET_<target> the platform.
 TGT_DEF := -DKERN_TARGET_$(shell echo $(TARGET) | tr a-z A-Z)=1
-$(eval $(call compile_rules,engine,$(TGT_DEF) -DKERN_ENGINE=1,$(ENGINE_CXX),$(ENGINE_C)))
+# BENCH_DEFS: the poly bench's larger pools (tools/bench-poly.sh: BENCH_DEFS='-DKERN_POLYWERK_POOL=16 -DKERN_SUBWERK_POOL=32'),
+# built into a BUILD of their own: objects do not depend on it.
+$(eval $(call compile_rules,engine,$(TGT_DEF) -DKERN_ENGINE=1 $(BENCH_DEFS),$(ENGINE_CXX),$(ENGINE_C)))
 $(eval $(call compile_rules,ui,$(TGT_DEF) -DKERN_UI=1,$(UI_CXX),$(C_FLAGS)))
 $(eval $(call compile_rules,vsurface,$(TGT_DEF) -DKERN_VSURFACE=1,$(UI_CXX),$(C_FLAGS)))
 $(eval $(call compile_rules,test,$(TGT_DEF) -DKERN_TEST=1,$(ENGINE_CXX),$(ENGINE_C)))
@@ -331,7 +333,7 @@ endif
 # Each process writes its own log (bin.log, or bin.i.log for a shard) and a .status file; failures
 # print their log tail at the end.
 TEST_JOBS ?= $(shell nproc 2>/dev/null || echo 4)
-TEST_SHARDS ?= test_werk_clicks=12 test_engine_clicks=6
+TEST_SHARDS ?= test_werk_clicks=12 test_engine_clicks=6 test_surface_audit=4
 TEST_PLAN = for t in $(TEST_BINS); do n=1; for s in $(TEST_SHARDS); do \
 	  [ "$${s%%=*}" = "$$(basename $$t)" ] && n=$${s\#*=}; done; \
 	  i=0; while [ $$i -lt $$n ]; do echo "$$t $$i $$n"; i=$$((i+1)); done; done

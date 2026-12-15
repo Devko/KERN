@@ -74,7 +74,7 @@ struct SpscRing {
 constexpr uint32_t kShmMagic = 0x4B45524Eu;   // "KERN"
 
 // Change any struct above or below -> change this number (cheap stand-in for a computed hash).
-constexpr uint32_t kLayoutVersion = 74;  // 2: views.hpp kViewVersion 2 (UI agent appends)
+constexpr uint32_t kLayoutVersion = 75;  // 2: views.hpp kViewVersion 2 (UI agent appends)
                                          // 3: kViewVersion 3 (surface agent appends)
                                          // 4: kViewVersion 4 (workflow agent appends)
                                          // 5: kViewVersion 5 (UI agent appends), Control::ScreenStep
@@ -187,6 +187,7 @@ constexpr uint32_t kLayoutVersion = 74;  // 2: views.hpp kViewVersion 2 (UI agen
                                          // 73: kViewVersion 69 (FX4b, insert parameters get track addresses):
                                          //     EngineView fx_saved, rec_motion_fx, rec_motion_fx_erase, fx_user_n, fx_user_gen; Cmd::FxUser
                                          // 74: kViewVersion 70 (the card updater, SE7/SE10): SysInfo upd_*
+                                         // 75: kViewVersion 71 (the drum rack): EngineView rack_pad, rack_have
 
 struct ShmHeader {
     uint32_t magic;

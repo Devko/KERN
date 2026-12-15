@@ -20,7 +20,8 @@ namespace kern {
 namespace {
 
 bool plays_samples(const Project& p, int t) {
-    return t >= 0 && t < p.track_count && machine_has(MachineId(p.tracks[t].machine), kMachSampleMap);
+    return t >= 0 && t < p.track_count && machine_has(MachineId(p.tracks[t].machine), kMachSampleMap) &&
+           MachineId(p.tracks[t].machine) != MachineId::Rack;   // a rack edits its pads (RackPad), not zone 1
 }
 
 int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }

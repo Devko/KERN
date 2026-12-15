@@ -41,6 +41,11 @@ public:
     void init(float sample_rate) override;
     void set_table(const SampleTable* table) { table_ = table; }
     void set_map(const SampleMap& map) { map_ = map; }   // the audio thread (a command)
+    // The drum rack (docs/concept/55-drum-rack.md): every zone is a pad that answers the note equal to its
+    // root, at its own pitch, with the pad's tune, level, pan, decay, play mode, start and choke group.
+    // MODE, SLICES, START, LENGTH and PLAY of the SAMPLER's table mean nothing to it.
+    void set_rack(bool rack) { rack_ = rack; }
+    bool rack() const { return rack_; }
     const SampleMap& map() const { return map_; }
 
     void prepare(const TrackParams& params) override;
@@ -100,6 +105,11 @@ private:
         float in = 1.0f;             // the start fade
         float cut = 1.0f;            // the cut fade
         bool choking = false;
+        // RACK pad (zero cost for the SAMPLER: gains 1, no decay, group 0).
+        float pgl = 1.0f, pgr = 1.0f;    // the pad's pan, constant power, 1 and 1 in the middle
+        bool pdec = false;               // the pad's own amp decay is running
+        float pad_env = 1.0f, pad_coef = 0.0f;
+        uint8_t choke_group = 0;         // 1..8: another pad of the group cuts this one
         bool busy() const { return pending || stage != idle; }
     };
 
@@ -124,6 +134,7 @@ private:
 
     Voice v_[kSlots];
     bool active_ = false;
+    bool rack_ = false;
     uint32_t rr_[kSampleZones] = {};   // MULTI: each round-robin group's turn (by its first zone)
 };
 

@@ -215,7 +215,7 @@ do_check() {
 	"$FETCH" get "$url/manifest.json.sig" "$UPD/dl/manifest.json.sig" --max-bytes 1024 --timeout 15 $CA 2> "$UPD/err" ||
 		fail NETWORK "signature: $(head -n 1 "$UPD/err")"
 	read_manifest "$UPD/dl/manifest.json" "$UPD/dl/manifest.json.sig" "$CHANNEL"
-	cp "$UPD/dl/manifest.json" "$UPD/manifest.json" && cp "$UPD/dl/manifest.json.sig" "$UPD/manifest.json.sig"
+	cp "$UPD/dl/manifest.json" "$UPD/last.json" && cp "$UPD/dl/manifest.json.sig" "$UPD/last.sig"
 	judge
 }
 
@@ -223,7 +223,7 @@ do_stage() {
 	do_check
 	[ "$JUDGED" = available ] || { echo "up to date"; return 0; }
 	url=$(server_url) || fail "NO SERVER" "no server address"
-	read_manifest "$UPD/manifest.json" "$UPD/manifest.json.sig" "$CHANNEL"
+	read_manifest "$UPD/last.json" "$UPD/last.sig" "$CHANNEL"
 	space_ok "$M_SIZE" || fail SPACE "not enough free space on the card for a $M_SIZE byte release"
 	set_state DOWNLOADING "$M_SEQ" "$M_VER" "" "$M_NOTES"
 	ca_args
@@ -250,7 +250,7 @@ do_stage_local() {   # $1 = a folder with manifest.json, manifest.json.sig and t
 	cp "$d/$M_ARCHIVE" "$UPD/dl/$M_ARCHIVE" || fail CARD "cannot copy the archive"
 	set -- $("$FETCH" sha512 "$UPD/dl/$M_ARCHIVE")
 	[ "${1:-}" = "$(echo "$M_SHA" | tr 'A-F' 'a-f')" ] && [ "${2:-}" = "$M_SIZE" ] || { rm -f "$UPD/dl/$M_ARCHIVE"; fail CORRUPT "the archive's size or SHA-512 is not the manifest's"; }
-	cp "$d/manifest.json" "$UPD/manifest.json"; cp "$d/manifest.json.sig" "$UPD/manifest.json.sig"
+	cp "$d/manifest.json" "$UPD/last.json"; cp "$d/manifest.json.sig" "$UPD/last.sig"
 	unpack_and_name "$UPD/dl/$M_ARCHIVE" "$d"
 }
 

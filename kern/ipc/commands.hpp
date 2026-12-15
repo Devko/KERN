@@ -613,6 +613,22 @@ enum class Cmd : uint16_t {
     // library's generation (EngineView.fx_user_gen); the file goes to Trash. kFxUserRescan: reads the card again.
     // Loading one is Cmd::FxPreset with the index counted on past the factory presets. Not project edits.
     FxUser,
+    // RACK (the drum rack, docs/concept/55-drum-rack.md): track (a RACK), param = the pad's note (the zone whose
+    // root it is; pad n of the pad block is kRackFirstNote + n), step = the field (core/sample_data.hpp PadField:
+    // tune, fine, level, pan, decay, choke, play, start), a = 0 set b, 1 turn the field by b (clamped), 2 the
+    // pad's fields back to their defaults, 3 the pad's sample off (the zone goes). An edit; edits in a row on one
+    // track (a knob turned) are one undo step (UndoLabel::RackPad).
+    RackPad,
+    // The drum input (55 §6): track, step, param = pad note. Toggles that pad in the step: an empty step gets it as
+    // its note, a step with it loses it (the last pad: the trig goes), a step without it takes it as a chord note
+    // (a toast when the step holds 5). One undo step like StepChord.
+    RackStep,
+    // RK6 (55 section 7): a pad of the rack on `track` (param = its note) moves to a track of its own: the
+    // pad's zone and its steps in every pattern, the rack's knobs and voice copied (the inserts stay off).
+    // a = the destination track, -1: the first track after `track` that has no steps in any pattern. One undo
+    // step (UndoLabel::RackSplit). Refused (a toast) when the pad has no sample, no track is free, or the
+    // destination is in use.
+    RackSplit,
 };
 constexpr int kOverAll = 0, kOverTrack = 1, kOverGroup = 2, kOverMaster = 3;
 // GEN's ops (Cmd::Spine param). kSpineOpDial: step = kSpineDial*, a = the value, b = 1: a is a turn (clamped);

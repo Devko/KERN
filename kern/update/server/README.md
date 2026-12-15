@@ -6,7 +6,10 @@ database, no accounts, no secrets. One page, `https://kern.einblick.dev/`, shows
 downloads:
 
 ```
-https://kern.einblick.dev/                           the page: pick STABLE or DEV (#dev opens DEV)
+https://kern.einblick.dev/                           home: what KERN is, the three install steps, the notice
+https://kern.einblick.dev/install/                   the install guide (INSTALL.md rendered)
+https://kern.einblick.dev/install/shell/             the install from a shell (INSTALL-SHELL.md rendered)
+https://kern.einblick.dev/releases/                  pick STABLE or DEV (#dev opens DEV): release, first-install zips, update steps
 https://kern.einblick.dev/stable/manifest.json       what the newest STABLE release is (small JSON)
 https://kern.einblick.dev/stable/manifest.json.sig   KERN's Ed25519 signature over those exact bytes
 https://kern.einblick.dev/stable/kern-<seq>.tar      the release archive the manifest names
@@ -26,7 +29,10 @@ public key it already has and refuses anything else ([docs/concept/54 §2](../..
 
 ```
 kern/update/site/wrangler.toml       the Pages project (kern-update), output folder public/
-kern/update/site/public/index.html   the page (static; reads /<channel>/manifest.json)
+kern/update/site/src/                the page sources: page.html (frame), site.css, home.html, releases.html (+ their scripts), notice.html
+kern/update/site/build.py            writes public/index.html (home), public/releases/, public/install/ and public/install/shell/ (INSTALL.md and INSTALL-SHELL.md rendered, so the
+                                     site and the repository carry one guide); publish.sh runs it first; stdlib Python only
+kern/update/site/public/{index.html,releases/,install/}   generated, not in git
 kern/update/site/public/_headers     cache rules: manifests never stale, archives immutable
 kern/update/site/public/404.html     makes a missing file a real 404 (without it Pages answers 200 with the page)
 kern/update/site/public/{stable,dev}/, release.pub   written by publish.sh, not in git

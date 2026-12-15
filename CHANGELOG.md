@@ -8,6 +8,18 @@ KERN is in beta. Every build the update server offers on the DEV line has a sect
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and
 signatures are on <https://kern.einblick.dev/>, not in the GitHub releases.
 
+## v0.06
+2026-12-15, DEV. Builds v0.04 and v0.05 were test builds that never went on the update line; their changes are in this one.
+- RACK, a drum machine with per-pad sample zones. A pad and its steps can be split off to a track of their own (one undo step).
+- Poly voices are budgeted by machine cost (measured on a Force): 64 VA POLY or 37 FM4 voices, a ceiling of 128, and the CPU sheds
+  load before it runs out. The FX budget follows measured Force costs too, with a 30 % cap and a live 70 % CPU check.
+- Perform FX levels: ECHO RISER, ECHO FREEZE, REVERB WASH and the delay THROW sit back at about the level of the song.
+- The Q-Links and the touch screen's KNOBS follow the SOUND editor over MIXER and MASTER, with a tap back. SHIFT + MIXER opens the
+  MOD page, and the MOD page has a screen with the track's two LFOs.
+- A binding audit: scene and track-hold fixes, and six new screen pages.
+- The updater keeps its cache under a different name, so CHECK can no longer replace a release waiting for FROM STICK on an exFAT card.
+- Install guides: a first install without a script on the PC, in two short guides. The site has a home, an install and a releases page.
+
 ## v0.03
 2026-12-14, DEV.
 - SETTINGS > CARD: the update rows say what to do. The panel foot reads `push JOG twice`, the touch cell is held, and the

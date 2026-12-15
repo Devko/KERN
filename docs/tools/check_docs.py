@@ -2,7 +2,7 @@
 
     python docs/tools/check_docs.py          (from anywhere; finds the repo root itself)
 
-Checks every Markdown file under docs/ and spikes/, plus the root README.md, INSTALL.md and CLAUDE.md:
+Checks every Markdown file under docs/ and spikes/, plus the root README.md, INSTALL.md, INSTALL-SHELL.md and CLAUDE.md:
 - relative links point to files that exist, and #anchors to headings that exist (GitHub's slug rules);
 - ASSUMPTIONS.md: ids sorted within "Open", "Settled" and "Withdrawn";
 - every [A##] cited in a bracket exists under "Open" (a settled or withdrawn id must be cited by its source);
@@ -33,7 +33,7 @@ def main():
     docs = sorted(set(
         glob.glob(os.path.join(ROOT, 'docs', '**', '*.md'), recursive=True)
         + glob.glob(os.path.join(ROOT, 'spikes', '**', '*.md'), recursive=True)
-        + [p for p in (os.path.join(ROOT, 'README.md'), os.path.join(ROOT, 'CLAUDE.md'), os.path.join(ROOT, 'INSTALL.md')) if os.path.exists(p)]))
+        + [p for p in (os.path.join(ROOT, 'README.md'), os.path.join(ROOT, 'CLAUDE.md'), os.path.join(ROOT, 'INSTALL.md'), os.path.join(ROOT, 'INSTALL-SHELL.md')) if os.path.exists(p)]))
     rel = lambda p: os.path.relpath(p, ROOT)
     anchors = {}
     for p in docs:

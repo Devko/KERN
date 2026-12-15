@@ -352,6 +352,9 @@ fresh 0
 echo "http://localhost:18083" > "$T/card/KERN/install/update-url"
 (cd "$T/card/KERN/bin" && KERN_FW=20270601000000 $USH ./kern-update check > "$T/upd.out" 2>&1)
 check "server: kern-update check against the reference service" '[ "$(state "$T/card")" = AVAILABLE ]'
+# On an exFAT card (case-insensitive) KERN-DATA/Update, where a release for FROM STICK waits, is the same folder as the
+# updater's own KERN-DATA/update: its cache must not use the names manifest.json / manifest.json.sig.
+check "server: check keeps its cache out of manifest.json (a FROM STICK release in the same folder survives)" '[ ! -e "$T/card/KERN-DATA/update/manifest.json" ] && [ ! -e "$T/card/KERN-DATA/update/manifest.json.sig" ] && [ -f "$T/card/KERN-DATA/update/last.json" ]'
 
 # ---------------------------------------------------------------- publish.sh: kern.einblick.dev's files
 
@@ -364,7 +367,14 @@ check "publish: a missing key is refused" '! pub "$T/none.pub"'
 cp "$T/out/stable/manifest.json" "$T/m.keep"; echo " " >> "$T/out/stable/manifest.json"
 check "publish: a changed manifest is refused" '! pub "$T/a.pub"'
 cp "$T/m.keep" "$T/out/stable/manifest.json"
-check "publish: the page is there and the headers name the manifest" '[ -f "$UPD/site/public/index.html" ] && grep -q "manifest.json" "$UPD/site/public/_headers"'
+check "site: build.py makes the home, releases and install pages" 'python3 -I "$UPD/site/build.py" --out "$T/pages" > /dev/null && [ -f "$T/pages/index.html" ] && [ -f "$T/pages/releases/index.html" ] && [ -f "$T/pages/install/index.html" ] && grep -q "manifest.json" "$UPD/site/public/_headers"'
+check "site: the install page is INSTALL.md (headings, a table, the Windows ssh lines, a link to the shell guide)" 'grep -q "id=\"4-run-the-installer\"" "$T/pages/install/index.html" && grep -q "<table>" "$T/pages/install/index.html" && grep -q "sh /media/KERN/kern-starter/install.sh" "$T/pages/install/index.html" && grep -q "href=\"/install/shell/\"" "$T/pages/install/index.html"'
+check "site: the shell install page is INSTALL-SHELL.md (the tar line, /tmp paths, a link back)" 'grep -q "id=\"3-send-the-installer-to-the-force\"" "$T/pages/install/shell/index.html" && grep -q "tar -cf - -C kern-starter" "$T/pages/install/shell/index.html" && grep -q "sh /tmp/kern-starter/install.sh" "$T/pages/install/shell/index.html" && grep -q "href=\"/install/\"" "$T/pages/install/shell/index.html"'
+check "site: the install pages do not send a card-less install to /media or the card route to /tmp" '! grep -q "/media/KERN" "$T/pages/install/shell/index.html" && ! grep -q "sh /tmp/kern-starter" "$T/pages/install/index.html"'
+check "site: no Markdown emphasis or links are left over on the install pages" '! grep -q "\*\*" "$T/pages/install/index.html" && ! grep -q "\](http" "$T/pages/install/index.html" && ! grep -q "\*\*" "$T/pages/install/shell/index.html" && ! grep -q "\](" "$T/pages/install/shell/index.html"'
+check "site: the home and releases pages carry the no-warranty notice" 'grep -q "No warranty, use at your own risk" "$T/pages/index.html" && grep -q "No warranty, use at your own risk" "$T/pages/releases/index.html"'
+printf '# T\n\n<div>raw</div>\n' > "$T/bad.md"
+check "site: build.py refuses raw HTML in the Markdown instead of printing it wrongly" '! python3 -I "$UPD/site/build.py" --out "$T/pages2" --install "$T/bad.md" 2> /dev/null'
 check "publish: a 404.html exists, so a missing file is a real 404 and not the page" '[ -f "$UPD/site/public/404.html" ]'
 check "publish: deploys the production branch" 'grep -q -- "--branch main" "$UPD/server/publish.sh"'
 

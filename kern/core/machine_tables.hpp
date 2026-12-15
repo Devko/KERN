@@ -14,6 +14,7 @@ extern const ParamDef kVaPoly[kTrackParams];
 extern const ParamDef kPolyWerk[kTrackParams];
 extern const ParamDef kSubWerk[kTrackParams];
 extern const ParamDef kSampler[kTrackParams];
+extern const ParamDef kRack[kTrackParams];
 extern const ParamDef kMidi[kTrackParams];
 extern const ParamDef kLoop[kTrackParams];
 extern const ParamDef kGrain[kTrackParams];

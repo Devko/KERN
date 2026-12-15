@@ -33,15 +33,13 @@ constexpr int kFxParams = 6;
 
 // Where a type may go (25 §3).
 enum : uint8_t { kFxInsert = 1, kFxReturn = 2, kFxMaster = 4 };
-// Cost classes (25 §4, A90): S under 0.5 % of the block, M up to 2 %, L up to 8 %.
-enum class FxCost : uint8_t { none = 0, s, m, l };
 
 struct FxDesc {
     const char *key;        // stable, in files: "digital"
     const char *name;       // on the screen: "DIGITAL"
     const char *category;   // "DELAY", "REVERB", "MOD"
     uint8_t where;          // kFxInsert | kFxReturn | kFxMaster
-    FxCost cost;
+    uint16_t cost;          // the Force's mean cost of one slot at its dearest setting, hundredths of a percent of the block (58 §3, A128)
     bool heavy;             // from the pool of 4 (25 §4): reverbs and the long delay
     uint8_t nparams;        // 0..kFxParams
     const char *param[kFxParams];      // "TIME", "FDBK" ...: the standard places within a category

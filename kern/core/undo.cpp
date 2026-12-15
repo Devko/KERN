@@ -117,6 +117,23 @@ void UndoRing::push_samples(const Project& p, int track, const SampleMap& before
     samples_capture(p, after, r.smp.after);
 }
 
+bool UndoRing::merge_samples(const Project& p, int track, const SampleMap& after, uint64_t frame, uint64_t window) {
+    if (depth_ == 0 || redo_ != 0) return false;
+    UndoRec& top = recs_[(head_ + kSize - 1) % kSize];
+    if (top.kind != UndoKind::Samples || top.label != UndoLabel::RackPad || top.track != track || top.kit != kit_ ||
+        frame - top.frame >= window)
+        return false;
+    samples_capture(p, after, top.smp.after);
+    top.frame = frame;
+    return true;
+}
+
+void UndoRing::mark_samples(uint64_t frame) {
+    if (depth_ == 0) return;
+    UndoRec& top = recs_[(head_ + kSize - 1) % kSize];
+    if (top.kind == UndoKind::Samples) top.frame = frame;
+}
+
 bool UndoRing::push_samples_under_sound(const Project& p, int track, const SampleMap& before,
                                         const SampleMap& after) {
     if (depth_ == 0 || redo_ != 0) return false;

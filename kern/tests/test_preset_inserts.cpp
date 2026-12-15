@@ -188,7 +188,6 @@ void test_factory() {
                 const mach::FxDesc& d = mach::fx_desc(s.type);
                 CHECK(d.where & mach::kFxInsert);
                 CHECK(!d.heavy);   // reverbs are sends: the pool of four heavy inserts is the user's
-                CHECK(d.cost != mach::FxCost::l);
                 CHECK(s.mix <= 127);
             }
             (any ? with : without)++;
@@ -360,15 +359,23 @@ void test_engine() {
     send(*e, *st, *v, cmd(Cmd::FxSet, kick, int(mach::FxField::type), kFxTgtInsert1, 1, 0));
     send(*e, *st, *v, cmd(Cmd::PresetLoad, kick, 0, 0, n909, int32_t(gen)));   // (restores the old state for what follows)
 
-    // The budget. Fill the other tracks with TAPE delays (2 % each) to 19 %: DIST's DISTORT (2 %)
-    // would make 21 %, so the track keeps the insert it has, the toast says so, and the level trim
+    // The budget. Fill the other tracks' inserts (AMPs, then smaller ones) to within 1 % of the limit: DIST's
+    // DISTORT would pass it, so the track keeps the insert it has, the toast says so, and the level trim
     // that was for the inserts is not taken.
     send(*e, *st, *v, cmd(Cmd::PresetLoad, kick, 0, 0, n909, int32_t(gen)));
     Project* p2 = new Project;
     *p2 = e->project();
+    const mach::FxType fill[] = {mach::FxType::amp, mach::FxType::tape, mach::FxType::eq};
+    const int distort_cost = mach::fx_desc(mach::FxType::distort).cost;
     for (int t = 0; t < p2->track_count; t++)
-        if (t != kick && fx_load(*p2).tenths < 190) p2->tracks[t].fx[0] = slot_of(mach::FxType::tape);
-    CHECK(fx_load(*p2).tenths >= 190 && fx_load(*p2).tenths <= 199);
+        for (int k = 0; k < kTrackInserts; k++)
+            if (t != kick)
+                for (mach::FxType f : fill)
+                    if (p2->tracks[t].fx[k].type == 0 && fx_load(*p2).bp + mach::fx_desc(f).cost <= kFxBudgetBp) {
+                        p2->tracks[t].fx[k] = slot_of(f);
+                        break;
+                    }
+    CHECK(fx_load(*p2).bp > kFxBudgetBp - distort_cost && fx_load(*p2).bp <= kFxBudgetBp);
     p2->selected = uint8_t(kick);
     Engine* e2 = new Engine;
     e2->init(44100.0f);

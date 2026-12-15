@@ -139,19 +139,22 @@ void Engine::fx_slot_command(const Command& c, mach::FxSlot& slot, uint8_t where
     apply();
     if (slot == orig) return;
     FxLoad after = fx_load(p);
-    const char* why = fx_over_budget(before, after);
+    const char* why = fx_over_budget(before, after, cpu_peak_);
     if (why != nullptr && turn && c.step == int(mach::FxField::type)) {
         for (int i = 0; i < mach::kFxTypes && why != nullptr; i++) {
             const mach::FxSlot prev = slot;
             apply();
             if (slot == prev) break;
             after = fx_load(p);
-            why = fx_over_budget(before, after);
+            why = fx_over_budget(before, after, cpu_peak_);
         }
     }
     if (why == nullptr) return;
     if (why[0] == 'h') toast("FX FULL: %d HEAVY INSERTS (REVERB, LONG)", kFxHeavyInserts);
-    else toast("FX FULL: %d %% OF %d %%", (after.tenths + 5) / 10, kFxBudgetTenths / 10);
+    else if (why[0] == 'l') {   // the budget is not full, the Force is: its load now plus what this adds
+        const int add = (after.bp - before.bp + 5) / 10, now = int(cpu_peak_ * 1000.0f + 0.5f);
+        toast("FX FULL: CPU %d %% + %d.%d %% PAST %d %%", now / 10, add / 10, add % 10, int(kFxLiveGuard * 100.0f + 0.5f));
+    } else toast("FX FULL: %d.%d %% OF %d %%", after.tenths() / 10, after.tenths() % 10, kFxBudgetBp / 100);
     slot = orig;
 }
 
@@ -290,7 +293,7 @@ void Engine::build_view_fx(EngineView& v) {
             if (!def) v.fx_saved[s][k] = sv;
         }
     const FxLoad load = fx_load(p);   // FX6
-    v.fx_cost_tenths = uint16_t(load.tenths);
+    v.fx_cost_tenths = uint16_t(load.tenths());
     v.fx_heavy_inserts = uint8_t(load.heavy_inserts);
     v.fx_user_gen = fxu_->gen;
     // The picker's catalogue.

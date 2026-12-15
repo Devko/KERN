@@ -60,6 +60,7 @@ struct TrackMachines {
     mach::Pluck pluck;               // PLUCK (53 §2)
     mach::SuperSaw super;            // SUPER (53 §3)
     mach::NoiseMachine noise;        // NOISE (53 §4)
+    mach::Sampler rack;              // RACK (55): the SAMPLER's voice with set_rack(true), a pad a zone
 };
 
 class MachineBank {
@@ -79,7 +80,7 @@ public:
 
     TrackMachines& track(int t) { return per_track_[t]; }
     // The poly synth track t plays for machine m when it draws on the engine's shared voice
-    // budget (Engine::kPolyBudget: VA POLY, WAVE POLY, FM4, E-PIANO, ORGAN, STRINGS, PLUCK, SUPER), else null. Chords go through it too.
+    // budget (Engine::kPolyCost, doc 56 section 8: VA POLY, WAVE POLY, FM4, E-PIANO, ORGAN, STRINGS, PLUCK, SUPER), else null. Chords go through it too.
     mach::PolyMachine* budget_poly(MachineId m, int t);
     mach::PolyWerkPool& werk_pool() { return *werk_pool_; }
     mach::SubWerkPool& sub_pool() { return *sub_pool_; }

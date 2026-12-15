@@ -21,7 +21,7 @@ them (see [CONTRIBUTING.md](CONTRIBUTING.md#what-this-project-does-not-do)).
   Force that comes from Akai's Developer mode, which starts `sshd` with root login and no password. Anyone who
   can reach the Force's port 22 while it is on has full control of the unit. Use it on a network you trust,
   or with the Force connected only to your PC, and switch Developer mode off again after the install
-  ([INSTALL.md](INSTALL.md) §2 and §6).
+  ([INSTALL.md](INSTALL.md) steps 2 and 5).
 - KERN's own development SSH (`kern-devssh`, port 2222) is opt-in: it does nothing unless you put your own
   `authorized_keys` and host key on the card, and it takes only keys, never a password. Do not put a key on a
   card you hand to someone else.

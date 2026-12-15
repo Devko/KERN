@@ -246,9 +246,9 @@ void test_slices() {
 
     SampleMap m{};
     m.nzones = 3;
-    m.zones[0] = SampleZone{0, 48, 0, 59, 1, 127, 0};
-    m.zones[1] = SampleZone{1, 72, 60, 127, 1, 99, 0};
-    m.zones[2] = SampleZone{2, 72, 60, 127, 100, 127, 0};
+    m.zones[0] = SampleZone{0, 48, 0, 59, 1, 127, 0, {}};
+    m.zones[1] = SampleZone{1, 72, 60, 127, 1, 99, 0, {}};
+    m.zones[2] = SampleZone{2, 72, 60, 127, 100, 127, 0, {}};
     CHECK(sample_zone_for(m, 40, 100) == 0 && sample_zone_for(m, 64, 50) == 1 && sample_zone_for(m, 64, 120) == 2);
     m.nzones = 1;
     CHECK(sample_zone_for(m, 64, 50) == -1);
@@ -441,9 +441,9 @@ void test_slice_multi() {
     m.load(2, WavSpec{}, std::vector<float>(1000, 0.6f));
     SampleMap map{};
     map.nzones = 3;
-    map.zones[0] = SampleZone{0, 48, 0, 59, 1, 127, 0};
-    map.zones[1] = SampleZone{1, 72, 60, 127, 1, 99, 0};
-    map.zones[2] = SampleZone{2, 72, 60, 127, 100, 127, 0};
+    map.zones[0] = SampleZone{0, 48, 0, 59, 1, 127, 0, {}};
+    map.zones[1] = SampleZone{1, 72, 60, 127, 1, 99, 0, {}};
+    map.zones[2] = SampleZone{2, 72, 60, 127, 100, 127, 0, {}};
     m.sm.set_map(map);
     m.set(2, mode_byte(2, 3));
     m.note(48);
@@ -793,9 +793,9 @@ void test_round_robin_crossfade() {
         g.load(2, WavSpec{}, std::vector<float>(1000, 0.8f));   // another note's one zone
         SampleMap map{};
         map.nzones = 3;
-        map.zones[0] = SampleZone{0, 60, 0, 59, 1, 127, 0};     // two takes of one note
-        map.zones[1] = SampleZone{1, 60, 0, 59, 1, 127, 0};
-        map.zones[2] = SampleZone{2, 72, 60, 127, 1, 127, 0};
+        map.zones[0] = SampleZone{0, 60, 0, 59, 1, 127, 0, {}};     // two takes of one note
+        map.zones[1] = SampleZone{1, 60, 0, 59, 1, 127, 0, {}};
+        map.zones[2] = SampleZone{2, 72, 60, 127, 1, 127, 0, {}};
         g.sm.set_map(map);
         g.set(2, mode_byte(2, 3));   // MULTI
         const float want[5] = {0.2f, 0.4f, 0.2f, 0.4f, 0.2f};
@@ -822,9 +822,9 @@ void test_round_robin_crossfade() {
         g.load(2, WavSpec{}, std::vector<float>(1000, 0.9f));
         SampleMap map{};
         map.nzones = 3;
-        map.zones[0] = SampleZone{0, 60, 0, 127, 1, 59, 0};     // soft
-        map.zones[1] = SampleZone{1, 60, 0, 127, 60, 99, 0};    // medium
-        map.zones[2] = SampleZone{2, 60, 0, 127, 100, 127, 0};  // hard
+        map.zones[0] = SampleZone{0, 60, 0, 127, 1, 59, 0, {}};     // soft
+        map.zones[1] = SampleZone{1, 60, 0, 127, 60, 99, 0, {}};    // medium
+        map.zones[2] = SampleZone{2, 60, 0, 127, 100, 127, 0, {}};  // hard
         g.sm.set_map(map);
         g.set(2, mode_byte(2, 3));
         auto level = [&](int vel) {
@@ -866,10 +866,10 @@ void test_round_robin_crossfade() {
         h.load(3, WavSpec{}, std::vector<float>(1000, 0.8f));
         SampleMap m2{};
         m2.nzones = 4;
-        m2.zones[0] = SampleZone{0, 60, 0, 127, 1, 99, 0};
-        m2.zones[1] = SampleZone{1, 60, 0, 127, 1, 99, 0};
-        m2.zones[2] = SampleZone{2, 60, 0, 127, 100, 127, 0};
-        m2.zones[3] = SampleZone{3, 60, 0, 127, 100, 127, 0};
+        m2.zones[0] = SampleZone{0, 60, 0, 127, 1, 99, 0, {}};
+        m2.zones[1] = SampleZone{1, 60, 0, 127, 1, 99, 0, {}};
+        m2.zones[2] = SampleZone{2, 60, 0, 127, 100, 127, 0, {}};
+        m2.zones[3] = SampleZone{3, 60, 0, 127, 100, 127, 0, {}};
         h.sm.set_map(m2);
         h.set(2, mode_byte(2, 3));
         h.note(60, 20);   // take 1 of the soft layer
@@ -891,9 +891,9 @@ void test_round_robin_crossfade() {
         g.load(2, WavSpec{}, std::vector<float>(1000, 0.0f));   // silent: only holds voices
         SampleMap map{};
         map.nzones = 3;
-        map.zones[0] = SampleZone{0, 60, 60, 60, 1, 59, 0};
-        map.zones[1] = SampleZone{1, 60, 60, 60, 60, 127, 0};
-        map.zones[2] = SampleZone{2, 60, 0, 59, 1, 127, 0};
+        map.zones[0] = SampleZone{0, 60, 60, 60, 1, 59, 0, {}};
+        map.zones[1] = SampleZone{1, 60, 60, 60, 60, 127, 0, {}};
+        map.zones[2] = SampleZone{2, 60, 0, 59, 1, 127, 0, {}};
         g.sm.set_map(map);
         g.set(2, mode_byte(2, 3));
         g.set(10, mode_byte(1, 4));   // GATE: the held notes keep their voices

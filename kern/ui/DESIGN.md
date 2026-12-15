@@ -600,7 +600,7 @@ Written up in [45](../../docs/concept/45-touch-screens.md). The widgets and wher
 `scroll_.x` and the 160 px pitch), `group_view.cpp` (MIXER page 6) with the group insert slots 8 and 9 in
 `fx_view.cpp`, `capture_view.cpp` (MASTER view, knob page 11; the CAPTURE tab in `master_view.cpp`),
 `sample_edit_view.cpp` (a root overlay over the main area while knob page 15 is up, `sample_edit_up`). Demo
-pages for stills: `--page clips | groups | capture | capture2 | lines | sampleedit` (`ui/data/demo.cpp`, the
+pages for stills: `--page clips | groups | capture | capture2 | lines | sampleedit | mod` (`ui/data/demo.cpp`, the
 screens' block: `sc_reset`, `sc_command`, `sc_publish`). No theme tokens were added: positions are on the 8 px
 unit, sizes are existing tokens. `core/sample_edit.cpp` and `core/sample_zones.cpp` are linked into kern-ui for the
 AMOUNT names (`sample_edit_amount_text`).

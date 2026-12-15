@@ -57,6 +57,13 @@ void Sampler::prepare(const TrackParams& p) {
     start_ = unit(p.v[8]);
     length_ = p.v[9] == 0 ? 1.0f / 127.0f : unit(p.v[9]);
     play_ = SamplerPlay(int(p.v[10]) * kSamplerPlays / 128);
+    if (rack_) {   // the pads say how they play; the knobs' bytes for MODE .. PLAY are not mapped
+        mode_ = SamplerMode::multi;
+        grid_ = 0;
+        start_ = 0.0f;
+        length_ = 1.0f;
+        play_ = SamplerPlay::one_shot;
+    }
     vel_amt_ = unit(p.v[11]);
     if (p.v[24] == 0) {
         atk_step_ = 1.0f;   // no attack: a drum's first sample as it is
@@ -81,13 +88,19 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
     if (zone.serial != 0 && s->serial != zone.serial) return false;   // the slot was reloaded since
     uint32_t rs = 0, re = s->frames;
     float semis = 0.0f;
-    if (mode_ == SamplerMode::slice) {
+    float start = start_;
+    SamplerPlay play = play_;
+    if (rack_) {   // a pad plays its own sample at its own pitch
+        semis = float(zone.pad.tune) + float(zone.pad.fine) * 0.01f;
+        start = float(zone.pad.start) * (1.0f / 127.0f);
+        play = (zone.pad.flags & kPadReverse) ? SamplerPlay::reverse : (zone.pad.flags & kPadGate) ? SamplerPlay::gate : SamplerPlay::one_shot;
+    } else if (mode_ == SamplerMode::slice) {
         if (!sample_slice(*s, grid_, int(t.note) - 60, rs, re)) return false;
     } else {
         const int root = zone.root == kZoneFileRoot ? (s->root >= 0 ? s->root : 60) : int(zone.root);
         semis = float(int(t.note) - root);
     }
-    uint32_t st = rs + uint32_t(start_ * float(re - rs));
+    uint32_t st = rs + uint32_t(start * float(re - rs));
     if (st >= re) st = re - 1;
     uint32_t en = st + uint32_t(length_ * float(re - st) + 0.5f);
     if (en <= st) en = st + 1;
@@ -98,10 +111,10 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
     v.slot = zone.slot;
     v.note = int(t.note);
     v.ratio = double(s->rate) / double(rate_) * double(std::exp2(semis / 12.0f));
-    v.dir = play_ == SamplerPlay::reverse ? -1 : 1;
+    v.dir = play == SamplerPlay::reverse ? -1 : 1;
     v.start = st;
     v.end = en;
-    v.loop = play_ == SamplerPlay::loop;
+    v.loop = play == SamplerPlay::loop;
     if (v.loop) {
         const bool file_loop = mode_ != SamplerMode::slice && s->has_loop && s->loop_start >= st && s->loop_end < en;
         v.lstart = file_loop ? s->loop_start : st;
@@ -118,7 +131,7 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
             else v.seam = 3;
         }
     }
-    v.gated = play_ == SamplerPlay::gate || play_ == SamplerPlay::loop;
+    v.gated = play == SamplerPlay::gate || play == SamplerPlay::loop;
     v.loop_once = v.loop && t.gate_frames == 0 && !t.held;
     v.gate = t.gate_frames == 0 ? -1 : int(t.gate_frames > uint32_t(kGateMax) ? kGateMax : t.gate_frames);
     v.edge_in = v.dir > 0 ? st > 0 : en < s->frames;
@@ -127,6 +140,19 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
     const float vel = float(t.velocity) * (1.0f / 127.0f);
     v.gain = (1.0f - vel_amt_ + vel_amt_ * vel * vel) * (t.accent ? 1.25f : 1.0f) * zone_gain;
     v.in = v.edge_in ? 0.0f : 1.0f;
+    if (rack_) {
+        v.gain *= std::exp2(float(zone.pad.level) * (1.0f / 6.0206f));   // dB
+        if (zone.pad.pan != 0) {   // constant power, 1 and 1 in the middle
+            const float a = (float(zone.pad.pan) + 63.0f) * (1.5707963f / 126.0f);
+            v.pgl = 1.4142135f * std::cos(a);
+            v.pgr = 1.4142135f * std::sin(a);
+        }
+        if (zone.pad.decay != 0) {   // 10 ms .. 2.6 s to -60 dB
+            v.pdec = true;
+            v.pad_coef = coef_for_ms(10.0f * std::exp2(8.0f * unit(zone.pad.decay)), rate_);
+        }
+        v.choke_group = uint8_t(zone.pad.flags & kPadChokeMask);
+    }
     return true;
 }
 
@@ -152,7 +178,16 @@ int Sampler::pick_slot(int avoid) {
 void Sampler::trigger(const Trig& t) {
     Voice nv, nv2;
     bool second = false;
-    if (mode_ == SamplerMode::multi) {   // round robin and the layers' crossfade (sample_zone_pick)
+    if (rack_) {   // the pad whose note it is
+        const int z = sample_zone_pad(map_, int(t.note));
+        if (z < 0 || !setup(nv, t, z, 1.0f)) return;
+        if (nv.choke_group != 0)   // the pads of its group stop (a closed hat cuts the open one)
+            for (Voice& v : v_) {
+                if (!v.busy() || v.choking || v.choke_group != nv.choke_group || v.note == int(t.note)) continue;
+                if (v.pending) v = Voice{};
+                else v.choking = true;
+            }
+    } else if (mode_ == SamplerMode::multi) {   // round robin and the layers' crossfade (sample_zone_pick)
         if (table_ == nullptr || map_.nzones == 0) return;
         const ZonePick pk = sample_zone_pick(map_, int(t.note), int(t.velocity), rr_);
         if (pk.n == 0) return;
@@ -253,6 +288,14 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
             return;
         }
         float e = v.env * v.gain * v.in * v.cut;
+        if (v.pdec) {
+            v.pad_env *= v.pad_coef;
+            if (v.pad_env < kEnvFloor) {
+                v = Voice{};
+                return;
+            }
+            e *= v.pad_env;
+        }
         if (v.in < 1.0f) v.in = v.in + fade_step_ < 1.0f ? v.in + fade_step_ : 1.0f;
         if (v.choking) {
             v.cut -= fade_step_;
@@ -298,14 +341,14 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
         }
         if (ch == 2) {
             if (stereo) {
-                l[i] += e * a;
-                r[i] += e * b;
+                l[i] += e * a * v.pgl;
+                r[i] += e * b * v.pgr;
             } else {
                 l[i] += e * 0.5f * (a + b);
             }
         } else {
-            l[i] += e * a;
-            if (stereo) r[i] += e * a;
+            l[i] += e * a * v.pgl;
+            if (stereo) r[i] += e * a * v.pgr;
         }
         v.pos += double(v.dir) * step;
         if (v.dir > 0) {

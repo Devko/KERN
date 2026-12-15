@@ -1,125 +1,91 @@
 # KERN starter installer
 
 This folder installs the **starter**: a small stub that lets an Akai Force start KERN from an SD card instead of
-MPC. It is the only thing KERN writes to the Force's internal storage. Everything else lives on the SD card.
+MPC. It is the only thing KERN writes to the Force's internal storage. The full guide, with the card and first boot, is
+[INSTALL.md](https://github.com/Devko/KERN/blob/main/INSTALL.md) (also at <https://kern.einblick.dev/install/>).
 
-Read this file before you run anything. The full guide, with the card setup and first boot, is
-[INSTALL.md](https://github.com/Devko/KERN/blob/main/INSTALL.md).
+> **KERN is beta. No warranty, use at your own risk.** You write to your own device's internal storage. The change
+> is small, listed below and removable, but it has been made on one Force only. In the worst case a mistake or a power
+> cut can leave the unit unable to start, which may need repair at your cost. Back up what you care about. KERN is not
+> affiliated with Akai Professional or inMusic Brands, Inc.
 
-## Before you start
+- It works on **MPC OS 3.10.1** (`/etc/version` build `20261106132031`) and refuses any other build.
+- Akai's files are not changed. Without the KERN card in the slot the Force starts MPC as on a stock unit.
+- An Akai firmware update removes the starter; run this install again then.
 
-- **Firmware.** The installer works on **MPC OS 3.10.1** (`/etc/version` build `20261106132031`) and refuses any
-  other build. KERN has run on one Force only, the author's.
-- **No warranty, at your own risk.** KERN is beta and comes with no guarantee. You write to your own device's internal
-  storage. The change is small, listed below and removable, but it has been made on one Force only. Things can go
-  wrong; in the worst case a mistake or a power cut can leave the unit unable to start, which may need repair at your
-  cost. Back up what you care about. KERN is not affiliated with Akai Professional or inMusic Brands, Inc.
-- **Akai's own files are not changed.** The stub sits beside Akai's `acvs.service`, not inside it. Without the KERN
-  card in the slot the Force starts MPC as on a stock unit, about 3.5 seconds later.
-- **An Akai firmware update removes the stub.** KERN then needs this install again. `/data/kern` stays, inert.
+## What it writes
 
-### Developer mode: switch it off afterwards
-
-The installer needs a root shell on the Force over SSH. On MPC OS 3.10.1 that is what Akai's **Developer mode**
-gives you (MPC: Preferences > Enhancements > Developer Panel): root login on port 22 with **no password**.
-
-> **While Developer mode is on, anyone who can reach the Force's port 22 can log in as root.** Use it only on a
-> network you trust, only for this install, and **switch it off again as soon as the install is done.** KERN does
-> not need it afterwards.
-
-If your Force refuses the root login, stop. Nothing here helps you get root another way.
-
-## What the install writes
-
-`install.sh --apply` remounts the root filesystem read-write for a moment, writes the entries below, then returns
-it to read-only. About 1.4 KiB go into the root filesystem and about 6 KiB into `/data/kern`.
-
-| Where | What |
-|---|---|
-| `/usr/lib/systemd/system/kern-boot.service` | The one-shot unit that asks "is a KERN card in?" before MPC starts |
-| `/usr/lib/systemd/system/acvs.service.d/50-kern.conf` | A drop-in (in a new directory) that keeps MPC from starting while KERN runs |
-| `/usr/lib/systemd/system/multi-user.target.wants/kern-boot.service` | A symlink to the unit above |
-| `/data/kern/kern-boot.sh` | The boot decision: a card labelled `KERN`, mounted, checked, KERN started |
-| `/data/kern/kern-exit.sh` | The way back to MPC |
-| `/data/kern/VERSION` | The starter version (`1`) |
-| `/data/kern/MANIFEST` | Every path above with its checksum, so the uninstaller removes exactly these |
-
-No firmware image, bootloader, kernel or driver is touched, and no Akai file is edited.
+About 1.4 KiB into the root filesystem (briefly remounted read-write, then read-only again) and about 6 KiB into
+`/data/kern`: the unit `kern-boot.service`, a drop-in `acvs.service.d/50-kern.conf`, a symlink for the unit, and
+`/data/kern/{kern-boot.sh,kern-exit.sh,VERSION,MANIFEST}`. `MANIFEST` lists every path with its checksum, so the
+uninstaller removes exactly these. No firmware image, bootloader, kernel or driver is touched.
 
 ## Run it
 
-You need the SD card ready first (INSTALL.md §4) and the Force in normal MPC mode, on your network, with Developer
-mode on. `<force-ip>` is on the Force's network page in MPC.
+The scripts run **on the Force**. You start them from a terminal on your PC with `ssh`; nothing runs on the PC.
 
-Run these in a shell where `tar` and `ssh` work as in Linux: **WSL, Git Bash, Linux or macOS**. PowerShell damages
-the binary pipe in the first command. Run them from the folder that holds this `kern-starter` folder. The Force has
-no `rsync` and no `scp`, hence `tar` over `ssh`.
+1. Copy this whole `kern-starter` folder to the top level of the exFAT card labelled `KERN`, next to `KERN` and
+   `KERN-DATA`. Put the card in the Force while MPC runs and wait a few seconds.
+2. On the Force, in MPC: Preferences > Enhancements > Developer Panel, Developer mode **on**. Note the IP address
+   from MPC's network page (`<force-ip>`).
+
+   > **Developer mode means passwordless root on your network.** Use it on a network you trust, only for this
+   > install, and switch it off again afterwards.
+
+3. In PowerShell, Command Prompt or any shell. The first connection asks to trust the Force: `yes`. The list must
+   contain `KERN`:
+
+   ```
+   ssh root@<force-ip> "ls /media"
+   ```
+
+4. One line at a time:
+
+   ```
+   ssh root@<force-ip> "sh /media/KERN/kern-starter/verify.sh"             # read-only report
+   ssh root@<force-ip> "sh /media/KERN/kern-starter/install.sh"            # dry run: prints what it would write
+   ssh -t root@<force-ip> "sh /media/KERN/kern-starter/install.sh --apply" # the install: type yes
+   ssh root@<force-ip> "sh /media/KERN/kern-starter/verify.sh"             # expect INSTALLED, 7 of 7 entries
+   ```
+
+5. Switch Developer mode off, power the Force off and on with the card in: KERN starts instead of MPC.
+
+The installer refuses, and writes nothing, on anything unexpected: not root, another firmware build, a target already
+present, too little space. Do not edit the scripts to get past a refusal.
+
+**No `/media/KERN`, or you are in WSL, Git Bash, Linux or macOS?** Send the folder to the Force instead (not in
+PowerShell), from the folder that holds `kern-starter`, and use `/tmp/kern-starter` in place of
+`/media/KERN/kern-starter` above:
 
 ```sh
-# 1. Copy this folder to the Force's /tmp (RAM; gone at the next reboot)
 tar -cf - -C kern-starter . | ssh root@<force-ip> \
   'rm -rf /tmp/kern-starter && mkdir /tmp/kern-starter && tar -xf - -C /tmp/kern-starter'
-
-# 2. Read-only report: is it installed, what is the firmware
-ssh root@<force-ip> 'sh /tmp/kern-starter/verify.sh'
-
-# 3. Dry run, read-only: prints every file it would write, with size and checksum
-ssh root@<force-ip> 'sh /tmp/kern-starter/install.sh'
-
-# 4. The install. This is the write. It asks you to type yes (that is why ssh -t)
-ssh -t root@<force-ip> 'sh /tmp/kern-starter/install.sh --apply'
-
-# 5. Check: expect INSTALLED, 7 of 7 entries
-ssh root@<force-ip> 'sh /tmp/kern-starter/verify.sh'
 ```
 
-Read the dry run before step 4. The installer refuses, and writes nothing, when something is not as expected: not
-root; a firmware build other than the tested one; `acvs.service` not as on 3.10.1; a target path already present;
-too little free space. Do not edit the scripts to get past a refusal.
+## Undo
 
-Then **switch Developer mode off**, power the Force off, put the KERN card in and power on. KERN starts instead of
-MPC.
-
-## Undo it
-
-- **Everyday way back to MPC: pull the card.** Power off, take the card out, power on. The Force starts MPC. This
-  needs no SSH and writes nothing.
-- **Disable KERN, keep the stub.** Delete `/data/kern/kern-boot.sh` (or `rm -r /data/kern`) over SSH. The stub's
-  condition then fails and MPC always starts. This is also a write to internal storage.
-- **Remove the stub completely.** Copy this folder again (step 1; Developer mode on), then:
-
-  ```sh
-  ssh root@<force-ip> 'sh /tmp/kern-starter/uninstall.sh'                  # dry run: must list exactly what MANIFEST lists
-  ssh -t root@<force-ip> 'sh /tmp/kern-starter/uninstall.sh --apply'       # asks you to type yes
-  ssh root@<force-ip> 'sh /tmp/kern-starter/verify.sh'                     # expect NOT INSTALLED, stock path intact
-  ```
-
-  > **`uninstall.sh` has not been run on a device yet.** It was written and checked on the desk only. It removes
-  > exactly the entries in `/data/kern/MANIFEST` and refuses if any of them differs from what was written. If it
-  > refuses, or fails halfway, stop and read its output; do not delete files by hand without knowing what wrote
-  > them.
-- **An Akai firmware update** replaces the root filesystem and so also removes the stub.
+- **Pull the card.** The Force starts MPC. Writes nothing.
+- **Remove the starter:** Developer mode on, this folder on the card (or in `/tmp`) again, then
+  `ssh root@<force-ip> "sh /media/KERN/kern-starter/uninstall.sh"` (dry run) and the same with `ssh -t` and `--apply`.
+  Check with `verify.sh`: expect NOT INSTALLED. **`uninstall.sh` has not been run on a device yet.** It refuses if
+  anything it would remove differs from what was written; if it fails halfway, stop and read its output.
+- **Disable KERN, keep the starter:** delete `/data/kern/kern-boot.sh`. MPC then always starts.
 
 ## If something goes wrong
 
-| Symptom | What it means | What to do |
-|---|---|---|
-| The Force boots MPC with the card in | Wrong card label (must be `KERN`), card not exFAT, `KERN/kern.id` or `KERN/bin/kern-launch` missing, starter not installed or removed by an update | Check the card on a PC. In MPC mode over SSH: `sh /tmp/kern-starter/verify.sh` |
-| Black screen with the card in | KERN started but draws nothing | Power off, pull the card, power on: stock boot |
-| KERN crashes twice within two minutes | KERN gives up on its own and starts MPC | Nothing to undo; KERN stays off until the next reboot |
-| Black screen **without** the card | The stock path is broken (not seen so far) | Over SSH with Developer mode on (Akai's `sshd` does not wait for MPC): `verify.sh`, then `uninstall.sh --apply` |
-| `install.sh` refuses | Untested firmware, a target already present, `/` or `/data` not as expected | Read its message. It writes nothing when it refuses |
-| `/` stays read-write after a script | Something had a file open for writing | Reboot: it comes up read-only |
-| Pads or OLEDs stay dark | A bad message to the panel latches the OLEDs | Power the Force off and on |
-
-A power cut is no worse than at any other time: the root filesystem is read-only, and the starter writes nothing to
-internal storage while it runs.
+| Symptom | What to do |
+|---|---|
+| The Force boots MPC with the card in | Card label must be `KERN`, exFAT, with `KERN/kern.id` on it, and the starter installed. Developer mode on, `verify.sh` over `ssh` |
+| Black screen with the card in | Power off, pull the card, power on: stock boot |
+| Black screen **without** the card (not seen so far) | Developer mode on (Akai's `sshd` does not wait for MPC): `verify.sh`, then `uninstall.sh --apply` |
+| `install.sh` refuses | Read its message. It wrote nothing |
+| `/` stays read-write after a script | Reboot: it comes up read-only |
 
 ## What has been tested
 
-On the author's Force (MPC OS 3.10.1), 2026-12-12: `verify.sh`, the dry run, `--apply` and `verify.sh` again, with
-MPC running and no reboot; a reboot without the card (MPC came back, 3.5 s later); a boot with the card (KERN
-started, sound, pads and touch worked). **Not run on any device:** `uninstall.sh`, the install after an Akai update,
-and any firmware other than the one above.
+On the author's Force (MPC OS 3.10.1), 2026-12-12: `verify.sh`, the dry run, `--apply` and `verify.sh` again, with MPC
+running and no reboot, from a copy of this folder in `/tmp`; a reboot without the card (MPC came back); a boot with
+the card (KERN started, sound, pads and touch worked). **Not run on any device:** `uninstall.sh`, the install after an
+Akai update, any other firmware, and running the scripts from the card under `/media/KERN`.
 
 Questions and problems: <https://github.com/Devko/KERN>.

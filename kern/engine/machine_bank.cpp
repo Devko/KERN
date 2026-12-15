@@ -52,6 +52,9 @@ void MachineBank::init(float rate, int tracks, mach::MidiSink* midi) {
         r.super.init(rate);
         r.super.set_width(40);
         r.noise.init(rate);
+        r.rack.set_rack(true);   // before init(): its defaults are prepared as a rack's
+        r.rack.init(rate);
+        r.rack.set_table(&samples_->table());
     }
     audition_ = new mach::Sampler;
     audition_->init(rate);
@@ -95,6 +98,7 @@ mach::Machine* MachineBank::instance(MachineId m, int t) {
         case MachineId::Pluck: return &r.pluck;
         case MachineId::Super: return &r.super;
         case MachineId::Noise: return &r.noise;
+        case MachineId::Rack: return &r.rack;
         default: return &r.kick;
     }
 }
@@ -118,6 +122,7 @@ void MachineBank::set_sample_map(MachineId m, int t, const SampleMap& map) {
     if (m == MachineId::Sampler) per_track_[t].sampler.set_map(map);
     else if (m == MachineId::Loop) per_track_[t].loop.set_map(map);
     else if (m == MachineId::Grain) per_track_[t].grain.set_map(map);
+    else if (m == MachineId::Rack) per_track_[t].rack.set_map(map);
 }
 
 void MachineBank::publish_sample_use(int tracks) {
@@ -127,6 +132,7 @@ void MachineBank::publish_sample_use(int tracks) {
         if (per_track_[t].sampler.active()) per_track_[t].sampler.add_use(use);
         if (per_track_[t].loop.active()) per_track_[t].loop.add_use(use);
         if (per_track_[t].grain.active()) per_track_[t].grain.add_use(use);
+        if (per_track_[t].rack.active()) per_track_[t].rack.add_use(use);
     }
     if (audition_->active()) audition_->add_use(use);
     samples_->publish_use(use);

@@ -64,6 +64,20 @@ int note_at(const char* p, const char* end, int* len) {
     return note;
 }
 
+// "Hat", "HH" or "Hihat" as a word of the name (case ignored): the pad's default choke group.
+bool name_is_hat(const char* name) {
+    if (name == nullptr) return false;
+    for (const char* p = name; *p; p++) {
+        if (p > name && !is_sep(p[-1])) continue;
+        auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
+        const char a = low(p[0]), b = low(p[1]), c = low(p[2]);
+        if (a == 'h' && b == 'a' && c == 't' && (p[3] == 0 || is_sep(p[3]))) return true;
+        if (a == 'h' && b == 'h' && (p[2] == 0 || is_sep(p[2]))) return true;
+        if (a == 'h' && b == 'i' && c == 'h' && low(p[3]) == 'a' && low(p[4]) == 't') return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 int sample_note_from_name(const char* name) {
@@ -126,6 +140,28 @@ int sample_zones_from_files(const ZoneFile* files, int n, SampleMap& out) {
     };
     Item items[kSampleZones];
     int count = 0, left = 0;
+    // A folder of drum hits (several files, none with a root in its smpl chunk or a note in its name):
+    // a kit. The files, in the order given (sorted by name: 01 Kick, 02 Snare ...), take consecutive
+    // notes from kRackFirstNote, one key each, so it plays as a drum rack and as a SAMPLER's MULTI.
+    bool any_root = false;
+    for (int i = 0; i < n && !any_root; i++)
+        any_root = (files[i].file_root >= 0 && files[i].file_root < 128) || sample_note_from_name(files[i].name) >= 0;
+    if (n > 1 && !any_root) {
+        for (int i = 0; i < n; i++) {
+            if (i >= kRackPads || i >= kSampleZones) {
+                left++;
+                continue;
+            }
+            SampleZone& z = out.zones[count++];
+            z = kZoneDefault;
+            z.slot = files[i].slot;
+            z.root = uint8_t(kRackFirstNote + i);
+            z.key_lo = z.key_hi = z.root;
+            if (name_is_hat(files[i].name)) z.pad.flags = 1;   // the hats cut each other: a closed one ends an open one
+        }
+        out.nzones = uint8_t(count);
+        return left;
+    }
     for (int i = 0; i < n; i++) {
         int root = files[i].file_root >= 0 && files[i].file_root < 128 ? files[i].file_root
                                                                        : sample_note_from_name(files[i].name);

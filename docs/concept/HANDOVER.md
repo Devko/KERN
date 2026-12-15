@@ -114,7 +114,7 @@ are decided.
   and back (A57 settled); its own `/etc` enables `sshd`, so A50's one counter-example is gone [V:S20]. With the
   card the Force boots KERN, without it MPC, 3.5 s later than stock [V:S20] [V:S21] [V:S22]. Open: SSH in KERN
   mode needs a key on the card (A55); SD autorun through Developer mode (A58); where root SSH comes from (A60: the
-  owner says Developer mode, with MockbaMod's leftovers still on his Force; [INSTALL.md §2](../../INSTALL.md#2-root-access-on-the-force-ssh)).
+  owner says Developer mode, with MockbaMod's leftovers still on his Force; [INSTALL.md step 2](../../INSTALL.md#2-turn-on-developer-mode)).
 - Every Akai update removes the stub; reinstalling needs root once per firmware version (R3 in
   [06](06-risks-and-nongoals.md)).
 - The Force runs the card of release **v0.01** (DEV channel, 2026-12-14, card id `0ef2a15f`, built from `3a7c826`;
@@ -217,7 +217,7 @@ waits for the next card.
   ([38](38-usb-and-connections.md)), MIDI learn ([36](36-midi-learn.md)) and MIDI timing ([39](39-midi-timing.md)).
 - *Updates*: signed releases fetched from the unit, STABLE and DEV channels ([54](54-online-update.md)); the release key, the site kern.einblick.dev and the first DEV release (v0.01, 2026-12-14) are done; there is no STABLE release yet. An update through CHECK has not run on a Force: that needs a v0.02 on top of v0.01 (UP3, A143-A148). First installs come from a card zip and a starter zip on the same site ([54 §11](54-online-update.md#11-first-install-zips-up9)); one run on a Windows PC with only the zips is open (A149).
 - *Engine*: render workers, one to three cores ([49](49-render-workers.md); measured on the Force; RENDER AUTO is the default since 2026-12-14).
-- *Install*: [INSTALL.md](../../INSTALL.md), with Developer mode, key-only SSH and card updates over the network.
+- *Install*: [INSTALL.md](../../INSTALL.md) (copy to the card, run on the Force) and [INSTALL-SHELL.md](../../INSTALL-SHELL.md) (`tar` over ssh); building, updating, dev SSH and the unverified list are in [docs/guides/](../guides/).
 
 **M2: audio passthrough at target latency** ([07 M2](07-roadmap.md#m2-audio-passthrough-at-target-latency)): round
 trip 3.83 ms at 64 x 2 and 9.64 ms at MPC's 128 x 3, converters 0.93 ms (A05 settled [V:S23]); two joins per

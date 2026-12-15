@@ -1,0 +1,28 @@
+<h1>Releases</h1>
+<p class="lead">Two lines. <b>STABLE</b> offers only releases that were tested and promoted. <b>DEV</b> offers every build as it is made. KERN is in beta and there is no STABLE release yet.</p>
+<div class="tabs" role="radiogroup" aria-label="Release line">
+  <label><input type="radio" name="ch" value="stable" checked>STABLE</label>
+  <label><input type="radio" name="ch" value="dev">DEV</label>
+</div>
+
+<div class="cards">
+  <div class="card"><h3>This release</h3><div id="rel" aria-live="polite">Loading…</div></div>
+  <div class="card"><h3>Download for a first install</h3><div id="first" aria-live="polite">Loading…</div>
+    <p class="dim">For a Force that does not run KERN yet. Follow the <a href="/install/">install guide</a>.</p></div>
+</div>
+
+{{notice_short}}
+
+<h2>Update from the Force</h2>
+<p>For a Force that already runs KERN. No computer needed.</p>
+<ol>
+  <li>The Force must be on Wi-Fi: join the network in MPC's Wi-Fi settings first. KERN reuses it.</li>
+  <li>In KERN: MENU, SETTINGS. Under SYSTEM, <b>UPDATES</b> picks the line (STABLE by default).</li>
+  <li>Under CARD: <b>CHECK</b>, then <b>DOWNLOAD</b>, then <b>INSTALL</b>. The transport must be stopped; your project is saved and KERN restarts on the new build. <b>PREVIOUS</b> goes back.</li>
+</ol>
+<p><b>Without a network:</b> download the three files of a release (manifest, signature, archive) into a folder named <code>Update</code> in <code>KERN-DATA</code> on the card, or into a <code>KERN-UPDATE</code> folder on a USB stick, and use <b>FROM STICK</b>.</p>
+
+<h2>Check a download</h2>
+<p>Each release is signed with KERN's release key (Ed25519). The Force checks the signature against the public key on its card, so a changed file or a copy of this page is refused. The key is <a href="/release.pub">release.pub</a>. With KERN's <code>kern-sign</code> tool:</p>
+<pre><code>kern-sign verify release.pub manifest.json manifest.json.sig</code></pre>
+<p class="dim">This site is static files on Cloudflare Pages. It holds no secret and nothing about you.</p>

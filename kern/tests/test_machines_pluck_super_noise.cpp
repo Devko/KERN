@@ -706,8 +706,8 @@ void test_engine() {
         const int n = bank.budget_poly(MachineId::Super, 0)->budget_voices() + bank.budget_poly(MachineId::Pluck, 1)->budget_voices();
         most = n > most ? n : most;
     }
-    std::printf("engine: SUPER + PLUCK voices at most %d of %d\n", most, Engine::kPolyBudget);
-    CHECK(most <= Engine::kPolyBudget && most >= 12);
+    std::printf("engine: SUPER + PLUCK voices at most %d of %d\n", most, Engine::kPolyMaxVoices);
+    CHECK(most <= Engine::kPolyMaxVoices && most >= 12);
 
     // NOISE on a track: renders, in stereo, and ends on a NoteOff.
     e->command(cmd(Cmd::SetMachine, 2, 0, 0, int(MachineId::Noise)));

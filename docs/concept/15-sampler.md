@@ -44,7 +44,7 @@ note's length), so a pattern of notes re-sequences a break.
 
 **Zones**: up to 16 a track, each a sample, a root note, a key range and a velocity range. Built by assigning a
 folder: each file's root from its `smpl` chunk, else a note name in its file name (`Rhodes C3.wav`,
-`Pad F#2 v100.wav`), keys split half way between roots, velocity layers from `v<n>` in the name, round-robin takes from `rr<n>` (§2a).
+`Pad F#2 v100.wav`), keys split half way between roots, velocity layers from `v<n>` in the name, round-robin takes from `rr<n>` (§2a). A folder of several files where none gives a root (no `smpl` root, no note name) is a drum kit: the files take consecutive roots from C1 (note 36) in file-name order, up to 16 ([55](55-drum-rack.md)).
 
 **Knobs.** SOUND: TUNE, FINE, MODE, SLICES, START, LENGTH, PLAY (one-shot, gate, loop, reverse), VEL > LEVEL.
 FILTER: ATTACK, DECAY, SUSTAIN, RELEASE (the amp envelope), then the insert chain's CUTOFF, RESO, F.MODE as on

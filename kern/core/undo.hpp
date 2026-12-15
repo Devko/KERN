@@ -47,7 +47,9 @@ enum class UndoLabel : uint8_t {
     Quantize,     // SQ17: Quantize, Humanize (a track's steps moved or shaken); appended
     Fx,           // FX4b: FxSet / FxPreset (an effect slot), MasteringSet, ChokeSet; appended
     Mastering,    // FX4b: the MASTERING / SIDECHAIN bytes; appended
-    Clip          // CL9: ClipCopy / ClipClear (one track's clip); appended
+    Clip,         // CL9: ClipCopy / ClipClear (one track's clip); appended
+    RackPad,      // RK3: RackPad (one drum rack pad's tune, level, pan ...); edits in a row are one step; appended
+    RackSplit     // RK6: a rack pad and its steps moved to a track of its own; appended
 };
 // What undo() / redo() took back or put again: the group's label and its newest record's target.
 struct UndoInfo {
@@ -212,6 +214,10 @@ public:
     // 15 SP6: a SAMPLER track's zones before and after an assign or a clear. Call it while the
     // files of both maps are still in `p.sample_path` (right after the edit), for their hashes.
     void push_samples(const Project& p, int track, const SampleMap& before, const SampleMap& after);
+    // RackPad edits in a row on one track (a knob turned) are one step: the newest Samples record, when it is
+    // the track's RackPad within `window` frames, takes `after`. false: push a new one (then mark_samples).
+    bool merge_samples(const Project& p, int track, const SampleMap& after, uint64_t frame, uint64_t window);
+    void mark_samples(uint64_t frame);
     // A preset's samples arriving after its load (13 §3): when the newest record is a
     // Preset-labelled Sound record of `track` (nothing undone since), the zones join that step,
     // under the Sound record, so the next load of the same browse still merges (merge_sound) and

@@ -30,8 +30,8 @@ three (`engine/machine_bank.hpp`, pool 0).
 
 **Chords and voices.** VA POLY, WAVE POLY and FM4 share one engine path: CHORD is param 3 on each (the registry
 test checks it for every `kMachChord` machine), one key plays the chord's notes, and its NoteOff lets the whole
-chord go (`PolyMachine::set_key`, now in `PolyPool` as well). The three draw on one budget of 16 voices across
-all tracks (`Engine::kPolyBudget`): a note past it steals the quietest voice of any of them
+chord go (`PolyMachine::set_key`, now in `PolyPool` as well). The three draw on one budget of voices (`Engine::kPolyCost`, weighted by machine since the poly bench, [56 §8](56-poly-bench.md#8-the-weighted-budget-built-2026-12-15); it was 16 flat) across
+all tracks (`Engine::kPolyCost`): a note past it steals the quietest voice of any of them
 (`MachineBank::budget_poly`, `Engine::poly_make_room`). GRAIN, SAMPLER and POLYWERK are outside that budget.
 WAVE POLY and FM4 fan their voices across the field as VA POLY does (width 40, `wide_of`).
 

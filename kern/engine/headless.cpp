@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "engine.hpp"
+#include "../core/params.hpp"
 
 namespace kern {
 
@@ -181,7 +182,126 @@ struct DepthDemo {
     }
 };
 
+
+// ---- the poly bench (kDemoPoly) ------------------------------------------------------------------
+
+int env_int(const char* name, int def) {
+    const char* s = std::getenv(name);
+    return s != nullptr && *s != '\0' ? std::atoi(s) : def;
+}
+
+// Upper case, letters and digits only: "va poly", "VA-POLY" and "VAPOLY" are one name.
+void squash(const char* in, char* out, int cap) {
+    int n = 0;
+    for (; *in != '\0' && n < cap - 1; in++) {
+        const char c = *in >= 'a' && *in <= 'z' ? char(*in - 32) : *in;
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) out[n++] = c;
+    }
+    out[n] = '\0';
+}
+
+struct PolyStress {
+    int tracks = 0, voices = 8, cycle = 0;   // cycle: blocks per bar
+    MachineId machine = MachineId::VaPoly;
+    uint32_t block = 0;
+    bool on = false;
+
+    static int note_of(int t, int v) { return 36 + (t * 5) % 12 + v * 3; }   // 36..~72: spans about two octaves
+
+    void setup(Engine& e) {
+        tracks = env_int("KERN_BENCH_TRACKS", 4);
+        tracks = tracks < 0 ? 0 : (tracks > kMaxTracks ? kMaxTracks : tracks);
+        voices = env_int("KERN_BENCH_VOICES", 8);
+        voices = voices < 1 ? 1 : (voices > 8 ? 8 : voices);
+        const int m = bench_machine_from_env();
+        machine = MachineId(m < 0 ? int(MachineId::VaPoly) : m);
+        e.lift_poly_budget();   // the engine's own budget (kPolyCost) is not what is measured here
+        for (int t = 8; t < tracks; t += kBankTracks) e.command(cmd(Cmd::AddBank));
+        const int preset = env_int("KERN_BENCH_PRESET", 0);
+        const int inserts = env_int("KERN_BENCH_INSERTS", 0);
+        static constexpr mach::FxType kFx[] = {mach::FxType::chorus, mach::FxType::drive};
+        for (int t = 0; t < tracks; t++) {
+            e.command(cmd(Cmd::SetMachine, int(machine), 0.0f, 0, t));
+            if (machine == MachineId::PolyWerk || machine == MachineId::SubWerk) {   // param 0 is the factory preset
+                const int count = machine == MachineId::PolyWerk ? polywerk_preset_count() : subwerk_preset_count();
+                const int idx = preset < 0 ? (t * 7) % count : (preset < count ? preset : count - 1);
+                Command c = cmd(Cmd::SetParam, 0, param_value_of_index(param_def(machine, 0), idx), 0, t);
+                c.param = 0;
+                e.command(c);
+            }
+            if (env_int("KERN_BENCH_SUSTAIN", 1) != 0) {   // a pad's worst case: the voices do not decay away while held
+                for (int i = 0; i < kTrackParams; i++) {
+                    const ParamDef& d = param_def(machine, i);
+                    if (d.target >= kTgtByte || std::strcmp(d.name, "SUSTAIN") != 0) continue;
+                    Command c = cmd(Cmd::SetParam, 0, 1.0f, 0, t);
+                    c.param = int16_t(i);
+                    e.command(c);
+                }
+            }
+            for (int k = 0; k < inserts && k < 2; k++) {
+                Command c = cmd(Cmd::FxSet, int(kFx[k]), 0.0f, 0, t);
+                c.param = int16_t(k == 0 ? kFxTgtInsert1 : kFxTgtInsert2);
+                c.step = uint8_t(mach::FxField::type);
+                e.command(c);
+            }
+        }
+        // KERN_BENCH_FX=<key or name of an effect type> (docs/concept/58-fx-budget.md): the type on INSERT 1 of the first
+        // KERN_BENCH_FXN tracks (default 4) at its default bytes; a return-only type (SPACE) on RETURN A with every track
+        // sending to it. Run it once with and once without: the difference over the count is the type's cost.
+        if (const char* want = std::getenv("KERN_BENCH_FX"); want != nullptr && *want != '\0') {
+            char a[24], b[24];
+            squash(want, a, sizeof a);
+            int type = -1;
+            for (int i = 1; i < mach::kFxTypes && type < 0; i++) {
+                squash(mach::fx_desc(i).key, b, sizeof b);
+                if (std::strcmp(a, b) == 0) type = i;
+            }
+            if (type > 0) {
+                const bool insert = (mach::fx_desc(type).where & mach::kFxInsert) != 0;
+                const int n = env_int("KERN_BENCH_FXN", 4);
+                for (int t = 0; t < tracks; t++) {
+                    if (insert && t >= n) break;
+                    if (!insert) e.command(cmd(Cmd::SetSend, 0, 0.8f, 0, t));   // SetSend: a = send, f = level
+                    if (!insert && t > 0) continue;
+                    Command c = cmd(Cmd::FxSet, type, 0.0f, 0, t);
+                    c.param = int16_t(insert ? kFxTgtInsert1 : kFxTgtReturnA);
+                    c.step = uint8_t(mach::FxField::type);
+                    e.command(c);
+                }
+            }
+        }
+        cycle = int(44100.0 * 240.0 / double(e.project().bpm) / double(Engine::kBlock));
+    }
+
+    // Each bar: every track's notes go on over the first blocks (8 notes a block, so the event list never fills),
+    // and off at seven eighths of the bar the same way, so each bar starts while the last one's release rings.
+    void step(Engine& e) {
+        const int b = int(block++ % uint32_t(cycle));
+        const int total = tracks * voices;
+        const int per_block = 8;
+        const int on_at = b * per_block, off_at = (b - cycle * 7 / 8) * per_block;
+        for (int k = on_at; k < on_at + per_block && k < total; k++)
+            e.command(cmd(Cmd::NoteOn, note_of(k / voices, k % voices), 0.0f, 100, k / voices));
+        if (off_at >= 0)
+            for (int k = off_at; k < off_at + per_block && k < total; k++)
+                e.command(cmd(Cmd::NoteOff, note_of(k / voices, k % voices), 0.0f, 0, k / voices));
+    }
+};
+
 }  // namespace
+
+int bench_machine_from_env() {
+    const char* want = std::getenv("KERN_BENCH_MACHINE");
+    if (want == nullptr || *want == '\0') return int(MachineId::VaPoly);
+    char a[24], b[24];
+    squash(want, a, sizeof a);
+    for (int m = 0; m < kMachineCount; m++) {
+        squash(machine_name(MachineId(m)), b, sizeof b);
+        if (std::strcmp(a, b) == 0) return m;
+    }
+    if (*want >= '0' && *want <= '9' && std::atoi(want) < kMachineCount) return std::atoi(want);
+    return -1;
+}
 
 // The heavy bench set: banks of tracks beyond the factory's eight, one chord each, heavy machines
 // first, inserts on every other track, a group bus with an insert on each eight, RETURN B a plate.
@@ -235,6 +355,13 @@ RenderStats render_offline(Engine& e, double seconds, int demo, BlockSink sink, 
     DepthDemo dd;
     if (demo == kDemoDepth) dd.setup(e);
     if (demo == kDemoHeavy) heavy_setup(e);
+    PolyStress ps;
+    if (demo == kDemoPoly) ps.setup(e);
+    // The poly bench skips its first second: the pages of a track's voices and tables are touched, the caches warm.
+    const uint64_t warm = demo == kDemoPoly ? uint64_t(double(env_int("KERN_BENCH_WARMUP", 1)) * rate) : 0u;
+    uint64_t measured = 0;
+    double voice_sum = 0.0;
+    bool voices_seen = false;
     static uint32_t hist[2048];   // block render times, 2 us bins up to 4 ms (slower ones in the last)
     std::memset(hist, 0, sizeof hist);
     e.command(cmd(Cmd::PlayFromTop));
@@ -243,6 +370,7 @@ RenderStats render_offline(Engine& e, double seconds, int demo, BlockSink sink, 
         const int n = int(total - st.frames < uint64_t(Engine::kBlock) ? total - st.frames : Engine::kBlock);
         if (demo == kDemoSet || demo == kDemoHeavy) d.step(e, double(st.frames) / bar_frames);
         else if (demo == kDemoDepth) dd.step(e, double(st.frames) / bar_frames);
+        else if (demo == kDemoPoly) ps.step(e);
         const auto t0 = std::chrono::steady_clock::now();
         e.render(buf, n);
         const auto t1 = std::chrono::steady_clock::now();
@@ -256,13 +384,21 @@ RenderStats render_offline(Engine& e, double seconds, int demo, BlockSink sink, 
             clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, nullptr);
         }
         const double load = std::chrono::duration<double>(t1 - t0).count() / (double(n) / rate);
-        cpu_sum += load;
-        {
+        if (st.frames >= warm) {
+            cpu_sum += load;
+            measured++;
             const double us = std::chrono::duration<double>(t1 - t0).count() * 1e6;
             const int bin = int(us * 0.5);
             ++hist[bin < 2047 ? bin : 2047];
+            st.cpu_max = load > st.cpu_max ? load : st.cpu_max;
+            if (demo == kDemoPoly) {
+                const uint32_t v = uint32_t(e.poly_voices());
+                if (!voices_seen || v < st.voices_min) st.voices_min = v;
+                if (v > st.voices_max) st.voices_max = v;
+                voices_seen = true;
+                voice_sum += double(v);
+            }
         }
-        st.cpu_max = load > st.cpu_max ? load : st.cpu_max;
         e.set_cpu_load(float(load));
         blocks++;
         for (int i = 0; i < 2 * n; i++) {
@@ -277,9 +413,10 @@ RenderStats render_offline(Engine& e, double seconds, int demo, BlockSink sink, 
         st.frames += uint64_t(n);
     }
     st.rms = st.frames ? std::sqrt(sum / double(2 * st.frames)) : 0.0;
-    st.cpu_mean = blocks ? cpu_sum / double(blocks) : 0.0;
+    st.cpu_mean = measured ? cpu_sum / double(measured) : 0.0;
+    st.voices_mean = measured ? voice_sum / double(measured) : 0.0;
     auto pct = [&](double q) {   // the bin's upper edge, as a share of a block's real time
-        const uint64_t want = uint64_t(q * double(blocks > 0 ? blocks - 1 : 0)) + 1;
+        const uint64_t want = uint64_t(q * double(measured > 0 ? measured - 1 : 0)) + 1;
         uint64_t acc = 0;
         for (int i = 0; i < 2048; i++)
             if ((acc += hist[i]) >= want) return double(i + 1) * 2e-6 / (double(Engine::kBlock) / rate);

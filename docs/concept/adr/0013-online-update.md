@@ -5,7 +5,7 @@
 
 ## Context
 
-Updating the card needed SSH to the Force (INSTALL §8). The owner wants players to update without SSH, so that
+Updating the card needed SSH to the Force (the recipe now in [UPDATE.md](../../guides/UPDATE.md)). The owner wants players to update without SSH, so that
 KERN-mode SSH can stay off for them, and does not want players bothered by minor builds
 ([BACKLOG SE10](../../BACKLOG.md)).
 

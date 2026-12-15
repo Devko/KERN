@@ -121,6 +121,43 @@ void Engine::sample_command(const Command& c) {
             toast("%s: no samples", track_shown(p, t).s);
             return;
         }
+        case Cmd::RackPad: {
+            const int t = c.track;
+            if (t >= p.track_count || MachineId(p.tracks[t].machine) != MachineId::Rack) return;
+            const SampleMap before = p.tracks[t].smap;
+            SampleMap m = before;
+            const int zi = sample_zone_pad(m, c.param);
+            if (zi < 0) return;   // no sample on that pad
+            SampleZone& z = m.zones[zi];
+            if (c.a == 0 || c.a == 1) {
+                const int cur = pad_field_get(z, c.step);
+                if (!pad_field_set(z, c.step, c.a == 1 ? cur + int(c.b) : int(c.b))) return;
+            } else if (c.a == 2) {
+                z.pad = PadVoice{};
+            } else if (c.a == 3) {
+                for (int k = zi; k + 1 < m.nzones; k++) m.zones[k] = m.zones[k + 1];
+                m.zones[--m.nzones] = kZoneDefault;
+            } else {
+                return;
+            }
+            if (std::memcmp(&m, &before, sizeof m) == 0) return;   // nothing moved (a field at its end)
+            p.tracks[t].smap = m;
+            // The same field of the same pad turned again within kRackGesture is the same undo step.
+            const bool again = c.a < 2 && t == rack_last_track_ && c.param == rack_last_note_ && c.step == rack_last_field_;
+            if (!(again && undo_->merge_samples(p, t, m, frame_, kRackGesture))) {
+                undo_->begin_group(UndoLabel::RackPad);
+                undo_->push_samples(p, t, before, m);
+                undo_->mark_samples(frame_);
+            }
+            rack_last_track_ = c.a < 2 ? t : -1;
+            rack_last_note_ = c.param;
+            rack_last_field_ = c.step;
+            edited_ = true;
+            ++edit_seq_;
+            resolve_dirty();
+            return;
+        }
+        case Cmd::RackSplit: rack_split(c); return;
         case Cmd::SampleAudition: {
             if (c.a == 0) {
                 if (aud_state_ == 0) return;
@@ -183,8 +220,135 @@ void Engine::sample_result(const SampleResult& r) {
     preset_samples_send();   // one that waited for this answer
 }
 
+// RK6: a pad and its steps to a track of its own (55 section 7). The new track is a RACK holding that one pad, with the
+// rack's knobs, voice and name copied (not its inserts: they cost, and a copy would double them); the pad's note stays
+// the same, so the moved steps play it as they did. One undo step.
+void Engine::rack_split(const Command& c) {
+    Project& p = *live_;
+    const int t = c.track, note = c.param;
+    if (t >= p.track_count || MachineId(p.tracks[t].machine) != MachineId::Rack) return;
+    const int zi = sample_zone_pad(p.tracks[t].smap, note);
+    if (zi < 0) {
+        toast("No sample on that pad");
+        return;
+    }
+    auto free_track = [&](int d) {
+        if (d == t || d < 0 || d >= p.track_count || p.tracks[d].smap.nzones > 0) return false;
+        for (int pat = 0; pat < kPatternSlots; pat++)
+            if (!track_empty(p, pat, d)) return false;
+        return true;
+    };
+    int dst = c.a;
+    if (dst < 0) {
+        for (int k = 1; k < p.track_count && dst < 0; k++)
+            if (free_track((t + k) % p.track_count)) dst = (t + k) % p.track_count;
+        if (dst < 0) {
+            toast("No free track to split to");
+            return;
+        }
+    } else if (!free_track(dst)) {
+        toast("Track %d is in use", dst + 1);
+        return;
+    }
+    // The steps first: how many patterns hold the pad (the undo ring holds 256 records, two a pattern).
+    int hit[kPatternSlots], nhit = 0;
+    for (int pat = 0; pat < kPatternSlots; pat++) {
+        TrackPattern* tp = &tp_scratch_;
+        track_get(p, pat, t, *tp);
+        for (const Step& s : tp->steps)
+            if (s.trig() && step_has_note(s, note)) { hit[nhit++] = pat; break; }
+    }
+    if (nhit > 60) {
+        toast("The pad is in %d patterns: too many for one undo", nhit);
+        return;
+    }
+    undo_->begin_group(UndoLabel::RackSplit);
+    // The new track's sound: a rack like this one, the same knobs and voice.
+    Track& d = p.tracks[dst];
+    SoundState sb, sa;
+    sound_capture(d, sb);
+    SoundState src;
+    sound_capture(p.tracks[t], src);
+    sa = src;
+    for (mach::FxSlot& f : sa.fx) f = mach::FxSlot{};
+    sound_restore(d, sa);
+    undo_->push_sound(dst, sb, sa);
+    // The pad's zone: out of the rack, alone on the new track.
+    const SampleMap sbefore = p.tracks[t].smap, dbefore = d.smap;
+    SampleMap sm = sbefore, dm{};
+    dm.zones[0] = sm.zones[zi];
+    dm.nzones = 1;
+    for (int k = zi; k + 1 < sm.nzones; k++) sm.zones[k] = sm.zones[k + 1];
+    sm.zones[--sm.nzones] = kZoneDefault;
+    p.tracks[t].smap = sm;
+    d.smap = dm;
+    undo_->push_samples(p, t, sbefore, sm);
+    undo_->push_samples(p, dst, dbefore, dm);
+    // The steps, pattern by pattern.
+    TrackPattern from, to, from_before, to_before;
+    for (int h = 0; h < nhit; h++) {
+        const int pat = hit[h];
+        track_get(p, pat, t, from);
+        track_get(p, pat, dst, to);
+        from_before = from;
+        to_before = to;
+        to.length = from.length;
+        to.speed = from.speed;
+        to.mode = from.mode;
+        for (int s = 0; s < kTrackSteps; s++) {
+            Step& f = from.steps[s];
+            if (!f.trig() || !step_has_note(f, note)) continue;
+            Step n = f;
+            step_set_notes(n, &note, 1);   // a chord of pads: this one's note only
+            to.steps[s] = n;
+            if (step_chord_size(f) == 0) f = Step{};   // the last pad: the trig goes with its locks
+            else step_chord_edit(f, note, 2);
+        }
+        if (!track_put(p, pat, dst, to) || !track_put(p, pat, t, from)) pool_full_toast();
+        track_get(p, pat, t, from);
+        track_get(p, pat, dst, to);
+        undo_->push_track_pattern(pat, t, from_before, from);
+        undo_->push_track_pattern(pat, dst, to_before, to);
+    }
+    apply_machine(dst);
+    used_dirty_ = true;
+    edited_ = true;
+    ++edit_seq_;
+    resolve_dirty();
+    toast("Pad split to track %d: UNDO restores", dst + 1);
+}
+
+// A RACK preset's pad values (PAD lines): into the pads the track has now, as part of the preset's undo step; the
+// ones whose sample comes in later are applied by sample_place.
+void Engine::preset_pads_now(int t) {
+    Project& p = *live_;
+    if (!ppad_has_ || t >= p.track_count || MachineId(p.tracks[t].machine) != MachineId::Rack) return;
+    const SampleMap before = p.tracks[t].smap;
+    SampleMap m = before;
+    for (int n = 0; n < kRackPads; n++) {
+        if (!((ppad_has_ >> n) & 1u)) continue;
+        const int zi = sample_zone_pad(m, kRackFirstNote + n);
+        if (zi >= 0) m.zones[zi].pad = ppad_[n];
+    }
+    if (std::memcmp(&m, &before, sizeof m) == 0) return;
+    p.tracks[t].smap = m;
+    if (!undo_->push_samples_under_sound(p, t, before, m)) {
+        undo_->begin_group(UndoLabel::RackPad);
+        undo_->push_samples(p, t, before, m);
+    }
+    edited_ = true;
+    ++edit_seq_;
+    resolve_dirty();
+}
+
 bool Engine::preset_samples(int t, const Preset& pr, bool factory) {
     const Project& p = *live_;
+    ppad_has_ = 0;
+    if (t < p.track_count && MachineId(p.tracks[t].machine) == MachineId::Rack && pr.machine == uint8_t(MachineId::Rack)) {
+        ppad_has_ = pr.pad_has;
+        std::memcpy(ppad_, pr.pad, sizeof ppad_);
+        preset_pads_now(t);
+    }
     if (!plays_samples(p, t)) return false;
     const char* want = preset_sample_wanted(pr, factory, p.tracks[t].smap.nzones > 0);
     if (!want[0]) return false;
@@ -238,7 +402,9 @@ int Engine::sample_place(const SampleResult& r) {
     Project& p = *live_;
     const int t = r.track;
     if (!plays_samples(p, t)) return -1;   // the track changed machine meanwhile
-    SampleMap m = r.zone < 0 ? SampleMap{} : p.tracks[t].smap;
+    const bool rack = MachineId(p.tracks[t].machine) == MachineId::Rack;
+    // A rack keeps its other pads when one file comes in (the first free pad); a folder is a whole kit.
+    SampleMap m = (r.zone < 0 && !(rack && r.n == 1)) ? SampleMap{} : p.tracks[t].smap;
     int placed = 0;
     for (int i = 0; i < r.n && i < kSampleZones; i++) {
         const SampleResultZone& z = r.z[i];
@@ -249,7 +415,36 @@ int Engine::sample_place(const SampleResult& r) {
         }
         p.sample_slot[idx] = z.slot;
         p.sample_serial[idx] = z.serial;
-        SampleZone zone{uint8_t(idx), z.root, z.key_lo, z.key_hi, z.vel_lo, z.vel_hi, 0};
+        SampleZone zone{uint8_t(idx), z.root, z.key_lo, z.key_hi, z.vel_lo, z.vel_hi, 0, {}};
+        zone.pad.flags = z.pad_flags;
+        if (rack) {   // a pad is a zone whose root is its note (55 §2): one key, every velocity
+            int note = z.root;
+            if (r.zone >= 0) note = kRackFirstNote + (r.zone < kRackPads ? r.zone : kRackPads - 1);
+            else if (r.n == 1) {
+                note = -1;
+                for (int k = 0; k < kRackPads && note < 0; k++)
+                    if (sample_zone_pad(m, kRackFirstNote + k) < 0) note = kRackFirstNote + k;
+                if (note < 0) {
+                    toast("RACK is full: pick a pad to replace");
+                    break;
+                }
+            }
+            zone.root = uint8_t(note);
+            zone.key_lo = zone.key_hi = zone.root;
+            zone.vel_lo = 1;
+            zone.vel_hi = 127;
+            const int pn = note - kRackFirstNote;
+            if (r.preset && pn >= 0 && pn < kRackPads && ((ppad_has_ >> pn) & 1u)) zone.pad = ppad_[pn];   // the preset's pad
+            const int k = r.zone >= 0 ? sample_zone_pad(m, note) : -1;
+            if (k >= 0) {
+                zone.pad = m.zones[k].pad;   // the pad keeps its tune, level, pan ..., takes the file
+                m.zones[k] = zone;
+            } else if (m.nzones < kSampleZones) {
+                m.zones[m.nzones++] = zone;
+            }
+            placed++;
+            continue;
+        }
         if (r.zone < 0) {
             m.zones[m.nzones++] = zone;
         } else if (r.zone < m.nzones) {   // the file in that zone: its keys and velocities kept
@@ -349,7 +544,23 @@ void Engine::build_view_samples(EngineView& v) {
     v.smp_frames = 0;
     v.smp_done = 0;
     v.smp_ncue = 0;
+    std::memset(v.rack_pad, 0, sizeof v.rack_pad);
+    v.rack_have = 0;
+    std::memset(v.rack_name, 0, sizeof v.rack_name);
     if (!plays_samples(p, t)) { wave_slot_ = -1; return; }
+    if (MachineId(p.tracks[t].machine) == MachineId::Rack) {   // the pads, by note (55 §2)
+        const SampleMap& rm = p.tracks[t].smap;
+        for (int z = 0; z < rm.nzones && z < kSampleZones; z++) {
+            const int pad = int(rm.zones[z].root) - kRackFirstNote;
+            if (pad < 0 || pad >= kRackPads) continue;
+            const PadVoice& pv = rm.zones[z].pad;
+            uint8_t* o = v.rack_pad[pad];
+            o[0] = uint8_t(pv.tune); o[1] = uint8_t(pv.fine); o[2] = uint8_t(pv.level); o[3] = uint8_t(pv.pan);
+            o[4] = pv.decay; o[5] = pv.flags; o[6] = pv.start; o[7] = 1;
+            v.rack_have = uint16_t(v.rack_have | (1u << pad));
+            if (rm.zones[z].slot < kProjectSamples) rack_pad_label(p.sample_path[rm.zones[z].slot], v.rack_name[pad]);
+        }
+    }
     SampleMap m{};
     project_sample_map(p, t, m);
     const SampleMap& own = p.tracks[t].smap;

@@ -4,7 +4,7 @@
 // Force has Electric, Stage Piano / Organ and Solina sounds, KERN builds them from sines, saws and
 // delay lines, with no sample and nothing of Akai's.
 //
-// All three are polyphonic and share the engine's voice budget (Engine::kPolyBudget) and CHORD
+// All three are polyphonic and share the engine's voice budget (Engine::kPolyCost) and CHORD
 // (param 3) with VA POLY, WAVE POLY and FM4. All three render stereo through the engine's wide path
 // (`wide_of`): the tremolo's pan, the rotary speaker's two microphones and the ensemble's taps are
 // what makes them keys instead of tones. E-PIANO keeps the track's WID (voice spread); ORGAN and

@@ -30,10 +30,10 @@ MENU | press | SHIFT | all | next song in the set list | next song in the set li
 LOAD | press | - | all | mode MENU | project list
 SAVE | press | - | all | save project | save project
 SAVE | press | SHIFT | all | save project as | save as PROJECT nn
-MASTER | press | - | all | mode MASTER | master page
+MASTER | press | - | all | mode MASTER | master page; tap again: the returns and effect banks, again: back
 MASTER | press | SHIFT | all | resample settings | resample settings: source, length, start
 MASTER | press | DELETE | all | reset perform | reset perform at the launch line (SHIFT: now; again: cancel)
-MIXER | press | - | all | mode MIXER | mixer
+MIXER | press | - | all | mode MIXER | mixer; tap again: back to the track levels
 MIXER | press | SHIFT | all | MOD page | MOD page: two LFOs on the Q-Links (latched)
 MUTE..CLIPSTOP | press | - | all | assign function | assign row function
 MUTE..SOLO | press | DELETE | all | clear all mutes / solos | clear every mute / solo at the line

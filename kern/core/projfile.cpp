@@ -81,6 +81,56 @@ void read_zones(Reader& c, Project& p, int nz, SampleMap& m) {
     }
 }
 
+// The rack's pad fields (55): after a track's zones, only when a zone has a non-default pad, so a file with
+// no rack is byte for byte what it was and an older reader, which stops at the zones, skips them with the
+// chunk's rest: u8 n, then n x (u8 zone, i8 tune, i8 fine, i8 level, i8 pan, u8 decay, u8 flags, u8 start).
+void write_pads(Writer& w, const SampleMap& m) {
+    const int nz = m.nzones < kSampleZones ? m.nzones : kSampleZones;
+    int n = 0;
+    for (int z = 0; z < nz; z++) n += pad_is_default(m.zones[z]) ? 0 : 1;
+    if (n == 0) return;
+    w.u8(uint8_t(n));
+    for (int z = 0; z < nz; z++) {
+        const PadVoice& v = m.zones[z].pad;
+        if (pad_is_default(m.zones[z])) continue;
+        w.u8(uint8_t(z));
+        w.u8(uint8_t(v.tune));
+        w.u8(uint8_t(v.fine));
+        w.u8(uint8_t(v.level));
+        w.u8(uint8_t(v.pan));
+        w.u8(v.decay);
+        w.u8(v.flags);
+        w.u8(v.start);
+    }
+}
+
+void read_pads(Reader& c, SampleMap& m) {
+    if (!c.ok || c.at >= c.n) return;
+    const int n = c.u8();
+    for (int i = 0; i < n && c.ok; i++) {
+        const int z = c.u8();
+        PadVoice v{};
+        v.tune = int8_t(c.u8());
+        v.fine = int8_t(c.u8());
+        v.level = int8_t(c.u8());
+        v.pan = int8_t(c.u8());
+        v.decay = c.u8();
+        v.flags = c.u8();
+        v.start = c.u8();
+        if (!c.ok || z >= m.nzones || z >= kSampleZones) continue;
+        SampleZone& zone = m.zones[z];
+        zone.pad = v;
+        pad_field_set(zone, kPadFTune, v.tune);   // the ranges, as a command would leave them
+        pad_field_set(zone, kPadFFine, v.fine);
+        pad_field_set(zone, kPadFLevel, v.level);
+        pad_field_set(zone, kPadFPan, v.pan);
+        pad_field_set(zone, kPadFDecay, v.decay);
+        pad_field_set(zone, kPadFStart, v.start);
+        zone.pad.flags = uint8_t(v.flags & (kPadChokeMask | kPadGate | kPadReverse));
+        if ((zone.pad.flags & kPadChokeMask) > kPadChokeGroups) zone.pad.flags &= uint8_t(~kPadChokeMask);
+    }
+}
+
 // File version 4 (KERN sound pass, 2026-12-12; files below 4 migrate): KICK's LEVEL moved from param 7 (bank 0 knob 8,
 // now PUNCH) to param 14 (bank 1 knob 7, which a drum left empty). An older file's kick keeps its
 // level, its LEVEL locks and scene values, and an LFO aimed at it; PUNCH starts at its default.
@@ -645,6 +695,7 @@ size_t project_write(const Project& p, uint8_t* buf, size_t cap) {
             w.u8(uint8_t(len));
             w.bytes(path, len);
         }
+        write_pads(w, m);
         w.end(c);
     }
     // SQ7 (file version 9): the chain slots' song sections, the slots that are not plain. Older
@@ -767,6 +818,7 @@ size_t project_write(const Project& p, uint8_t* buf, size_t cap) {
                         w.u8(uint8_t(len));
                         w.bytes(path, len);
                     }
+                    write_pads(w, m);
                     w.end(c);
                     if (!track_mod_default(tr)) {   // SQ6
                         c = w.begin("MODK");
@@ -1163,6 +1215,7 @@ bool project_read(Project& p, const uint8_t* buf, size_t n, ProjectReadNotes* no
             const int t = c.u8(), nz = c.u8();
             SampleMap m{};
             read_zones(c, p, nz, m);
+            read_pads(c, m);
             if (t < kMaxTracks) p.tracks[t].smap = m;
         } else if (std::memcmp(tag, "SAUT", 4) == 0) {   // SQ14: song automation lines
             const int nl = c.u8();
@@ -1261,6 +1314,7 @@ bool project_read(Project& p, const uint8_t* buf, size_t n, ProjectReadNotes* no
             const int nz = c.u8();
             SampleMap zones{};
             read_zones(c, p, nz, zones);
+            read_pads(c, zones);
             tr.smap = zones;
             if (missing) {   // as TRCK: KICK's defaults, its voice and preset dropped
                 for (int i = 0; i < kPVolume; i++) tr.params[i] = param_def(MachineId(tr.machine), i).def;

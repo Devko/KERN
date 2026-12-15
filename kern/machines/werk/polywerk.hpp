@@ -60,7 +60,10 @@ private:
 
 class PolyWerkPool {
 public:
-    static constexpr int kSize = 4;   // 12 §3.6: 4 x 8 voices x 4 unison, about 26% of a core [A39]
+#ifndef KERN_POLYWERK_POOL
+#define KERN_POLYWERK_POOL 4   // the shipped value; the poly bench builds with a larger one (-DKERN_POLYWERK_POOL=16)
+#endif
+    static constexpr int kSize = KERN_POLYWERK_POOL;   // 12 §3.6: 4 x 8 voices x 4 unison, about 26% of a core [A39]
     PolyWerkPool() = default;
     ~PolyWerkPool();
     PolyWerkPool(const PolyWerkPool &) = delete;
@@ -150,7 +153,7 @@ public:
     bool active() const override;
     const char *param_name(int index) const override;
 
-    // The voice budget (PolyMachine). The engine's kPolyBudget counts VA POLY only; PolyWerk's
+    // The voice budget (PolyMachine). The engine's kPolyCost budget does not count PolyWerk; PolyWerk's
     // cost is bounded by the pool and UNISON's cap, and its CPU guard is shed_tails (12 §3.8).
     int budget_voices() const override { return synth_ ? synth_->activeVoices() : 0; }
     bool would_add_voice(uint8_t note) const override;

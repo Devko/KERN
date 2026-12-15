@@ -396,6 +396,8 @@ void Engine::undo_toast(bool undo, const UndoInfo& i) {
         case UndoLabel::ClearMotion: toast("%s: recorded moves, pattern %c%d", w, bank, slot); break;
         case UndoLabel::SampleAssign: toast("%s: track %d samples", w, t + 1); break;
         case UndoLabel::SampleEdit: toast("%s: track %d sample edit", w, t + 1); break;
+        case UndoLabel::RackPad: toast("%s: track %d rack pad", w, t + 1); break;
+        case UndoLabel::RackSplit: toast("%s: pad split off track %d", w, t + 1); break;
         case UndoLabel::SampleClear: toast("%s: clear track %d samples", w, t + 1); break;
         case UndoLabel::Mutate: toast("%s: MUTATE %c%d", w, bank, slot); break;
         case UndoLabel::Generate: toast("%s: GEN %c%d", w, bank, slot); break;
@@ -726,6 +728,7 @@ mach::PolyMachine* wide_of(TrackMachines& r, mach::Machine* m) {
     if (m == &r.sampler) return &r.sampler;   // a stereo sample keeps its image
     if (m == &r.loop) return &r.loop;
     if (m == &r.grain) return &r.grain;
+    if (m == &r.rack) return &r.rack;         // the drum rack, the SAMPLER's voice (55)
     return nullptr;
 }
 }  // namespace
@@ -872,7 +875,7 @@ void Engine::handle(const Command& c) {
         case Cmd::PresetBrowse: case Cmd::PresetLoad: case Cmd::PresetStep: case Cmd::PresetName:
         case Cmd::PresetSave: case Cmd::PresetRename: case Cmd::PresetDelete: case Cmd::PresetRescan:
             preset_command(c); return;   // presets (storage_presets.cpp): marks its own edits
-        case Cmd::SampleBrowse: case Cmd::SampleAssign: case Cmd::SampleClear: case Cmd::SampleAudition:
+        case Cmd::SampleBrowse: case Cmd::SampleAssign: case Cmd::SampleClear: case Cmd::SampleAudition: case Cmd::RackPad: case Cmd::RackSplit:
             sample_command(c); return;   // samples (samples_engine.cpp): marks its own edits
         case Cmd::SampleEdit: case Cmd::SampleEditSet: sample_edit_command(c); return;   // sample_edit.cpp
         case Cmd::BrowseMachine:   // the machine browser (storage_presets.cpp, 14 MR6): marks its own edits
@@ -1079,12 +1082,29 @@ void Engine::handle(const Command& c) {
         case Cmd::SetStep:
         case Cmd::ClearStep:
         case Cmd::SetStepNote:
-        case Cmd::StepChord: {
+        case Cmd::StepChord:
+        case Cmd::RackStep: {
             if (!edit_track || c.step >= kTrackSteps) break;
             const Step before = step_get(p, edit_pat(t), t, c.step);
             Step st = before;
             bool on = c.type == Cmd::ToggleStep ? !st.trig() : (c.type == Cmd::SetStep ? c.a != 0 : false);
-            if (c.type == Cmd::StepChord) {
+            if (c.type == Cmd::RackStep) {   // the drum input (55 §6): a pad on or off in the step
+                const int pad = c.param;
+                if (MachineId(p.tracks[t].machine) != MachineId::Rack || pad < kRackFirstNote || pad >= kRackFirstNote + kRackPads) break;
+                if (!st.trig()) {
+                    step_make_trig(p, t, st);
+                    step_set_notes(st, &pad, 1);
+                } else if (!step_has_note(st, pad)) {
+                    if (!step_chord_edit(st, pad, 1)) {
+                        toast("A step holds 5 pads");
+                        break;
+                    }
+                } else if (step_chord_size(st) == 0) {
+                    st = Step{};   // the last pad: the trig goes with its locks
+                } else {
+                    step_chord_edit(st, pad, 2);
+                }
+            } else if (c.type == Cmd::StepChord) {
                 if (!st.trig() || !step_chord_edit(st, c.a, c.b)) break;
             } else if (c.type == Cmd::SetStepNote) {
                 if (!st.trig()) step_make_trig(p, t, st);
@@ -2384,10 +2404,20 @@ mach::FxSlot Engine::fx_heard_insert(int t, int k) const {
 void Engine::poly_make_room(int t, uint8_t note) {
     mach::PolyMachine* poly = bank_->budget_poly(tr_[t].machine, t);
     if (poly == nullptr || !poly->would_add_voice(note)) return;   // a retrigger in place, or it steals its own
-    int total = 0;
+    if (poly_lifted_) return;
+    int cost = 0, voices = 0;
     for (int i = 0; i < live_->track_count; i++)
-        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) total += p->budget_voices();
-    if (total < kPolyBudget) return;
+        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) {
+            const int n = p->budget_voices();
+            voices += n;
+            cost += n * int(machine_desc(tr_[i].machine).cost);
+        }
+    const bool hot = cpu_peak_ > kPolyShed && voices >= kPolyShedFloor;   // the block is nearly spent: no voice is added, one is exchanged
+    if (cost < kPolyCost && voices < kPolyMaxVoices && !hot) return;
+    if (hot && frame_ >= poly_shed_toast_) {
+        poly_shed_toast_ = frame_ + 44100;
+        toast("CPU at %d%%: voices stolen", int(cpu_peak_ * 100.0f + 0.5f));
+    }
     int best_t = -1, best_slot = -1;
     float best = 0.0f;
     for (int i = 0; i < live_->track_count; i++) {
@@ -2402,6 +2432,14 @@ void Engine::poly_make_room(int t, uint8_t note) {
         }
     }
     if (best_t >= 0) bank_->budget_poly(tr_[best_t].machine, best_t)->choke(best_slot);
+}
+
+int Engine::poly_voices() const {
+    int total = 0;
+    for (int i = 0; i < live_->track_count; i++)
+        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) total += p->budget_voices();
+        else if (tr_[i].machine == MachineId::PolyWerk) total += bank_->track(i).werk.budget_voices();
+    return total;
 }
 
 void Engine::trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flags, uint32_t gate, uint32_t frame,

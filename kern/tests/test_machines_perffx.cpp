@@ -88,7 +88,7 @@ TEST(perffx_each_slot_moves_what_its_name_says) {
     CHECK_EQ(int(riser.send_reverb), 127);
 
     const PerfPlan echo = perf_plan(PerfFx::echo_riser, 127);
-    CHECK_EQ(int(echo.send_delay), 64);   // half the send: the full mix into 0.8 feedback was +3 dB over the song
+    CHECK_EQ(int(echo.send_delay), 89);   // 0.7 of the send: the full mix into 0.9 feedback was +3 dB over the song
     CHECK(echo.delay_feedback > 0.75f && echo.delay_feedback <= 0.85f);
     CHECK(!echo.delay_freeze);
 
@@ -96,20 +96,20 @@ TEST(perffx_each_slot_moves_what_its_name_says) {
     CHECK(perf_plan(PerfFx::echo_freeze, kPerfFreezeThreshold).delay_freeze);
 
     const PerfPlan wash = perf_plan(PerfFx::reverb_wash, 127);
-    CHECK_EQ(int(wash.send_reverb), 51);
+    CHECK_EQ(int(wash.send_reverb), 64);
     CHECK(wash.reverb_decay_s > 9.0f);
 
-    // The echo and the wash dip the dry mix as they rise, so the whole stays under the song they ride
-    // (nocturne --perf-fx: about -3 dB at full, from +3.4 and +5.6 dB). Every echo and wash at rest or
-    // low keeps the mix whole, and none puts the sends above half the feed.
-    CHECK_NEAR(echo.tracks, 0.5f, 1e-3f);
-    CHECK_NEAR(wash.tracks, 0.45f, 1e-3f);
+    // The echo and the wash dip the dry mix as they rise, so the whole stays level with the song they ride
+    // (nocturne --perf-fx: within about +-1 dB at full, from +3.4 and +5.6 dB; the first fix, half send
+    // and a dip to half, sat at -3 dB and was too quiet on the Force). None puts the sends above 0.7 of the feed.
+    CHECK_NEAR(echo.tracks, 0.7f, 1e-3f);
+    CHECK_NEAR(wash.tracks, 0.65f, 1e-3f);
     for (PerfFx fx : {PerfFx::echo_riser, PerfFx::echo_freeze, PerfFx::reverb_wash}) {
         float last = 1.0f;
         for (int amount = 1; amount <= 127; amount++) {
             const PerfPlan plan = perf_plan(fx, uint8_t(amount));
-            CHECK(plan.send_delay <= 64 && plan.send_reverb <= 64);
-            CHECK(plan.tracks <= last && plan.tracks >= 0.4f);   // the dip only deepens as VALUE turns
+            CHECK(plan.send_delay <= 89 && plan.send_reverb <= 89);
+            CHECK(plan.tracks <= last && plan.tracks >= 0.6f);   // the dip only deepens as VALUE turns
             CHECK(plan.delay_feedback <= 0.85f);
             last = plan.tracks;
         }

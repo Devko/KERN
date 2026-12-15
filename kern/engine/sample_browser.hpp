@@ -25,7 +25,8 @@ struct SampleListData {
 struct SampleResultZone {
     char path[kSamplePathLen];
     uint8_t slot, root, key_lo, key_hi, vel_lo, vel_hi;
-    uint8_t pad_[2];
+    uint8_t pad_flags;               // a drum rack's pad: choke group, play mode (core/sample_data.hpp PadVoice::flags)
+    uint8_t pad_;
     uint32_t serial;
 };
 struct SampleResult {

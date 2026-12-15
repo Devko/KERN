@@ -55,6 +55,7 @@ struct Def {
 // The factory samples (engine/factory_samples.cpp kFiles; tests/test_presets.cpp checks each is one).
 #define FKIT(file) "KERN Factory/Kit/" file ".wav"
 #define FKEYS "KERN Factory/Keys"
+#define FKITDIR "KERN Factory/Kit"
 #define FKEYS_C3 "KERN Factory/Keys/Keys C3.wav"
 #define FPAD "KERN Factory/Pad/Pad C3.wav"
 #define FLOOP(name) "KERN Factory/Loops/" name " 120 BPM.wav"
@@ -294,6 +295,35 @@ const Def kSampler[] = {
     DS("PAD SWELL", "TEXTURE", B4(64, 64, 21, 6), B4(0, 85, 25, 37), B4(0, 127, 80, 40), B4(100, 64, 127, 110), NO4, FPAD),
     // Backwards, swelling in.
     DS("REVERSE", "TEXTURE", B4(64, 64, 21, 6), FLAT, B4(0, 127, 112, 40), B4(80, 64, 127, 70), NO4, FKEYS_C3),
+};
+
+// --- RACK: TUNE FINE - - / DRV CUT RES F.MODE / - - - VEL / ATK DEC SUS REL (core/params.cpp kRack,
+// docs/concept/55-drum-rack.md §2). KERN's own, 2026-12-15: the factory kit (8 hits on pads 1-8, the two hats in
+// one choke group) heard through the rack's whole-kit knobs. TUNE and FINE move every pad; the amp envelope is
+// the SAMPLER's (sustain at the top: the pads play out; sustain at 0 and a DECAY cut every hit short). Each names
+// the kit's folder, which loads only onto a track with no samples. A pad's own tune, level, pan, decay and choke
+// group are the zones' (Cmd::RackPad) and are not in a preset yet (RK4b). TUNE bytes: 32 = -12, 50 = -5, 64 = 0,
+// 76 = +5, 96 = +12.
+const Def kRack[] = {
+    INITS("INIT", "KITS", FKITDIR),
+    // Velocity sets the level, as on a drum pad: the kit as it is.
+    DS("KERN KIT", "KITS", B4(64, 64, 0, 0), FLAT, B4(0, 127, 16, 64), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // Every hit cut to about 230 ms: a tight, dry kit that leaves room.
+    DS("TIGHT", "KITS", B4(64, 64, 0, 0), FLAT, B4(0, 127, 16, 64), B4(0, 70, 0, 30), NO4, FKITDIR),
+    // Left to ring, with a long release on the gated pads.
+    DS("LOOSE", "KITS", B4(64, 64, 0, 0), FLAT, B4(0, 127, 16, 64), B4(0, 64, 127, 90), NO4, FKITDIR),
+    // An octave down: heavy, slow, a half-time kit.
+    DS("LOW", "KITS", B4(32, 64, 0, 0), FLAT, B4(0, 127, 16, 64), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // A fourth up and a little brighter: a small kit.
+    DS("SMALL", "KITS", B4(76, 64, 0, 0), FLAT, B4(0, 127, 16, 64), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // Down three semitones through a 12 dB low-pass: dusty, a sampled-record kit.
+    DS("DUSTY", "KITS", B4(52, 64, 0, 0), B4(0, 92, 30, 19), B4(0, 127, 16, 64), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // The chain's drive on: a gritty, crushed kit.
+    DS("CRUNCH", "KITS", B4(64, 64, 0, 0), B4(80, 127, 20, 0), B4(0, 127, 16, 64), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // Velocity all the way to level: ghost notes nearly vanish.
+    DS("DYNAMIC", "PLAY", B4(64, 64, 0, 0), FLAT, B4(0, 127, 16, 127), B4(0, 64, 127, 40), NO4, FKITDIR),
+    // Velocity does not set the level: a machine's evenness.
+    DS("FLAT", "PLAY", B4(64, 64, 0, 0), FLAT, B4(0, 127, 16, 0), B4(0, 64, 127, 40), NO4, FKITDIR),
 };
 
 // --- MIDI: CHN PRG PGS BND / - - - - / CC A-D values / CC A-D numbers / PRT (machines/midi.hpp).
@@ -883,6 +913,7 @@ Table table_for(MachineId m) {
         case MachineId::Va: return table(kVa);
         case MachineId::VaPoly: return table(kVaPoly);
         case MachineId::Sampler: return table(kSampler);
+        case MachineId::Rack: return table(kRack);
         case MachineId::Midi: return table(kMidi);
         case MachineId::Loop: return table(kLoop);
         case MachineId::Grain: return table(kGrain);

@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 70;  // 2: UI agent appended EngineView detail, SurfaceView edit
+constexpr uint32_t kViewVersion = 71;  // 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
                                        //    SurfaceView mixer_page
@@ -142,6 +142,7 @@ constexpr uint32_t kViewVersion = 70;  // 2: UI agent appended EngineView detail
                                        //    ParamView.locked_here reach it; Cmd::NudgeLock / RestoreParam take it;
                                        //    FX7b: EngineView fx_user_n, fx_user_gen, Cmd::FxUser (user .kfx)
                                        // 70: the card updater (SE7/SE10, docs/concept/54): SysInfo upd_*
+                                       // 71: the drum rack (docs/concept/55): EngineView rack_pad, rack_have
 constexpr int kNameLen = 12;   // includes the terminating 0
 constexpr int kViewChordMax = 4;   // SQ16: notes a step holds besides its lowest (core/project.hpp kStepChordMax)
 // The visualizer's bands (UI24, docs/concept/26-visualizer.md; core/viz.hpp viz::band_hz).
@@ -1030,6 +1031,13 @@ struct EngineView {
     // fx_preset_cur counts in the same list.
     uint8_t fx_user_n[kFxTypesMax];
     uint32_t fx_user_gen;
+    // v71 (the drum rack, docs/concept/55-drum-rack.md; core/sample_data.hpp PadVoice): while the selected track
+    // is a RACK, its pads 1..16 (note 36 + n): rack_pad[n] = {tune, fine, level, pan (signed bytes), decay, flags,
+    // start, 1 where the pad has a sample}; rack_have has bit n for those. All zero on any other track.
+    uint8_t rack_pad[16][8];
+    uint16_t rack_have;
+    uint8_t pad_rack_[6];
+    char rack_name[16][8];   // each pad's name as the screen prints it (rack_pad_label: its file's name, 6 letters), "" none
 };
 
 // SQ13: the view's time signature. A writer before v63 (and a view built by hand) has meter_num 0:

@@ -71,7 +71,7 @@ VaryRole Engine::track_role(int t) const {
 bool Engine::vary_settles(Cmd type) {
     switch (type) {
         case Cmd::SetTrackLength: case Cmd::ClearTrack: case Cmd::CopyTrack: case Cmd::ToggleStep:
-        case Cmd::SetStep: case Cmd::ClearStep: case Cmd::CopyStep: case Cmd::SetStepNote: case Cmd::StepChord: case Cmd::Quantize: case Cmd::Humanize:
+        case Cmd::SetStep: case Cmd::ClearStep: case Cmd::CopyStep: case Cmd::SetStepNote: case Cmd::StepChord: case Cmd::RackStep: case Cmd::Quantize: case Cmd::Humanize:
         case Cmd::NudgeLock: case Cmd::ClearLock: case Cmd::ClearPattern: case Cmd::CopyPattern: case Cmd::ClipCopy: case Cmd::ClipClear:
         case Cmd::RecordArm: case Cmd::SetStepField: case Cmd::NudgeStepField: case Cmd::CopyStepTo: case Cmd::EditNote:
         case Cmd::MotionTouch: case Cmd::RecErase: case Cmd::ClearLocks: case Cmd::SetTrackSpeed:

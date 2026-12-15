@@ -268,6 +268,7 @@ void Storage::assign_into(Engine& e, const char* root, const char* path, bool di
         out.key_hi = zone.key_hi;
         out.vel_lo = zone.vel_lo;
         out.vel_hi = zone.vel_hi;
+        out.pad_flags = zone.pad.flags;
         out.serial = st.serial(zone.slot);
     }
     for (int f = 0; f < m; f++)

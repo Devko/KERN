@@ -232,11 +232,17 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
         Rgb8 c = hue;
         const bool beat_pad = s % view_beat16(v) == 0;   // SQ13: the meter's beat
         float level = on ? kTrig * mute_k : (beat_pad ? kBeat : kGhost);
+        // The drum input (55 §6): a step with other pads but not the struck pad's lane is dim, so the lane reads alone.
+        const bool other = on && peek_ == Mode::StepSeq && rack_lane(t) && !rack_step_has(s, rack_lane_note());
+        if (other) level = kDim * mute_k;
         if (on && lock) c = mix(c, kWhite, 0.3f);
         if (!on && !beat_pad) c = mix(c, kWhite, 0.15f);
         if (del_ && on) { c = palette::kDelete; level = kDim; }
         if (v.playing && tv.playing_step == s) {
-            if (on) {
+            if (other) {
+                c = mix(hue, head, 0.3f);
+                level = 0.4f;
+            } else if (on) {
                 const float since = float(double(now - trig_seen_t_[t]) / 1e6);
                 const float fl = std::exp(-since / 150.f);           // trig flash: ~150 ms decay
                 c = mix(hue, head, 0.25f + 0.4f * fl);
@@ -255,6 +261,13 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
         const int t = selected_;
         const Rgb8 hue = track_hue(v, t);
         if (pads_[pad].active) { px[pad] = pad_light(mix(hue, kWhite, 0.5f), kFull); return; }
+        if (rack_track(t)) {   // the drum rack (55): the pads with a sample lit, the pad last struck brightest, the rest dim
+            const int n = level_index(rfb, col);
+            const bool has = (v.rack_have >> n) & 1u;
+            px[pad] = has ? pad_light(n == rack_pad_ ? mix(hue, kWhite, 0.3f) : hue, n == rack_pad_ ? kFull : 0.55f)
+                          : pad_light(palette::kKeyWhite, 0.08f);
+            return;
+        }
         const int lay = key_layout();
         if (layout_levels(lay)) {   // 16 LEVELS (LV39): the level is the brightness; the note's own level (TUNE 8) in white
             const int li = level_index(rfb, col);

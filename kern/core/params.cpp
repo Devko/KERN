@@ -240,6 +240,21 @@ const ParamDef kSampler[kTrackParams] = {
     P("VOLUME", Db, kTgtVolume, 0, 0, 0.7071f),
     COMMON_FX, COMMON_TRIG,
 };
+// RACK (docs/concept/55-drum-rack.md §2): the SAMPLER's voice with a pad a zone. The knobs are the whole
+// rack's (the pads' own tune, level, pan, decay, play mode, start and choke group live with the zones and
+// are edited by Cmd::RackPad); the SAMPLER's MODE .. PLAY are unmapped. TUNE and FINE move every pad.
+const ParamDef kRack[kTrackParams] = {
+    {"TUNE", Fmt::Semis, 0, 49, 1, 0.5f, 24.0f, 0, nullptr, nullptr},
+    {"FINE", Fmt::Semis, 1, 0, 1, 0.5f, 0.5f, 0, nullptr, nullptr},
+    P("VEL>LEVEL", Percent, 11, 0, 0, b(64)),
+    NONE, NONE, NONE, NONE, NONE,
+    PC("ATTACK", Ms, 24, 0.0f, 0.5f, 12.0f), PC("DECAY", Ms, 25, b(64), 5.0f, 10.0f),
+    P("SUSTAIN", Percent, 26, 0, 0, 1.0f), PC("RELEASE", Ms, 27, b(40), 5.0f, 10.0f),
+    PC("CUTOFF", Hz, 5, 1.0f, 20.0f, 9.8138f), P("RESO", Percent, 6, 0, 0, b(20)),
+    PE("F.MODE", 7, kFilterModes, kFilterModeBytes, 0.5f / 7.0f),
+    P("VOLUME", Db, kTgtVolume, 0, 0, 0.7071f),
+    COMMON_FX, COMMON_TRIG,
+};
 }  // namespace machine_tables
 namespace {
 // MIDI (machines/midi.hpp): bytes 0-3 channel, program, PRG SEND, bend; 8-11 the four CC lanes'

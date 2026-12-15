@@ -101,6 +101,12 @@ App::App(Gfx& g, Link& link, bool demo) : g_(g), link_(link), actions_(link, *th
     sample_edit_ = make_sample_edit(root_);   // ED3: over the pages, under the sheets (SHIFT + EDIT's page)
     sample_edit_->rect = main;
     sample_edit_->visible = false;
+    mod_view_ = make_mod_view(root_);   // UI39: SHIFT + MIXER's page, the same layer
+    mod_view_->rect = main;
+    mod_view_->visible = false;
+    page_view_ = make_page_view(root_);   // UI40: the held / latched Q-Link pages without a screen of their own
+    page_view_->rect = main;
+    page_view_->visible = false;
     quant_ = make_quant_sheet(root_);   // SQ17b: over the pages, under the sheets
     quant_->rect = main;
     quant_->visible = false;
@@ -290,6 +296,10 @@ bool App::update(double now, bool data_changed) {
     viz_->update(f);
     sample_edit_->visible = sample_edit_up(model_);
     if (sample_edit_->visible) sample_edit_->update(f);
+    mod_view_->visible = mod_view_up(model_);
+    if (mod_view_->visible) mod_view_->update(f);
+    page_view_->visible = page_view_up(model_);
+    page_view_->update(f);   // also while a held page waits out its dwell (keep_alive)
     quant_->visible = quant_up_;
     if (quant_->visible) quant_->update(f);
     sheet_->update(f);
@@ -354,6 +364,8 @@ void App::draw(NVGcontext* vg) {
     pad_map_->draw(f);
     viz_->draw(f);
     if (sample_edit_->visible) sample_edit_->draw(f);
+    if (mod_view_->visible) mod_view_->draw(f);
+    if (page_view_->visible) page_view_->draw(f);
     if (quant_->visible) quant_->draw(f);
     sheet_->draw(f);
     fx_sheet_->draw(f);

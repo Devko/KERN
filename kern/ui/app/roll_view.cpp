@@ -489,12 +489,25 @@ private:
         const uint16_t keym = key_rows(m);
         const bool chrom = keym == 0xFFF;
         const int root = m.ev.key_root % 12;
+        const bool rack = m.ev.tracks[m.ev.selected_track].machine == uint8_t(MachineId::Rack);
         g.vrule(ge.gx - 1, ge.gy, ge.gh());
         for (int r = 0; r < ge.rows; ++r) {
             const int note = ge.top - r;
             if (note < 0) break;
             const float y = ge.note_y(note);
             const bool blk = black_key(note), in_key = keym >> (note % 12) & 1u, is_root = note % 12 == root;
+            if (rack && note >= kRackFirstNote && note < kRackFirstNote + kRackPads) {   // a drum rack (55): the row is a pad, named
+                const int n = note - kRackFirstNote;
+                const bool has = (m.ev.rack_have >> n) & 1u;
+                char nm[16];
+                if (m.ev.rack_name[n][0]) std::snprintf(nm, sizeof nm, "%.7s", m.ev.rack_name[n]);
+                else std::snprintf(nm, sizeof nm, "PAD %d", n + 1);
+                g.rect(rect.x, y, T.stp_col_x - 1, ge.row_h, hex(T.field));
+                g.rect(rect.x, Gfx::snap(y + ge.row_h) - 1, T.stp_col_x - 1, 1, hex(T.rule_faint));
+                g.text_cap(rect.x + T.stp_col_x - 8, y + (ge.row_h - T.fs12 * T.cap_h) * .5f, kMonoBold, T.fs12, NVG_ALIGN_RIGHT,
+                           hex(has ? T.text : T.text3), nm);
+                continue;
+            }
             // A printed keyboard: white keys a ruled field, black keys a block from the left.
             g.rect(rect.x, y, T.stp_col_x - 1, ge.row_h, hex(T.field));
             if (blk) g.rect(rect.x, y + 3, (T.stp_col_x - 1) * .55f, ge.row_h - 6, hex(T.text3));

@@ -40,7 +40,10 @@ namespace kern::mach {
 
 class SubWerkPool {
 public:
-    static constexpr int kSize = 8;   // 8 x ~3% of a block [V:S7]; the device bench (12 W5) checks it
+#ifndef KERN_SUBWERK_POOL
+#define KERN_SUBWERK_POOL 8   // the shipped value; the poly bench builds with a larger one
+#endif
+    static constexpr int kSize = KERN_SUBWERK_POOL;   // 8 x ~3% of a block [V:S7]; the device bench (12 W5) checks it
     SubWerkPool() = default;
     ~SubWerkPool();
     SubWerkPool(const SubWerkPool &) = delete;

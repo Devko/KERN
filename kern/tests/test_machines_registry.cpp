@@ -78,6 +78,7 @@ EnergyTier old_tier(MachineId m) {
         case MachineId::Snare: return EnergyTier::mid;
         case MachineId::Sampler: return EnergyTier::mid;   // came with the registry (15): no old switch
         case MachineId::Loop: return EnergyTier::mid;      // the same (17)
+        case MachineId::Rack: return EnergyTier::mid;      // the SAMPLER's (55)
         case MachineId::Grain: return EnergyTier::pad;     // energy.hpp named GRAIN pad before it came (18)
         case MachineId::Midi: return EnergyTier::midi;     // the MID tier energy.hpp kept for it
         case MachineId::Va:
@@ -98,7 +99,7 @@ EnergyTier old_tier(MachineId m) {
 
 int main() {
     // Keys are frozen: projects and .kpre folders carry them. Never edit this list, only append.
-    static const char* const kFrozen[] = {"KICK", "SNARE", "HAT", "PERC", "VA", "VA POLY", "POLYWERK", "SUBWERK", "SAMPLER", "MIDI", "LOOP", "GRAIN", "WAVE", "WAVE POLY", "FM4", "EPIANO", "ORGAN", "STRINGS", "ACID", "PLUCK", "SUPER", "NOISE"};
+    static const char* const kFrozen[] = {"KICK", "SNARE", "HAT", "PERC", "VA", "VA POLY", "POLYWERK", "SUBWERK", "SAMPLER", "MIDI", "LOOP", "GRAIN", "WAVE", "WAVE POLY", "FM4", "EPIANO", "ORGAN", "STRINGS", "ACID", "PLUCK", "SUPER", "NOISE", "RACK"};
     static_assert(sizeof(kFrozen) / sizeof(kFrozen[0]) <= size_t(kMachineCount), "a key was removed");
     CHECK(machine_count() == kMachineCount);
     for (int i = 0; i < kMachineCount; i++) {
@@ -143,7 +144,7 @@ int main() {
         // What the switches said.
         // The machines that came after the registry (PLUCK, SUPER, NOISE: doc 53) have no old switch;
         // they are checked against their descriptor below.
-        const bool legacy = m < MachineId::Pluck;
+        const bool legacy = m < MachineId::Pluck || m == MachineId::Rack;   // RACK: the SAMPLER's rules (no voice bytes, MID tier)
         CHECK(machine_is_drum(m) == (legacy && old_is_drum(m)));
         CHECK(machine_is_va(m) == (legacy && old_is_va(m)));
         CHECK(machine_own_filter(m) == (legacy ? old_own_filter(m) : (m == MachineId::Super || m == MachineId::Noise)));
@@ -152,6 +153,7 @@ int main() {
                                            : m == MachineId::Wave ? "WAVE MONO"
                                            : m == MachineId::Epiano ? "E-PIANO"
                                            : m == MachineId::Super ? "SUPERSAW"
+                                           : m == MachineId::Rack ? "DRUM RACK"
                                                                   : kFrozen[i]) == 0);
         CHECK(preset_mask(m) == old_mask(m));
         for (int b = -1; b <= 64; b++) {
