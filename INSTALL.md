@@ -51,9 +51,9 @@ card's `autorun.sh` while it is on.
 
 ## 3. Run the installer from the card
 
-> **New route, beta.** On the author's Force MPC offered the card's `autorun.sh` and ran it as root, and the
-> installer's dry run ran that way. The real install through it has not been run yet. If anything looks wrong, or the
-> log says `NOT INSTALLED`, use [the ssh route](#install-over-ssh-instead), which has been run.
+> **Tested on one Force.** This route has installed the starter once, on the author's unit (2026-12-16), and KERN
+> booted from the card afterwards [V:S44]. If the log says `NOT INSTALLED` or anything looks wrong, use
+> [the ssh route](#install-over-ssh-instead).
 
 1. Put the card into the Force's card slot **while MPC is running**.
 2. MPC asks: *"The drive KERN contains an autorun script. Do you want to run it now?"* Tap **YES**. This is your
@@ -81,8 +81,7 @@ top row (pad 4), and the same pad again within three seconds.
 
 ## Install over ssh instead
 
-Use this when MPC does not offer the autorun (it did on the author's Force, from the SD slot) or you want to watch the
-installer. With Developer mode on (step 2), put the card in while MPC runs and wait a few seconds. Note the Force's
+Use this when MPC does not offer the autorun, or you want to watch the installer. With Developer mode on (step 2), put the card in while MPC runs and wait a few seconds. Note the Force's
 **IP address** from MPC's network page (`<force-ip>`). In PowerShell, one line at a time:
 
 ```
@@ -110,7 +109,7 @@ must now say `INSTALLED`, 7 of 7 entries. Then continue with step 4.
 - **Remove the starter completely.** Turn Developer mode on, copy `kern-starter` to the card again, and run
   `uninstall.sh` the way you ran `install.sh`: first without `--apply` (a dry run), then
   `ssh -t root@<force-ip> "sh /media/KERN/kern-starter/uninstall.sh --apply"`. It removes exactly what
-  `/data/kern/MANIFEST` lists. **`uninstall.sh` has not been run on a device yet.**
+  `/data/kern/MANIFEST` lists. It has run once on the author's Force, which was on the stock path afterwards [V:S44].
 - An **Akai firmware update** also removes the starter. KERN then needs this install again [A51].
 - Anything worse: [ROLLBACK.md](spikes/starter/ROLLBACK.md).
 
@@ -127,7 +126,8 @@ must now say `INSTALLED`, 7 of 7 entries. Then continue with step 4.
 
 ## Not tested yet
 
-KERN has run on one Force, the author's. On it, MPC offered the card's `autorun.sh` from the SD slot, YES ran it as root
-and the installer's dry run ran that way (2026-12-16, [V:S42]). **Not yet run on a device:** the install itself through
-the autorun (the `--autorun` mode, step 3), from a Windows PC with only the two zips [A149], the ssh route with Windows'
-own `ssh.exe`, `uninstall.sh`, and the install after an Akai firmware update. The full list is in [UNVERIFIED.md](docs/guides/UNVERIFIED.md).
+KERN has run on one Force, the author's. On it, MPC offered the card's `autorun.sh` from the SD slot, YES ran it as root,
+the installer's dry run and then the real install ran that way, `uninstall.sh` removed the starter once, and KERN
+booted from the card after the autorun install (2026-12-16, [V:S42], [V:S44]). **Not yet run on a device:** a
+Windows PC with only the two zips [A149], the ssh route with Windows' own `ssh.exe`, a Force that never had the
+starter, and the install after an Akai firmware update. The full list is in [UNVERIFIED.md](docs/guides/UNVERIFIED.md).

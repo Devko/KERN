@@ -12,6 +12,7 @@
 #include "../../core/mod.hpp"
 #include "../../core/motion.hpp"
 #include "../../core/sample_edit.hpp"
+#include "../../core/setlist.hpp"
 #include "../../core/vary.hpp"
 #include "../../core/spine.hpp"
 #include "../../core/scales.hpp"
@@ -1249,8 +1250,12 @@ void StepMap::render_oleds(SurfaceOut& out, uint64_t now) {
             }
             case 4: c = choice("LOOP LEN", resample_length_name(v.il_length), kResampleLengths, v.il_length,
                                resample_length_name); break;
-            case 5: c = choice("MONITOR", inloop_monitor_name(v.il_monitor), kInLoopMonitors, v.il_monitor,
-                               inloop_monitor_name); break;
+            case 5:
+                c = choice("LOOP MONITOR", inloop_monitor_name(v.il_monitor), kInLoopMonitors, v.il_monitor,
+                           inloop_monitor_name);
+                if (v.input_monitor_status & kInputMonitorLooperPaused) c.chip = "PAUSED";
+                else if (v.input_monitor_status & kInputMonitorLooperLive) c.chip = v.input_monitor_enabled ? "BOTH" : "LIVE";
+                break;
             case 6:
                 c.name = "LOOP LVL";
                 std::snprintf(val, sizeof val, "%d", int(v.il_level));
@@ -1655,6 +1660,39 @@ void StepMap::render_menu_oled(int k, SurfaceOut& out, uint64_t now) {
     OledCard c;
     c.bar = OledBar::None;
     char line[24], tagb[24], foot[24];
+    if (stage_history_ && menu_page_ == 0) {
+        const auto& list = v.project_stage;
+        const int row = earlier_cursor_ / 5 * 5 + k - 1;
+        if (k == 0) {
+            c.name = "STAGE EDITS";
+            std::snprintf(tagb, sizeof tagb, "%u COPIES", unsigned(list.count));
+            c.value = tagb;
+            c.foot = "JOG TO SELECT";
+        } else if (k <= 5 && row < list.count) {
+            const auto& item = list.entry[row];
+            const time_t stamp = time_t(item.modified);
+            tm local{};
+            if (!stamp || !localtime_r(&stamp, &local) || !std::strftime(line, sizeof line, "%d %b %H:%M", &local))
+                std::snprintf(line, sizeof line, "UNKNOWN DATE");
+            c.name = item.name;
+            c.value = line;
+            c.held = row == earlier_cursor_;
+            if (c.held) {
+                const bool armed = now - proj_armed_t_ < kArmS && earlier_armed_gen_ == list.generation;
+                c.foot = v.proj_queued ? "CANCEL LOAD FIRST" : v.project_busy ? "BUSY" :
+                    armed && proj_armed_ == kArmStageDiscard + row ? "DELETE + PUSH AGAIN" :
+                    armed && proj_armed_ == kArmStageOpen + row ? "PUSH AGAIN" : "PUSH: RESTORE";
+            }
+        } else if (k == 6) {
+            c.name = "DISCARD";
+            c.foot = "DELETE + JOG PUSH";
+        } else if (k == 7) {
+            c.name = "BACK";
+            c.foot = "PAD 1: PROJECTS";
+        }
+        draw_card(o, c);
+        return;
+    }
     if (earlier_name_[0] && menu_page_ == 0) {
         const auto& list = v.project_earlier;
         const bool ready = menu_earlier_ready();
@@ -1665,7 +1703,7 @@ void StepMap::render_menu_oled(int k, SurfaceOut& out, uint64_t now) {
         } else if (ready && k <= list.count && k <= kProjectEarlierMax) {
             const time_t stamp = time_t(list.entry[k - 1].modified);
             tm local{};
-            if (!stamp || !localtime_r(&stamp, &local) || !std::strftime(line, sizeof line, "%d %b %H:%M", &local))
+            if (!stamp || !localtime_r(&stamp, &local) || !std::strftime(line, sizeof line, "%d %b %H:%M:%S", &local))
                 std::snprintf(line, sizeof line, "UNKNOWN DATE");
             std::snprintf(tagb, sizeof tagb, "SAVE %d", k);
             c.name = tagb;
@@ -1674,11 +1712,12 @@ void StepMap::render_menu_oled(int k, SurfaceOut& out, uint64_t now) {
             if (c.held) {
                 const bool armed = proj_armed_ == kArmEarlier + earlier_cursor_ &&
                                    now - proj_armed_t_ < kArmS && earlier_armed_gen_ == list.generation;
-                c.foot = armed ? "PUSH AGAIN" : "PUSH: OPEN UNSAVED";
+                c.foot = v.proj_queued ? "CANCEL LOAD FIRST" : v.project_busy ? "BUSY" :
+                         armed ? "PUSH AGAIN" : "PUSH: OPEN UNSAVED";
             }
         } else if (k == 7) {
             c.name = "BACK";
-            c.foot = "PAD 1: PROJECTS";
+            c.foot = v.version >= 75 ? "SHIFT + PUSH: STAGE" : "PAD 1: PROJECTS";
         }
         draw_card(o, c);
         return;
@@ -1756,7 +1795,7 @@ void StepMap::render_menu_oled(int k, SurfaceOut& out, uint64_t now) {
             c.name = "PROJECTS";
             c.value = "NONE YET";
             c.tag = "MENU";
-            c.foot = "SHIFT+SAVE: save";
+            c.foot = v.version >= 75 && v.project_stage.count ? "SHIFT + PUSH: STAGE" : "SHIFT+SAVE: save";
             draw_card(o, c);
         } else {
             o.clear();
@@ -1844,7 +1883,11 @@ void StepMap::render_set_oled(int k, SurfaceOut& out, uint64_t now) {
         c.value = line;
     }
     if (i == set_cursor_) {
-        if (v.setlist_next < v.setlist_count) std::snprintf(foot, sizeof foot, "NEXT: %.23s", v.setlist_name[v.setlist_next]);
+        if (v.version >= 74) {
+            const int ending = setlist_ending_choice(v.setlist_end[i], v.setlist_end_bars[i]);
+            std::snprintf(foot, sizeof foot, "Q1: %s", kSetEndingLabels[ending]);
+        } else if (v.setlist_next < v.setlist_count)
+            std::snprintf(foot, sizeof foot, "NEXT: %.23s", v.setlist_name[v.setlist_next]);
         else std::snprintf(foot, sizeof foot, "END OF THE SET");
         c.foot = foot;
     } else if (missing) {

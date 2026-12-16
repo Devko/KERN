@@ -138,6 +138,21 @@ void test_confirm_when_dirty() {
 }
 
 void test_earlier_saves() {
+    { Rig t; t.tap(Control::Menu);
+    ControlEvent touch = history_event(1, 6);
+    t.map.on_event(touch, t.t);
+    CHECK(!t.last(Cmd::ProjectEarlier));
+    touch.value = 7;
+    t.map.on_event(touch, t.t);
+    CHECK(t.last(Cmd::ProjectEarlier) && t.last(Cmd::ProjectEarlier)->a == 1);
+    t.v->project_earlier.generation = 1;
+    t.v->project_earlier.count = 2;
+    std::strcpy(t.v->project_earlier.name, "SKETCH");
+    t.v->proj_queued = 1; t.sync(); t.jog(1); t.tap(Control::JogPush); t.render();
+    CHECK(t.sv.project_earlier_cursor == 1 && !t.last(Cmd::ProjectEarlierOpen));
+    t.v->proj_queued = 0; t.sync(); t.tap(Control::JogPush);
+    CHECK(!t.last(Cmd::ProjectLoad));
+    CHECK(t.last(Cmd::ProjectEarlierOpen) && t.last(Cmd::ProjectEarlierOpen)->a == 1); }
     Rig r;
     r.v->project_dirty = 1;
     r.sync();
@@ -208,6 +223,47 @@ void test_save_buttons_and_pages() {
     r.tap(pad(5));
     r.tap(pad(5));
     CHECK(r.last(Cmd::ProjectNew) != nullptr && r.last(Cmd::ProjectNew)->a == 1);
+}
+
+void test_stage_history_without_named_projects() {
+    Rig r;
+    r.v->version = kViewVersion;
+    r.v->proj_count = r.v->proj_total = 0;
+    r.v->proj_current = 255;
+    r.v->project_stage.generation = 12;
+    r.v->project_stage.count = 2;
+    std::strcpy(r.v->project_stage.entry[0].name, "FIRST");
+    std::strcpy(r.v->project_stage.entry[1].name, "SECOND");
+    r.sync();
+    r.tap(Control::Menu);
+    r.ev(Control::Shift, EventKind::Press, 127);
+    r.tap(Control::JogPush);
+    r.ev(Control::Shift, EventKind::Release);
+    CHECK(r.last(Cmd::ProjectStageList) && !r.last(Cmd::ProjectLoad));
+    r.jog(1);
+    r.render();
+    CHECK(r.sv.project_stage_active && r.sv.project_earlier_cursor == 1 && r.oled_lit(2));
+    r.ev(Control::Delete, EventKind::Press, 127);
+    r.tap(Control::JogPush);
+    CHECK(!r.last(Cmd::ProjectStageDiscard));
+    r.render();
+    CHECK(r.sv.project_stage_discard_armed);
+    r.tap(Control::JogPush);
+    r.ev(Control::Delete, EventKind::Release);
+    CHECK(r.last(Cmd::ProjectStageDiscard) && r.last(Cmd::ProjectStageDiscard)->a == 1 &&
+          r.last(Cmd::ProjectStageDiscard)->b == 12);
+
+    r.v->project_stage.generation = 13;
+    r.v->project_stage.count = 1;
+    r.v->project_dirty = 1;
+    r.sync();
+    r.map.on_event(history_event(kHistoryStageOpen, 12), r.t);
+    CHECK(!r.last(Cmd::ProjectStageOpen));
+    r.map.on_event(history_event(kHistoryStageOpen, 13), r.t);
+    CHECK(!r.last(Cmd::ProjectStageOpen));
+    r.map.on_event(history_event(kHistoryStageOpen, 13), r.t);
+    CHECK(r.last(Cmd::ProjectStageOpen) && r.last(Cmd::ProjectStageOpen)->a == 0 &&
+          r.last(Cmd::ProjectStageOpen)->b == 13);
 }
 
 // WM12: with templates on the card NEW acts on release. A tap is NEW (empty) as before; held, row 2
@@ -340,6 +396,7 @@ int main() {
     test_browse_and_load();
     test_confirm_when_dirty();
     test_earlier_saves();
+    test_stage_history_without_named_projects();
     test_save_buttons_and_pages();
     test_recovery_pad();
     test_templates();

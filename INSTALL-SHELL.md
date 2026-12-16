@@ -103,7 +103,7 @@ top row (pad 4), and the same pad again within three seconds.
 - **Remove the starter completely.** Turn Developer mode on, send `kern-starter` to `/tmp` again (step 3), and run
   `uninstall.sh` the way you ran `install.sh`: first `ssh root@<force-ip> "sh /tmp/kern-starter/uninstall.sh"` (a dry
   run), then `ssh -t root@<force-ip> "sh /tmp/kern-starter/uninstall.sh --apply"`. It removes exactly what
-  `/data/kern/MANIFEST` lists. **`uninstall.sh` has not been run on a device yet.**
+  `/data/kern/MANIFEST` lists. It has run once on the author's Force, which was on the stock path afterwards.
 - An **Akai firmware update** also removes the starter. KERN then needs this install again [A51].
 - Anything worse: [ROLLBACK.md](spikes/starter/ROLLBACK.md).
 
@@ -121,5 +121,6 @@ top row (pad 4), and the same pad again within three seconds.
 ## Tested
 
 This is the route used on the author's Force on 2026-12-12: the installer from a copy in `/tmp`, over `ssh`, with MPC
-running and no reboot. A boot without the card brought MPC back; a boot with the card started KERN. Not yet run on a
-device: `uninstall.sh`, and the install after an Akai firmware update ([UNVERIFIED.md](docs/guides/UNVERIFIED.md)).
+running and no reboot. A boot without the card brought MPC back; a boot with the card started KERN. On 2026-12-16
+`uninstall.sh` ran once on that Force [V:S44]. Not yet run on a device: the install after an Akai firmware update
+([UNVERIFIED.md](docs/guides/UNVERIFIED.md)).

@@ -11,6 +11,7 @@
 #include "ui/app/app.hpp"
 #include "ui/app/draw.hpp"
 #include "ui/app/hints.hpp"
+#include "ui/app/perform_bank.hpp"
 #include "ui/app/setlist_logic.hpp"
 #include "personalities/step/song_view.hpp"
 #include "ui/app/theme.hpp"
@@ -214,7 +215,11 @@ public:
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         nvgFillColor(vg, hex(T.text));
         const bool named = m.ev.version >= 7 && m.engine;
-        nvgText(vg, 24, named || m.demo ? cy - 5 : cy, "KERN", nullptr);
+        char learn[24];
+        if (named && learn_badge(m.ev, learn, sizeof learn)) {
+            nvgTextLetterSpacing(vg, 0);
+            g.text_fit(8, cy - 5, T.mode_x - 12, kSansBold, T.fs13, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.queue), learn);
+        } else nvgText(vg, 24, named || m.demo ? cy - 5 : cy, "KERN", nullptr);
         nvgTextLetterSpacing(vg, 0);
         // The open project under the wordmark (11 §4 item 5): identity, so quiet (tertiary text, the
         // caption size), with an amber dot after it while there are unsaved edits (amber: something
@@ -439,7 +444,11 @@ public:
         nvgFillColor(vg, ink);
         const bool named = m.ev.version >= 7 && m.engine;
         const float wm_base = (named || m.demo ? U + 6 : 2 * U + 4) + T.fs26 * T.cap_h;
-        nvgText(vg, in, wm_base, "KERN", nullptr);
+        char learn[24];
+        if (named && learn_badge(m.ev, learn, sizeof learn)) {
+            nvgTextLetterSpacing(vg, 0);
+            g.text_fit(in, wm_base - 6, 72, kSansBold, T.fs12, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.queue), learn);
+        } else nvgText(vg, in, wm_base, "KERN", nullptr);
         nvgTextLetterSpacing(vg, 0);
         if (named && m.ev.version >= 13 && m.ev.proj_queued) draw_queued_panel(g, m, in + 1, 5 * U + 1, mode_x - in - U);
         else if (named) draw_project_panel(g, m, in + 1, 5 * U + 1, mode_x - in - U, std::clamp(dirty_.x, 0.f, 1.f));

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "engine.hpp"
+#include "input_looper.hpp"
 #include "../machines/buses.hpp"
 
 namespace kern {
@@ -51,6 +52,11 @@ void Engine::input_monitor_block(int frames) {
 
 void Engine::input_monitor_view(EngineView& v) const {
     v.input_monitor_enabled = input_monitor_enabled_;
+    v.input_monitor_status = 0;
+    if (il_) {
+        if (input_present_ && il_->monitoring()) v.input_monitor_status |= kInputMonitorLooperLive;
+        if (il_monitor_ && il_->monitor_paused()) v.input_monitor_status |= kInputMonitorLooperPaused;
+    }
     v.input_monitor_level = input_monitor_level_;
     v.input_monitor_pan = input_monitor_pan_;
     std::copy_n(input_monitor_send_, 4, v.input_monitor_send);

@@ -133,7 +133,7 @@ public:
         }
         // A macro learning (SHIFT + KNOBS, on any knob page): which, how far, and how it ends.
         LearnPrompt lp;
-        if (m.engine && macro_learn_prompt(m.ev, lp)) {
+        if (m.engine && (xy_learn_prompt(m.ev, lp) || macro_learn_prompt(m.ev, lp))) {
             out.pill = true;
             out.tone = HintTone::Hand;
             std::snprintf(out.control, sizeof out.control, "%s", lp.control);

@@ -104,6 +104,14 @@ struct ChainMix {
     float send_d = 0.0f;
 };
 
+// A frozen source returning to its live instrument. The cache joins after both sources' inserts.
+struct ChainBounceBlend {
+    const float* left;
+    const float* right;       // null for a mono cache
+    int start;                // frame where the fade begins, negative after the first block
+    int length;
+};
+
 // Where one chain adds its block. The mixer clears these, hands the same set to all eight
 // chains, and processes them afterwards.
 struct ChainOut {
@@ -122,6 +130,7 @@ struct ChainOut {
     // KERN (RESAMPLE, SM2): a stereo tap. Set, process() writes its block into both, and
     // process_pair() each side into its own (`tap` the left) instead of the middle.
     float *tap_r = nullptr;
+    const ChainBounceBlend* bounce_blend = nullptr;
 };
 
 enum class FilterMode : uint8_t { off = 0, lp12, lp24, bp12, bp24, hp12, hp24, count };

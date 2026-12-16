@@ -1,8 +1,8 @@
 """The printable KERN STEP cheat sheet: the Force's controls with what each does. Not product code.
 
     python3 docs/tools/cheatsheet.py           check coverage, write the SVGs and the HTML, and the PDF
-                                               when Node with Playwright is there
-    python3 docs/tools/cheatsheet.py --check   coverage only (exit 1 on a problem)
+                                               using Node with Playwright and Chromium
+    python3 docs/tools/cheatsheet.py --check   verify coverage and all published files
 
 Source of truth: the control map in kern/personalities/step/bindings.cpp. The test
 kern/tests/test_surface_binding_dump.cpp writes it as text to docs/cheatsheet/bindings.txt and fails
@@ -19,7 +19,12 @@ right. Positions are approximate. No Akai artwork.
 Output (docs/cheatsheet/): kern-cheatsheet-1-panel.svg, -2-pads.svg, -3-pages.svg, kern-cheatsheet.html
 (the three as A4 landscape pages), kern-cheatsheet.pdf and bindings.md (the whole map as tables).
 """
+import argparse
+import hashlib
 import html
+from pathlib import Path
+import shutil
+import tempfile
 import os
 import subprocess
 import sys
@@ -267,7 +272,7 @@ def page_panel():
     B(L1, y, 'STOP ALL', [(None, 'tracks stop at the line; again: cancel'), ('SHIFT', 'PANIC, keeps playing')],
       ['STOPALL|press|-|all', 'STOPALL|press|SHIFT|all'], '#c0262d')
     y += bh + gap
-    B(L0, y, 'REC', [(None, 'replace a cycle, then add; again: out'), ('SHIFT', 'record settings'),
+    B(L0, y, 'REC', [(None, 'overdub by default; again: stop'), ('SHIFT', 'record settings'),
                      ('DELETE', 'clear recorded moves')],
       ['REC|press|-|all', 'REC|press|SHIFT|all', 'REC|press|DELETE|all'], '#c0262d')
     B(L1, y, 'STOP', [(None, 'stop; stopped: PANIC, to the top'), ('SHIFT', 'stop, panic, to the top')],
@@ -425,17 +430,23 @@ FX = ['LP', 'HP', 'HPRIS', 'ECHO', 'FREEZ', 'WASH', 'MUTE', 'TAPE', 'BASS', 'PUM
 
 def grid(s, x, y, cell, cells, title, items, keys, notes_w=None):
     """cells: 8x8 list of (colour key, label). Draws the grid, the title above, the gestures below."""
+    col_w = 36  # allow two lines and labels such as THROW without crowding adjacent pads
     s.text(x, y - 8, title, 13, True)
     for r in range(8):
         for c in range(8):
             col, lab = cells[r][c]
-            s.rect(x + c * cell, y + r * cell, cell - 3, cell - 3, PAL[col], '#8a96a3', 0.7, 3)
+            s.rect(x + c * col_w, y + r * cell, col_w - 3, cell - 3, PAL[col], '#8a96a3', 0.7, 3)
             if lab:
                 parts = lab.split('\n')
                 for i, p in enumerate(parts):
                     yy = y + r * cell + (cell - 3) / 2 + 3 + (i - (len(parts) - 1) / 2) * 8
-                    s.text(x + c * cell + (cell - 3) / 2, yy - 1, p, 7, False, '#222', 'middle')
-    s.lines(x, y + 8 * cell - 2, notes_w or 8 * cell + 20, items, 9.4)
+                    if text_w(p, 7) > col_w - 4:
+                        OVERFLOW.append(f'{title} pad label {p}')
+                    s.text(x + c * col_w + (col_w - 3) / 2, yy - 1, p, 7, False, '#222', 'middle')
+    end = s.lines(x, y + 8 * cell, notes_w or 8 * cell + 20, items, 9.4)
+    following = next((row for row in PAD_ROWS if row > y), H)
+    if end > following - 28:
+        OVERFLOW.append(f'{title} ends at {end:.0f}, limit {following - 28}')
     claim(title, keys)
 
 
@@ -443,12 +454,15 @@ def fill(col, lab=''):
     return [[(col, lab) for _ in range(8)] for _ in range(8)]
 
 
+PAD_ROWS = (98, 366, 708)
+
+
 def page_pads():
     s = Svg()
     header(s, 'The pads, mode by mode', 'row 1 is the top row. Modes: tap the button (hold = peek).', 2)
-    cell = 26
+    cell = 23
     gx = [24, 370, 716, 1062]
-    gy = [98, 394, 704]
+    gy = PAD_ROWS
     W8 = 326
 
     # STEP SEQ
@@ -510,16 +524,16 @@ def page_pads():
     c[4][2] = ('loop', 'EUC')
     c[0][5] = ('throw', 'THROW')
     grid(s, gx[0], gy[1], cell, c, 'CLIP (live layout)', [
-        (None, 'cols 1-2: 16 patterns (UP / DOWN: bank); tap = queue, SHIFT = now'),
-        ('DELETE', 'pattern (twice); COPY: copy; SELECT: hold (jog: colour, Q1: kit)'),
+        (None, 'Cols 1-2 queue patterns. UP / DOWN bank. SHIFT plays now.'),
+        ('DELETE', 'twice clears. COPY copies. SELECT holds for colour and kit.'),
         (None, 'kills, loops, effects: held = on; SHIFT: latch'),
-        (None, 'a track button held + pattern: that track alone plays its clip (SHIFT: now; REC and edits stay on the pattern shown)'),
+        (None, 'Track + pattern plays one clip. REC stays on the shown pattern.'),
         (None, 'pattern held + Q2 FOLLOW action, Q3 AFTER bars (selected track)'),
         (None, 'THROW: the selected track into the delay while held'),
-        (None, 'effect held + Q1 DEPTH, Q2 TIME (as on MASTER)'),
+        (None, 'Hold FX for Q1 depth and Q2 time.'),
         (None, 'MUT / GEN: candidate (SHIFT: all); push keeps, UNDO reverts'),
         (None, 'LOCK: stash the sound in scene 8, again: swap (DELETE: empty). LIVE RND: the track plays N steps at random (SHIFT: all; held + Q1: N)'),
-        (None, 'EUC: EUCLID held + Q1 HITS, Q2 ROTATE, Q3 STEPS; the release writes (SHIFT at the press: add)'),
+        (None, 'EUC + Q1 hits, Q2 rotate, Q3 steps. Release writes, SHIFT adds.'),
     ], ['PAD21|press|-|CLIP,MASTER', 'PAD21|press|DELETE|CLIP,MASTER', 'PAD22|press|-|CLIP,MASTER', 'PAD22|press|SHIFT|CLIP,MASTER',
         'PAD35|press|-|CLIP,MASTER', 'PAD35|press|SHIFT|CLIP,MASTER', 'PAD19|press|-|CLIP,MASTER', 'PAD19|press|SHIFT|CLIP,MASTER', 'PAD19..PAD20|press|DELETE|CLIP,MASTER',
         'PAD20|press|-|CLIP,MASTER', 'PAD20|press|SHIFT|CLIP,MASTER', 'Q1..Q8|turn|hold MUTATE / GEN|CLIP,MASTER',
@@ -553,12 +567,12 @@ def page_pads():
     c[3][4] = ('throw', 'LOOP\nMUTE')
     grid(s, gx[1], gy[1], cell, c, 'MASTER', [
         (None, 'the same pads as CLIP\'s columns 3-8; held = on; SHIFT: latch'),
-        (None, 'effect held + Q1 DEPTH, Q2 TIME; latched: hold its pad, turn (a tap lets go)'),
+        (None, 'Hold effect + Q1 DEPTH, Q2 TIME. Tap to release a latch.'),
         (None, 'JAM REC: record the set to the card; SHIFT: stop'),
-        (None, 'VIZ: the master out on pads, screen, OLEDs; jog: kind; any pad: back'),
+        (None, 'VIZ shows master out. Jog changes view, any pad exits.'),
         (None, 'RESAMPLE page: MUT = RESAMPLE, GEN = drop'),
         (None, 'LOOP IN (row 4): record the input, play, overdub a layer; SHIFT: export a cycle; DELETE: clear'),
-        (None, 'LOOP UNDO: the last layer off; SHIFT: back. LOOP MUTE: silent, in time'),
+        (None, 'LOOP UNDO removes a layer, SHIFT restores. MUTE keeps time.'),
         (None, 'GEN SONG: a generated song on the pads (part x section), SHAPE / HARMONY on the Q-Links; push keeps; UNDO reverts'),
         (None, 'XY: SHIFT + NAVIGATE (XYFX)'),
     ], ['PAD27|press|-|MASTER', 'PAD27|press|DELETE|MASTER', 'PAD27|press|SHIFT|MASTER', 'PAD28|press|-|MASTER',
@@ -592,15 +606,15 @@ def page_pads():
     c[3][3] = ('xy', 'X ->')
     c[0][0] = ('xy', 'Y\nhigh')
     grid(s, gx[3], gy[1], cell, c, 'XYFX (SHIFT + NAVIGATE)', [
-        (None, 'XY field on two master FX: X = filter, Y = delay send and feedback'),
-        (None, 'hold = momentary, tap = latch; tap it again: off'),
+        (None, 'X filter, Y delay. LEFT / RIGHT selects a layout.'),
+        (None, 'Tap latches, hold plays. SHIFT + KNOBS learns X, Y, done.'),
     ], ['PAD1..PAD64|press|-|XYFX'], W8)
 
     # MIXER
     c = [[('track', f'T{cc + 1}' if r == 0 else '') for cc in range(8)] for r in range(8)]
     grid(s, gx[0], gy[2], cell, c, 'MIXER', [
         (None, 'a column a track, a fader of the page: top = full'),
-        (None, 'KNOBS: LEVEL, PAN, SEND A, SEND B (Q-Links the same)'),
+        (None, 'KNOBS cycles LEVEL, PAN, SEND A-D and GROUP.'),
         ('SHIFT', 'row 1 recalls mute state 1-8; EDIT: store; DELETE: clear'),
     ], ['PAD1..PAD64|press|-|MIXER', 'PAD1..PAD8|press|SHIFT|MIXER', 'PAD1..PAD8|press|EDIT|MIXER', 'PAD1..PAD8|press|DELETE|MIXER'], W8)
 
@@ -610,26 +624,34 @@ def page_pads():
         c[0][i] = ('menu' if n else 'dark', n)
     c[1][0] = ('menu', 'proj\n1')
     c[7] = [('menu', n) for n in ['TRACK', 'SOUND', 'SAMPL', 'SONG', 'MSTR', 'PERF', 'REC', 'PROJ']]
-    grid(s, gx[1], gy[2] - 14, cell, c, 'MENU', [
-        (None, 'Top pads open the pages. Row 8 opens FIND.'),
+    grid(s, gx[1], gy[2], cell, c, 'MENU', [
+        (None, 'Top row: pages. Row 8: FIND. SET LIST Q1: ending.'),
         (None, 'Two taps on a project or set entry load it.'),
-        (None, 'AKAI MPC, DEMO, NEW, RECOVER: press again to confirm.'),
+        (None, 'Confirm MPC and RECOVER. NEW and DEMO ask if edited.'),
         (None, 'SETTINGS: row 2 selects sections. FIND: two taps go.'),
         ('COPY', '+ project adds it. DELETE + set entry removes it.'),
-        ('EDIT', '+ project: earlier saves. Jog selects, push opens unsaved.'),
+        ('EDIT', '+ project: saves. Push opens. SHIFT + push: Stage Edits.'),
     ], ['PAD1..PAD64|press|-|MENU', 'PAD1..PAD64|press|COPY|MENU', 'PAD1..PAD64|press|DELETE|MENU',
         'PAD9..PAD56|press|EDIT|MENU'], W8)
 
-    # Every mode
-    x = gx[2]
-    s.text(x, gy[2] - 8, 'Every mode', 13, True)
-    s.lines(x, gy[2] - 4, 660, [
-        ('HOLD', 'LAUNCH 4 / 5 (or ASSIGN A / B) + pad 1-8: that side plays stored scene 1-8 (SHIFT: now)'),
-        (None, 'Colour: hue = track or meaning; dim = has content, full = playing, pulse = queued, '
-               'fast flash = recording or warning. Red = recording and DELETE.'),
-        (None, 'A pad keeps its meaning while held: a mode change waits for the release.'),
-        (None, 'Firm hits send 127: the drum layout\'s rows set the velocity instead [A75].'),
-    ], 10.5)
+    x = gx[3]
+    s.text(x, 605, 'Every mode', 13, True)
+    end = s.lines(x, 609, W8, [
+        ('HOLD', 'LAUNCH 4/5 or ASSIGN A/B + pad 1-8 recalls a scene. SHIFT recalls now.'),
+        (None, 'Dim means content, bright plays, pulse queues, fast flash records or warns. Red marks REC and DELETE.'),
+        (None, 'Held pads keep their action until release. Firm hits send 127 except velocity rows [A75].'),
+    ], 9.4)
+    if end > gy[2] - 28:
+        OVERFLOW.append(f'Every mode ends at {end:.0f}')
+    y = gy[2] - 8
+    s.text(gx[2], y, 'The grammar (every mode)', 16, True)
+    y += 6
+    for a, b in GESTURES:
+        s.text(gx[2], y + 16, a, 11, True)
+        yy = s.lines(gx[2] + 240, y + 2, 410, [(None, b)], 11)
+        y = max(y + 18, yy) + 2
+    if y > H - 28:
+        OVERFLOW.append(f'gestures end at {y:.0f}, limit {H - 28}')
     footer(s, 'KERN STEP. Generated by docs/tools/cheatsheet.py from the control map (docs/cheatsheet/bindings.txt).')
     return s
 
@@ -646,7 +668,7 @@ QPAGES = [
                            'bank 2 (KNOBS), set-up: COMP WARMTH DLY-TIME DLY-FDBK REV-SIZE REV-TONE LOOP-MIX FX-GLIDE; '
                            'banks 3-8: the effect slots (right); then GROUPS (Q1-Q4 faders, touch Q5-Q8 mutes), GROUP INS 1-2']),
     ('MIXER', ['a knob a track of the bank; KNOBS: LEVEL, PAN, SEND A, SEND B, SEND C, SEND D, GROUP (none, G1-G4)']),
-    ('PERFORM (hold KNOBS + touch Q8; KNOBS: back)', ['MACRO 1-8, the same in every mode; SHIFT + KNOBS: the last touched '
+    ('PERFORM (hold KNOBS + touch Q8; KNOBS: back)', ['MACRO 1-8. Outside custom XY, SHIFT + KNOBS: the last touched '
                                                       'macro learns the next 4 knobs turned']),
     ('Note page (hold NOTE; SHIFT + NOTE or STEP SEQ: latched)', ['SCALE ROOT (the project key) OCTAVE VELOCITY PRESSURE SPEED PLAY LAYOUT (KEYS DRUMS CHORDS)',
                                                                   'SHIFT + STEP SEQ: Q5 = BARS (1 2 4 8 16, sets steps and speed)']),
@@ -717,7 +739,7 @@ def sim_keys():
 
 def page_pages():
     s = Svg()
-    header(s, 'Q-Link pages, gestures, live moves', 'what the 8 knobs address, and the grammar every mode shares.', 3)
+    header(s, 'Q-Link pages and live moves', 'Knob banks, performance shortcuts and simulator keys.', 3)
     y = 96
     s.text(20, y, 'Q-Link pages', 16, True)
     y += 4
@@ -727,22 +749,16 @@ def page_pages():
         for row in rows:
             y = s.lines(34, y + 1, 630, [(None, row)], 11)
         y += 5
-    y += 30
-    s.text(20, y, 'The grammar (every mode)', 16, True)
-    y += 6
-    for a, b in GESTURES:
-        s.text(20, y + 16, a, 11, True)
-        yy = s.lines(260, y + 2, 410, [(None, b)], 11)
-        y = max(y + 18, yy) + 3
-
+    if y > H - 28:
+        OVERFLOW.append(f'Q-Link pages end at {y:.0f}, limit {H - 28}')
     x = 720
     y = 96
     s.text(x, y, 'Live: where it is', 16, True)
     y += 6
     for a, b in LIVE:
-        s.text(x, y + 16, a, 11, True)
-        yy = s.lines(x + 200, y + 2, 460, [(None, b)], 11)
-        y = max(y + 18, yy) + 2
+        s.text(x, y + 13, a, 10.5, True)
+        yy = s.lines(x + 200, y, 460, [(None, b)], 10.5)
+        y = max(y + 14, yy) + 1
     y += 22
     s.text(x, y, 'Preset browser (SHIFT + LOAD)', 16, True)
     y = s.lines(x, y + 6, 660, [
@@ -780,6 +796,8 @@ def page_pages():
             k = k.replace('\\\\', '\\')
             s.text(x + col * 335, yy + 14, k, 10, True)
             yy = s.lines(x + col * 335 + 82, yy, 245, [(None, what)], 10)
+        if yy > H - 28:
+            OVERFLOW.append(f'desktop keys end at {yy:.0f}, limit {H - 28}')
     footer(s, 'KERN STEP. Generated by docs/tools/cheatsheet.py; Q-Link names from personalities/step/oled_pages.cpp and '
               'core/params.cpp, simulator keys from kern/vsurface/panel.cpp.')
     return s
@@ -813,7 +831,7 @@ GROUPS = [
 ]
 
 
-def write_markdown(keys):
+def markdown(keys):
     """docs/cheatsheet/bindings.md: the whole control map as tables, grouped by control."""
     done, out = set(), ['# KERN STEP control map', '',
                         'Every binding of `kern/personalities/step/bindings.cpp`, generated by `docs/tools/cheatsheet.py` from '
@@ -838,11 +856,15 @@ def write_markdown(keys):
         out += ['## Other', '', '| Controls | Trigger | With | Modes | Does |', '|---|---|---|---|---|']
         out += [f'| {keys[k][0]} | {keys[k][1]} | {keys[k][2]} | {keys[k][3]} | {keys[k][5]} |' for k in rest]
         out.append('')
-    with open(os.path.join(OUT, 'bindings.md'), 'w', encoding='utf-8') as f:
-        f.write('\n'.join(out))
+    return '\n'.join(out)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--build', type=Path)
+    args = parser.parse_args()
     keys = load_bindings()
     pages = [('kern-cheatsheet-1-panel.svg', page_panel()), ('kern-cheatsheet-2-pads.svg', page_pads()),
              ('kern-cheatsheet-3-pages.svg', page_pages())]
@@ -851,15 +873,11 @@ def main():
         print(p)
     print(f'cheat sheet: {len(keys)} bindings, {len(SHOWN)} shown, {len(IGNORED)} left out on purpose, '
           f'{len(problems)} problems')
-    if problems or '--check' in sys.argv:
-        return 1 if problems else 0
-    os.makedirs(OUT, exist_ok=True)
-    svgs = []
-    for name, svg in pages:
-        body = svg.render()
-        svgs.append(body)
-        with open(os.path.join(OUT, name), 'w', encoding='utf-8') as f:
-            f.write(body)
+    if problems:
+        return 1
+    files = {'bindings.md': markdown(keys)}
+    files.update((name, svg.render()) for name, svg in pages)
+    svgs = [files[name] for name, _ in pages]
     font = os.path.relpath(os.path.join(ROOT, 'kern', 'ui', 'assets', 'fonts'), OUT).replace(os.sep, '/')
     page_html = ('<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>KERN STEP cheat sheet</title><style>\n'
                  f'@font-face {{ font-family: Inter; font-weight: 400; src: url("{font}/Inter-Medium.ttf"); }}\n'
@@ -872,23 +890,81 @@ def main():
                  '</style></head><body>\n'
                  + '\n'.join('<div class="page">' + b.split('?>')[-1] + '</div>' for b in svgs)
                  + '</body></html>\n')
-    write_markdown(keys)
-    html_path = os.path.join(OUT, 'kern-cheatsheet.html')
-    with open(html_path, 'w', encoding='utf-8') as f:
-        f.write(page_html)
-    pdf = os.path.join(OUT, 'kern-cheatsheet.pdf')
-    js = ("const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();"
-          "const p=await b.newPage();await p.goto('file://'+process.argv[1]);await p.waitForTimeout(300);"
-          "await p.pdf({path:process.argv[2],format:'A4',landscape:true,printBackground:true,"
-          "margin:{top:'0',bottom:'0',left:'0',right:'0'}});await b.close();})()"
-          ".catch(e=>{console.error(e.message);process.exit(1);});")
+    files['kern-cheatsheet.html'] = page_html
+    source = Path(OUT)
+    pdf = source / 'kern-cheatsheet.pdf'
+    stamp = source / 'print.sha256'
+
+    # Chromium includes timestamps in PDFs. Check the last successful print against
+    # its actual inputs and bytes instead of comparing two separate print runs.
+    def receipt(document):
+        digest = hashlib.sha256(page_html.encode('utf-8'))
+        for face in ('Inter-Medium.ttf', 'Inter-Bold.ttf'):
+            digest.update((source / font / face).read_bytes())
+        digest.update(document.read_bytes())
+        return digest.hexdigest() + '\n'
+
+    if args.check or args.build:
+        for name, expected in files.items():
+            path = source / name
+            if not path.is_file() or path.read_text(encoding='utf-8') != expected:
+                print('stale', name, '- run make -C kern cheatsheet')
+                return 1
+        if not pdf.is_file() or not stamp.is_file() or stamp.read_text() != receipt(pdf):
+            print('missing or stale printable guide - run make -C kern cheatsheet')
+            return 1
+        if args.build:
+            dest = args.build.resolve()
+            dest.mkdir(parents=True, exist_ok=True)
+            if dest == source.resolve():
+                parser.error('choose a build directory outside the source guide')
+            for name, content in files.items():
+                if name.endswith('.html'):
+                    relative = os.path.relpath(source / font, dest).replace(os.sep, '/')
+                    content = content.replace(font + '/', relative + '/')
+                (dest / name).write_bytes(content.encode('utf-8'))
+            for path in (pdf, Path(DUMP)):
+                shutil.copyfile(path, dest / path.name)
+        return 0
+
+    # Render alongside the original so the relative font URLs work. Never publish
+    # a receipt for a failed print or overwrite the working PDF on browser failure.
+    js = """const { chromium } = require('playwright');
+    (async () => {
+      const browser = await chromium.launch({executablePath: process.env.KERN_CHROMIUM || undefined});
+      try {
+        const page = await browser.newPage();
+        await page.goto(process.argv[1]);
+        await page.evaluate(async () => {
+          for (const weight of [400, 700]) {
+            if (!(await document.fonts.load(weight + ' 16px Inter')).length) throw Error('missing Inter');
+          }
+          await document.fonts.ready;
+        });
+        await page.pdf({path: process.argv[2], preferCSSPageSize: true, printBackground: true});
+      } finally { await browser.close(); }
+    })().catch(e => { console.error(e.message); process.exit(1); });"""
+    with tempfile.NamedTemporaryFile(dir=source, suffix='.html', delete=False) as handle:
+        preview = Path(handle.name)
+        handle.write(page_html.encode('utf-8'))
+    rendered = preview.with_suffix('.pdf')
     try:
-        subprocess.run(['node', '-e', js, html_path, pdf], check=True, timeout=120)
-        print('wrote', os.path.relpath(pdf, ROOT))
-    except (OSError, subprocess.SubprocessError) as e:
-        print('PDF not written (needs Node with Playwright):', e)
-    for name, _ in pages:
-        print('wrote', os.path.relpath(os.path.join(OUT, name), ROOT))
+        subprocess.run(['node', '-e', js, preview.as_uri(), str(rendered)], check=True, timeout=120)
+        if not rendered.read_bytes().startswith(b'%PDF-'):
+            raise ValueError('invalid print output')
+        fingerprint = receipt(rendered)
+        for name, content in files.items():
+            (source / name).write_bytes(content.encode('utf-8'))
+        rendered.replace(pdf)
+        stamp.write_bytes(fingerprint.encode('ascii'))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print('PDF generation failed. Install Node, Playwright and Chromium.', error)
+        return 1
+    finally:
+        for path in (preview, rendered):
+            if path.exists():
+                path.unlink()
+    print('wrote', pdf)
     return 0
 
 

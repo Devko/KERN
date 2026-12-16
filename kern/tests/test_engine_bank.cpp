@@ -76,6 +76,69 @@ void test_arithmetic() {
     delete p;
 }
 
+void test_xy_live() {
+    Engine* e = make_engine(false);
+    view(*e);
+    const float orig = g_v->params[kParam].base;
+    const auto xy = [&](int op, int a) { e->command(cmd(Cmd::XyLayout, 0, 0, op, a, 1)); };
+    xy(0, 1);
+    xy(1, 1);
+    for (int i = 0; i < 8; ++i) e->command(cmd(Cmd::SetParam, i, 0, kParam, 0, 0, .91f));
+    view(*e);
+    CHECK(g_v->xy_learning == 1 && near(g_v->params[kParam].value, .91f));
+    CHECK(near(g_v->params[kParam].base, orig)); // preview must never enter a save
+    xy(1, 2);
+    e->command(cmd(Cmd::MasterNudge, 0, 0, kMFilter, 0, 1, .2f));
+    xy(1, 0);
+    view(*e);
+    CHECK(g_v->xy_slot == 1 && !g_v->xy_learning && g_v->xy_target[1][0].on);
+    CHECK(near(g_v->params[kParam].value, orig));
+    for (int i = 0; i < 8; ++i) CHECK(g_v->xy_target[0][i].on && g_v->xy_target[0][i].track == i);
+    e->command(cmd(Cmd::XyFx, 0, 0, 0, 1, 1000, 1.f));
+    view(*e);
+    CHECK(near(g_v->params[kParam].value, .91f) && near(g_v->master[kMFilter].value, .2f));
+    xy(2, 1);
+    e->command(cmd(Cmd::XyFx));
+    view(*e);
+    CHECK(g_v->xy_on && near(g_v->params[kParam].value, .91f));
+    xy(2, 0);
+    e->command(cmd(Cmd::XyFx));
+    view(*e);
+    CHECK(!g_v->xy_on && !near(g_v->params[kParam].value, orig));
+    run_blocks(*e, 64);
+    view(*e);
+    CHECK(near(g_v->params[kParam].value, orig));
+    xy(3, 0); xy(4, 0);
+    view(*e);
+    CHECK(g_v->xy_target[0][0].curve && g_v->xy_target[0][0].mode);
+    xy(6, 0);
+    view(*e);
+    CHECK(!g_v->xy_target[0][0].on);
+    const float prior_level = g_v->params[kPVolume].base;
+    xy(1, 1);
+    e->command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, .13f));
+    e->command(cmd(Cmd::NudgePan, 0, 0, 0, 0, 0, .1f));
+    e->command(cmd(Cmd::SetSend, 0, 0, 0, 2, 0, .32f));
+    e->command(cmd(Cmd::FxSet, 0, 0, kFxTgtSendD, 64));
+    xy(1, 0);
+    view(*e);
+    CHECK(near(g_v->params[kPVolume].base, prior_level));
+    CHECK(g_v->xy_target[0][0].on && g_v->xy_target[0][0].param == kPVolume);
+    CHECK(g_v->xy_target[0][1].on && g_v->xy_target[0][1].param == kPPan);
+    CHECK(g_v->xy_target[0][2].on && g_v->xy_target[0][2].param == kPChorus);
+    CHECK(g_v->xy_target[0][3].on && g_v->xy_target[0][3].param == kAddrs);
+    xy(1, 1);
+    e->command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, .88f));
+    view(*e);
+    CHECK(g_v->xy_replaced[0][0] && g_v->xy_replaced[3][0] && !g_v->xy_replaced[4][0]);
+    CHECK(near(g_v->xy_target[0][0].high, .88f));
+    xy(1, 3);
+    view(*e);
+    CHECK(!g_v->xy_replaced[0][0]);
+    CHECK(near(g_v->xy_target[0][0].high, .13f));
+    delete e;
+}
+
 void test_learn() {
     Engine* e = make_engine(false);
     view(*e);
@@ -288,6 +351,7 @@ void test_worst_case_fits() {
 
 int main() {
     test_arithmetic();
+    test_xy_live();
     test_learn();
     test_scenes();
     test_file();

@@ -164,7 +164,7 @@ void Engine::perform_reset_now() {
         repeat_pitch_ = false;
     }
     for (int t = 0; t < kMaxTracks; t++) roll_[t].on = false;   // the last hits keep their gates
-    xy_on_ = false;
+    xy_reset();
     resolve_dirty();   // the macros are resolve inputs; off the command path at the launch line
     ++perf_reset_seq_;
     toast("Perform reset");

@@ -257,6 +257,7 @@ int StepMap::collect_mods(Mod* out) const {
 
 void StepMap::on_view(const EngineView& v, uint64_t now) {
     view_ = v;
+    if (stage_history_) earlier_cursor_ = std::min<int>(earlier_cursor_, std::max(0, int(v.project_stage.count) - 1));
     if (settings_shown()) settings_on_view(now);   // SETTINGS asks for the readings (23)
     if (v.version >= 32) {   // 20: a new MUTATE / GEN draw flashes its pad
         if (v.vary_seq != vary_seq_seen_) vary_flash_t_ = now;
@@ -345,6 +346,29 @@ void StepMap::on_view(const EngineView& v, uint64_t now) {
 // ---------------------------------------------------------------- events
 
 void StepMap::on_event(const ControlEvent& e, uint64_t now) {
+    if (e.control == Control::ScreenHistory) {
+        if (peek_ != Mode::Menu || menu_page_ != 0 || e.kind != EventKind::Position || saver_) return;
+        const uint32_t gen = (uint32_t(e.pad2_) << 16) | uint16_t(e.value);
+        if (e.pad_ < kProjectListMax) {
+            if (gen == view_.proj_gen) menu_earlier_request(e.pad_);
+        } else if (e.pad_ == kHistoryStageTab) {
+            menu_stage_enter();
+        } else if (e.pad_ == kHistoryEarlierTab && stage_history_ && gen == view_.proj_gen && view_.proj_count) {
+            menu_earlier_request(std::min<int>(proj_cursor_, view_.proj_count - 1));
+        } else if (stage_history_ && gen == view_.project_stage.generation &&
+                   e.pad_ >= kHistoryStageOpen) {
+            const bool discard = e.pad_ >= kHistoryStageDiscard;
+            menu_stage_action(e.pad_ - (discard ? kHistoryStageDiscard : kHistoryStageOpen), discard, now);
+        } else if (!stage_history_ && menu_earlier_ready() && gen == view_.project_earlier.generation &&
+                   !view_.project_busy && !view_.proj_queued) {
+            const int row = int(e.pad_) - kHistoryEarlierOpen;
+            if (row < 0 || row >= kProjectEarlierMax || row >= view_.project_earlier.count) return;
+            if (earlier_cursor_ != row) proj_armed_ = 0;
+            earlier_cursor_ = row;
+            menu_push(now);
+        }
+        return;
+    }
     if (saver_gate(e, now)) return;   // UI35: the idle saver's wake, and kern-ui's ScreenTouch
     const Control c = e.control;
     if (e.kind == EventKind::Release) {
@@ -759,9 +783,8 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
     case Act::Panic: panic_latches(now); send(Cmd::Panic); break;   // SHIFT + STOP ALL: plays on (LV33)
     case Act::Record:
     case Act::Overdub:
-        // REC replaces the selected track for one cycle, then adds; OVERDUB adds. While recording,
-        // REC always punches out (it may already have turned into adding: a second REC never starts
-        // clearing again); OVERDUB turns replacing into adding, or punches out.
+        // REC uses the chosen mode and punches out on the next press. The OVERDUB action can
+        // switch a running replace pass into overdub.
         if (recording_ && (b.act == Act::Record || rec_mode_ != 1)) {
             recording_ = false;
             rec_mode_ = 0;
@@ -987,6 +1010,10 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         perform_ = true;
         break;
     case Act::MacroLearn:
+        if (view_.xy_learning || (peek_ == Mode::XyFx && view_.xy_slot)) {
+            send(Cmd::XyLayout, 0, 0, 1, (view_.xy_learning + 1) % 3);
+            break;
+        }
         if (view_.macro_learn >= 0) {
             send(Cmd::MacroLearn, 0, 0, 0, 0);   // done: the turns go back, the macro keeps them
             view_.macro_learn = -1;
@@ -1052,6 +1079,11 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
     case Act::Arrow:
     case Act::ArrowJump: {
         const bool jump = b.act == Act::ArrowJump;
+        if (!jump && peek_ == Mode::XyFx && (c == Control::Left || c == Control::Right)) {
+            xy_latched_ = false;
+            send(Cmd::XyLayout, 0, 0, 0, (view_.xy_slot + (c == Control::Left ? 3 : 1)) % 4);
+            break;
+        }
         const int last = banks() - 1;
         auto bank_to = [&](int nb, bool add_at_end) {
             if (nb > last && add_at_end) {
@@ -1377,6 +1409,10 @@ void StepMap::assign_flip(int t, bool solo) {
 }
 
 void StepMap::qlink_turn(Act a, int k, int detents, uint64_t now) {
+    if (a == Act::QlinkTurn && peek_ == Mode::Menu && menu_page_ == 4 && k == 0) {
+        menu_set_ending(detents);
+        return;
+    }
     knob_last_turn_[k] = now;
     const float d = knob_accel_[k].delta(detents, now, shift_);
     const KnobPage page = knob_page();

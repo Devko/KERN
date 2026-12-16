@@ -307,6 +307,16 @@ void test_storage_file() {
     CHECK(std::strcmp(r.v->setlist_name[0], "CHARLIE") == 0 && r.v->setlist_pos == 0 && r.v->setlist_next == 1);
     read_text(path, text, sizeof text);
     CHECK(std::strstr(text, "CHARLIE\nALPHA\nBRAVO\nBRAVO\n") != nullptr);
+    const uint32_t ending_gen = r.v->setlist_gen;
+    r.e->command(cmd(Cmd::SetListEnd, 0, 4, kSetEndFade, 3, int32_t(ending_gen)));
+    settle(*r.e, *r.st, *r.v);
+    CHECK(r.v->setlist_end[2] == kSetEndCut && r.v->setlist_end[3] == kSetEndFade && r.v->setlist_end_bars[3] == 4);
+    CHECK(r.v->setlist_pos == 0 && r.v->setlist_next == 1);
+    read_text(path, text, sizeof text);
+    CHECK(std::strstr(text, "BRAVO\nBRAVO\tFADE\t4\n"));
+    r.e->command(cmd(Cmd::SetListEnd, 0, 0, kSetEndRing, 2, int32_t(ending_gen)));
+    settle(*r.e, *r.st, *r.v);
+    CHECK(r.v->setlist_end[2] == kSetEndCut && r.v->setlist_end[3] == kSetEndFade);
     // A cut in the middle of the write: the file is the old list or the new one, never half.
     for (int step = 1; step <= 6; step++) {
         file_fault_inject(step);
@@ -335,6 +345,43 @@ void test_storage_file() {
 }
 
 // NEXT through a set, the preload, cancels, UNDO, the end, stopped, a restart.
+void test_outgoing_ending(bool ring, bool cancel) {
+    Rig r("/tmp/kern-ending-XXXXXX");
+    r.start(true);
+    r.save_as("ALPHA", 120.f);
+    r.save_as("BRAVO", 120.f);
+    char path[200];
+    r.path("setlist.txt", path, sizeof path);
+    write_text(path, ring ? "ALPHA\tRING\nBRAVO\n" : "ALPHA\tFADE\t2\nBRAVO\n");
+    Engine& e = *r.e;
+    e.command(cmd(Cmd::ProjectRescan));
+    settle(e, *r.st, *r.v);
+    r.open_now("ALPHA");
+    settle(e, *r.st, *r.v);
+    CHECK(r.v->setlist_end[0] == (ring ? kSetEndRing : kSetEndFade));
+    const auto start = e.frame();
+    e.command(cmd(Cmd::PlayFromTop));
+    run_blocks(e, 64);
+    e.command(cmd(Cmd::SetListNext));
+    const auto until = [&](unsigned frames) {
+        while (e.frame() - start < frames) run_blocks(e, 1);
+        r.view();
+    };
+    until(2 * 44100 + 2048);
+    CHECK(!std::strcmp(r.v->project_name, "ALPHA"));
+    if (!ring) CHECK(e.switch_gain() > .90f && e.switch_gain() < 1.f);
+    until(4 * 44100);
+    if (!ring) CHECK(e.switch_gain() > .48f && e.switch_gain() < .52f);
+    if (cancel) {
+        e.command(cmd(Cmd::ProjectCancel));
+        until(7 * 44100);
+        CHECK(!std::strcmp(r.v->project_name, "ALPHA") && e.switch_gain() == 1.f);
+    } else {
+        until(6 * 44100 + 4096);
+        CHECK(!std::strcmp(r.v->project_name, "BRAVO") && e.switch_gain() == 1.f);
+    }
+}
+
 void test_next() {
     Rig r("/tmp/kern-setlist-next-XXXXXX");
     r.start(true);
@@ -692,6 +739,9 @@ void test_memory() {
 int main() {
     test_parse();
     test_storage_file();
+    test_outgoing_ending(false, true);
+    test_outgoing_ending(false, false);
+    test_outgoing_ending(true, false);
     test_next();
     test_rescan();
     test_preload_samples();

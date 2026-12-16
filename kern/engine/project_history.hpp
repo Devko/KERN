@@ -15,6 +15,7 @@ struct File {
     char path[512];
     ProjectEarlierEntry details;
     uint64_t revision;
+    ProjectEarlierCue cue;
 };
 
 // Archive the saved file before replacing it. The list excludes the currently saved revision,

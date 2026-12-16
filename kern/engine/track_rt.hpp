@@ -68,6 +68,7 @@ struct TrackRt {
         uint32_t xfade_bits = 0;
         uint64_t lock_mask = 0;
         float lfo_bars = 0.0f;
+        float xy_send_d = 0.f;
         float v[kAddrs] = {};            // the values before the LFO and pressure (machine params, then the inserts' FX4b)
         float eff[kTrackParams] = {};    // param_quantize of v
         uint8_t byte[kTrackParams] = {};     // param_byte of v (knobs with a byte target)

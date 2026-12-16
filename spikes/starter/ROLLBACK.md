@@ -1,6 +1,7 @@
 # Starter rollback: how the stock Force comes back
 
-Written 2026-12-12 at the desk; **none of this has been run**. Each case says what happens, then the
+Written 2026-12-12 at the desk. Run on a device so far: the plain removal (`uninstall.sh`, dry run and `--apply`) on the
+owner's Force, 2026-12-16 [V:S44], and the way back by pulling the card; the other cases have not been run. Each case says what happens, then the
 steps. **[owner]** marks a step that needs the owner physically at the Force; every other step runs over SSH
 from the PC. Any step that writes to the eMMC (marked **[eMMC]**) needs the owner's explicit go-ahead first
 (CLAUDE.md, [HANDOVER §2](../../docs/concept/HANDOVER.md#2-the-owners-rules)).

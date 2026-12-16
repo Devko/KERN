@@ -4,7 +4,7 @@ PLAY | press | - | all | play | play / continue
 PLAY | press | SHIFT | all | play from top | play from top
 STOP | press | - | all | stop | stop; again while stopped: panic
 STOP | press | SHIFT | all | stop and reset | stop, notes off, to top
-REC | press | - | all | record | REC: replace a cycle, then add; again: out
+REC | press | - | all | record | REC: overdub by default; press again to stop
 REC | press | SHIFT | all | record settings | record settings: quantize, count-in, overdub, record to, length
 REC | press | DELETE | all | clear recorded moves | clear recorded moves: track locks, or MASTER / PERFORM lanes
 REC | press | COPY | all | capture what was played | CAPTURE: the notes just played (REC off) into the pattern
@@ -23,7 +23,7 @@ COPY | press | - | all | COPY | hold + source + dests: copy
 SELECT | press | - | all | SELECT | hold + target: select silently
 EDIT | press | - | all | editor | tap: editor on screen; hold + target: its settings
 KNOBS | press | - | all | Q-Link bank next | next Q-Link bank (PERFORM: back); hold + touch n: bank n, 8: PERFORM
-KNOBS | press | SHIFT | all | macro learn | PERFORM macro learns the next 4 knobs turned; again: done
+KNOBS | press | SHIFT | all | macro learn | custom XY: learn X, Y, done; otherwise macro learn (4 knobs)
 KNOBS | press | COPY | all | auto macros | AUTO MACROS: fill empty macros from the tracks' roles
 MENU | press | - | all | mode MENU | menu: projects (jog, push = load)
 MENU | press | SHIFT | all | next song in the set list | next song in the set list at the line; again: cancel
@@ -46,7 +46,7 @@ TRACK1..TRACK8 | press | SELECT | all | select track | select track
 TRACK1..TRACK8 | press | DELETE | all | clear track | clear track
 TRACK1..TRACK8 | press | COPY | all | copy track | copy track
 ASSIGNROW1..ASSIGNROW8 | press | - | all | mute/solo/arm/stop track | mute / solo / arm / clip stop
-UP..RIGHT | press | - | all | arrows | track bank, step window; keys: octave; CLIP: pattern bank; NAVIGATE: chain page, pattern bank
+UP..RIGHT | press | - | all | arrows | track bank, step window; keys: octave; CLIP: pattern bank; NAVIGATE: chain page, pattern bank; XYFX: layout
 UP..RIGHT | press | SHIFT | all | jump / add bank | first / last bank, window or page; add bank; keys: root
 JOG | turn | - | all | jog | select track; after a touch on the screen: that value
 JOG | turn | hold TAP | all | tempo (jog) | tempo

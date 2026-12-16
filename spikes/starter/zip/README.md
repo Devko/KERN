@@ -27,8 +27,7 @@ to `KERN` and `KERN-DATA`. Switch Developer mode **on** (MPC: Preferences > Enha
 card in the Force **while MPC runs**, and tap **YES** when MPC asks to run the card's autorun script. Nothing shows on
 the screen; wait a minute, power off, take the card out and read `KERN-INSTALL-LOG.txt` on the PC: its first line is
 `RESULT: INSTALLED` or `RESULT: NOT INSTALLED` with the reason. Then switch Developer mode **off**, put the card in
-and power on. The confirmation is your YES; the installer makes the same checks and refusals as below. **The write
-through the autorun has not been run on a device yet** (its dry run has).
+and power on. The confirmation is your YES; the installer makes the same checks and refusals as below. Tested on one Force (2026-12-16).
 
 ## Run it over ssh
 
@@ -77,7 +76,7 @@ tar -cf - -C kern-starter . | ssh root@<force-ip> \
 - **Pull the card.** The Force starts MPC. Writes nothing.
 - **Remove the starter:** Developer mode on, this folder on the card (or in `/tmp`) again, then
   `ssh root@<force-ip> "sh /media/KERN/kern-starter/uninstall.sh"` (dry run) and the same with `ssh -t` and `--apply`.
-  Check with `verify.sh`: expect NOT INSTALLED. **`uninstall.sh` has not been run on a device yet.** It refuses if
+  Check with `verify.sh`: expect NOT INSTALLED. It has run once on the author's Force. It refuses if
   anything it would remove differs from what was written; if it fails halfway, stop and read its output.
 - **Disable KERN, keep the starter:** delete `/data/kern/kern-boot.sh`. MPC then always starts.
 
@@ -95,7 +94,9 @@ tar -cf - -C kern-starter . | ssh root@<force-ip> \
 
 On the author's Force (MPC OS 3.10.1), 2026-12-12: `verify.sh`, the dry run, `--apply` and `verify.sh` again, with MPC
 running and no reboot, from a copy of this folder in `/tmp`; a reboot without the card (MPC came back); a boot with
-the card (KERN started, sound, pads and touch worked). **Not run on any device:** `uninstall.sh`, the install after an
-Akai update, any other firmware, and running the scripts from the card under `/media/KERN`.
+the card (KERN started, sound, pads and touch worked). On 2026-12-16: `uninstall.sh` (dry run and `--apply`), then the
+install through the card's `autorun.sh` with the scripts running from `/media/KERN`, then KERN booted from the card.
+**Not run on any device:** the install after an Akai update, any other firmware or unit, and a Windows PC with only
+the two zips.
 
 Questions and problems: <https://github.com/Devko/KERN>.

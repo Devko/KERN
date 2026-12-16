@@ -3,6 +3,7 @@
 #   make                         desktop, gcc: build/desktop-gcc/{kern-engine,kern-ui,kern-vsurface}
 #   make TOOLCHAIN=clang         same with clang
 #   make test                    host tests (kern/tests/test_*.cpp, one binary each), runs them
+#   make cheatsheet              refresh the tracked binding map and print guide (Node + Playwright)
 #   make run                     desktop: engine + ui + virtual surface through launch/kern-launch.sh
 #   make TARGET=force            armhf cross-build (needs tools/make-sysroot.sh and tools/build-sdl3-force.sh)
 #   make TARGET=force check-glibc   no GLIBC_ symbol newer than $(GLIBC_MAX), no unexpected NEEDED
@@ -339,6 +340,24 @@ TEST_SHARDS ?= test_werk_clicks=12 test_engine_clicks=6 test_surface_audit=4
 TEST_PLAN = for t in $(TEST_BINS); do n=1; for s in $(TEST_SHARDS); do \
 	  [ "$${s%%=*}" = "$$(basename $$t)" ] && n=$${s\#*=}; done; \
 	  i=0; while [ $$i -lt $$n ]; do echo "$$t $$i $$n"; i=$$((i+1)); done; done
+# The complete desktop checkout verifies the published guide and emits a fresh copy.
+# Card cross-builds and standalone kern/ source bundles need no browser or host test runner.
+ifeq ($(TARGET),desktop)
+ifneq ($(wildcard $(ROOT)/../docs/tools/cheatsheet.py),)
+.PHONY: cheatsheet guide-build guide-test
+all: guide-build
+test: guide-test
+guide-test: guide-build
+	$(Q)python3 "$(ROOT)/../docs/tools/test_cheatsheet.py"
+guide-build: $(BUILD)/tests/test_surface_binding_dump
+	$(Q)$<
+	$(Q)python3 "$(ROOT)/../docs/tools/cheatsheet.py" --build "$(BUILD)/cheatsheet"
+cheatsheet: $(BUILD)/tests/test_surface_binding_dump
+	$(Q)$< --write
+	$(Q)python3 "$(ROOT)/../docs/tools/cheatsheet.py"
+endif
+endif
+
 test: $(TEST_BINS) $(if $(filter desktop,$(TARGET)),test-update)
 	@$(TEST_PLAN) | xargs -P $(TEST_JOBS) -n 3 sh -c \
 	  'b=$$0; i=$$1; n=$$2; if [ $$n = 1 ]; then o=$$b; else o=$$b.$$i; fi; \

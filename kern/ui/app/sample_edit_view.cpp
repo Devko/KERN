@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "core/machines.hpp"
 #include "core/params.hpp"
 #include "core/sample_edit.hpp"
 #include "ui/app/app.hpp"
@@ -65,18 +66,44 @@ public:
     Rect apply() const { const Rect w = wave(); return {w.x + w.w * .75f, row_y(2) + 3 * U(), w.w * .25f, 7 * U()}; }
 
     // ------------------------------------------------------------------------------------------ state
-    static bool sampler(const EngineView& v) {
+    static MachineId selected_machine(const EngineView& v) {
         const int t = v.selected_track;
-        return t < v.track_count && t < kMaxTracks && v.tracks[t].machine == uint8_t(MachineId::Sampler);
+        return t < v.track_count && t < kMaxTracks ? MachineId(v.tracks[t].machine) : MachineId::Count;
+    }
+    static bool takes_edits(const EngineView& v) {
+        const MachineId machine = selected_machine(v);
+        return machine != MachineId::Count && machine != MachineId::Rack && machine_has(machine, kMachSampleMap);
+    }
+    static bool has_sample(const EngineView& v) {
+        return v.sample_track == v.selected_track && v.sample_nzones > 0 && v.sample_zone_loaded[0] && v.smp_frames > 0;
+    }
+    static SampleTrimStatus trim_status(const EngineView& v) {
+        if (v.sample_track != v.selected_track) return kSampleTrimNoSample;
+        return v.version >= 76 ? SampleTrimStatus(v.sample_trim_status) :
+               sample_trim_status(selected_machine(v), v.sample_nzones, v.params[kSampleTrimModeParam].base, has_sample(v));
+    }
+    const char* edit_unavailable(const EngineView& v) const {
+        if (cur_op(v) == int(SampleEditOp::Trim)) {
+            switch (trim_status(v)) {
+                case kSampleTrimMachine: return "TRIM NEEDS SAMPLER";
+                case kSampleTrimZones: return "TRIM NEEDS ONE ZONE";
+                case kSampleTrimSlice: return "CHOOSE ONE OR MULTI";
+                case kSampleTrimNoSample: return "NO SAMPLE LOADED";
+                case kSampleTrimReady: break;
+            }
+        }
+        if (!takes_edits(v)) return "SELECT A SAMPLE TRACK";
+        return has_sample(v) ? nullptr : "NO SAMPLE LOADED";
     }
     static int param_named(const EngineView& v, const char* name) {
         for (int i = 0; i < kTrackParams; ++i) if (!std::strcmp(v.params[i].name, name)) return i;
         return -1;
     }
-    // START and END as fractions of the file; false when the track has no such knobs.
+    // START and END appear only when the current operation can trim this sample.
     bool span(const EngineView& v, float& s, float& e) const {
+        if (cur_op(v) != int(SampleEditOp::Trim) || edit_unavailable(v)) return false;
         const int ps = param_named(v, "START"), pl = param_named(v, "LENGTH");
-        if (!sampler(v) || ps < 0 || pl < 0) return false;
+        if (ps < 0 || pl < 0) return false;
         s = std::clamp(v.params[ps].base, 0.f, 1.f);
         const float len = std::clamp(v.params[pl].base, 0.f, 1.f);
         e = s + len * (1.f - s);
@@ -154,11 +181,13 @@ public:
         }
         {
             const Rect a = apply();
-            g.legend(a.x + 2 * u, row_y(2) + u, "JOG PUSH", ink3());
+            const char* disabled = edit_unavailable(v);
+            g.legend(a.x + 2 * u, row_y(2) + u, disabled ? disabled : "JOG PUSH", ink3());
             g.ruled_cell(a.x, a.y, a.w, a.h);
             if (busy) g.pending(a.x + 1, a.y + 1, a.w - 2, a.h - 2);
-            else g.reversed(a.x + 1, a.y + 1, a.w - 1, a.h - 1);
-            g.text_cap(a.cx(), a.cy() - T.fs20 * T.cap_h * .5f, kSansBold, T.fs20, NVG_ALIGN_CENTER, busy ? amber() : hex(T.ink), busy ? "WORKING" : "APPLY");
+            else if (!disabled) g.reversed(a.x + 1, a.y + 1, a.w - 1, a.h - 1);
+            g.text_cap(a.cx(), a.cy() - T.fs20 * T.cap_h * .5f, kSansBold, T.fs20, NVG_ALIGN_CENTER,
+                       busy ? amber() : disabled ? ink4() : hex(T.ink), busy ? "WORKING" : "APPLY");
             if (apply_down_) g.hand(a.x + 2, a.y + 2, a.w - 4, a.h - 4, 1.f, 0, T.hand_arm, hex(T.light));
         }
         g.hrule(rect.x, rect.y + title_h() - 1, rect.w);
@@ -176,7 +205,7 @@ public:
             const float sec = float(v.smp_frames) / float(std::max<uint32_t>(1, v.smp_rate));
             std::snprintf(s, sizeof s, "T%d \xC2\xB7 %s \xC2\xB7 %.2f S \xC2\xB7 %.1f KHZ %s", t + 1, v.sample_zone_name[0], sec, float(v.smp_rate) / 1000.f,
                           v.smp_channels == 2 ? "STEREO" : "MONO");
-        } else if (!sampler(v)) {
+        } else if (!takes_edits(v)) {
             std::snprintf(s, sizeof s, "T%d TAKES NO SAMPLES", t + 1);
         } else {
             std::snprintf(s, sizeof s, "T%d \xC2\xB7 NO SAMPLE TO EDIT", t + 1);
@@ -194,7 +223,8 @@ public:
         g.ruled_cell(w.x, w.y, w.w, w.h);
         g.hrule(w.x, w.cy(), w.w, hex(T.rule_faint));
         if (!v.smp_frames) {
-            g.legend(w.cx(), w.cy() - u, sampler(v) ? "NO SAMPLE LOADED ON THIS TRACK" : "THE SELECTED TRACK IS NOT A SAMPLER", ink3(), NVG_ALIGN_CENTER);
+            const char* empty = takes_edits(v) ? "NO SAMPLE LOADED ON THIS TRACK" : "SELECT A SAMPLE TRACK";
+            g.legend(w.cx(), w.cy() - u, empty, ink3(), NVG_ALIGN_CENTER);
             return;
         }
         const float sec = float(v.smp_frames) / float(std::max<uint32_t>(1, v.smp_rate));
@@ -214,8 +244,10 @@ public:
         // The kept span: TRIM's START and END; elsewhere the whole file.
         float s0 = 0.f, e0 = 1.f;
         const bool has_span = span(v, s0, e0);
-        if (drag_ == 1) s0 = drag_v_;
-        if (drag_ == 2) e0 = drag_v_;
+        if (has_span && press_track_ == v.selected_track) {
+            if (drag_ == 1) s0 = drag_v_;
+            if (drag_ == 2) e0 = drag_v_;
+        }
         // The columns: three of four pixels, the lowest to the highest of the column; faint outside the span.
         nvgSave(vg);
         nvgScissor(vg, w.x, w.y, w.w, w.h);
@@ -276,7 +308,8 @@ public:
         const EngineView& v = f.m.ev;
         press_ = Press::None;
         apply_down_ = false;
-        if (const int h = handle_at(v, p.x, p.y)) {
+        press_track_ = v.selected_track;
+        if (const int h = v.sample_busy ? 0 : handle_at(v, p.x, p.y)) {
             press_ = Press::Handle;
             drag_ = h;
             float s = 0.f, e = 1.f;
@@ -291,7 +324,11 @@ public:
         for (int i = 0; i < steps; ++i) if (cell(1, i, steps).contains(p.x, p.y)) { press_ = Press::Amount; idx_ = i; return true; }
         if (op == int(SampleEditOp::Chop))
             for (int i = 0; i < kChopModes; ++i) if (chop_cell(i).contains(p.x, p.y)) { press_ = Press::Chop; idx_ = i; return true; }
-        if (apply().contains(p.x, p.y)) { press_ = Press::Apply; apply_down_ = true; return true; }
+        if (apply().contains(p.x, p.y) && !v.sample_busy && !edit_unavailable(v)) {
+            press_ = Press::Apply;
+            apply_down_ = true;
+            return true;
+        }
         return rect.contains(p.x, p.y);   // the sheet takes the touch: nothing under it is meant
     }
     void drag(Frame& f, Pointer& p) override {
@@ -312,7 +349,8 @@ public:
         const int h = drag_;
         drag_ = -1;
         if (what == Press::Handle) {
-            if (h < 1 || !p.moved) return;
+            if (h < 1 || !p.moved || v.selected_track != press_track_ || v.sample_busy ||
+                cur_op(v) != int(SampleEditOp::Trim) || edit_unavailable(v)) return;
             float s = start_, e = end_;
             (h == 1 ? s : e) = drag_v_;
             // START knob = s; LENGTH knob = how much of what is left after START the span covers.
@@ -331,7 +369,8 @@ public:
             if (idx_ < steps && cell(1, idx_, steps).contains(p.x, p.y)) f.act.cmd(Cmd::SampleEditSet, 0, 0, kEdAmount, idx_);
         } else if (what == Press::Chop) { if (chop_cell(idx_).contains(p.x, p.y)) f.act.cmd(Cmd::SampleEditSet, 0, 0, kEdChop, idx_); }
         else if (what == Press::Apply) {
-            if (apply().contains(p.x, p.y) && !v.sample_busy) f.act.cmd(Cmd::SampleEdit, v.selected_track, 0, 0, -1);
+            if (apply().contains(p.x, p.y) && v.selected_track == press_track_ && !v.sample_busy && !edit_unavailable(v))
+                f.act.cmd(Cmd::SampleEdit, v.selected_track, 0, 0, -1);
         }
     }
 
@@ -339,6 +378,7 @@ private:
     enum class Press { None, Handle, Op, Amount, Chop, Apply };
     Press press_ = Press::None;
     int idx_ = 0, drag_ = -1;
+    int press_track_ = -1;
     float drag_v_ = 0, start_ = 0, end_ = 1;
     bool apply_down_ = false;
 };

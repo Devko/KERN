@@ -60,6 +60,11 @@ inline bool read(const uint8_t* b, size_t n, Snapshot& s) {
     s.baseline = get(c + 26 + kProjectNameLen, 8);
     return s.identity != 0 && s.generation != 0 && (!s.name[0] || project_name_valid(s.name));
 }
+// Update a validated snapshot's display/restore name after an authenticated project rename.
+inline void rename_snapshot(uint8_t* b, size_t n, const char* name) {
+    std::memcpy(b + n - 8 - kChunk + 26, name, kProjectNameLen);
+    put(b + n - 12, checksum(b, n - 12), 4);
+}
 // Every explicit named save has a new revision, even if its musical bytes are unchanged.
 inline size_t append_revision(uint8_t* b, size_t n, size_t cap, uint64_t revision) {
     if (!revision || n < 8 || n + 16 >= cap || std::memcmp(b + n - 8, "END \0\0\0\0", 8)) return 0;

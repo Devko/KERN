@@ -32,6 +32,7 @@ public:
     void cmd(Cmd t, int track = 0, int step = 0, int param = 0, int a = 0, int b = 0, float f = 0);
     void send(const Command& c) { link_.send(c); }
     void control(Control c, EventKind k, int16_t v = 0) { link_.control(c, k, v); }
+    bool history(uint8_t row, uint32_t generation) { return link_.control(history_event(row, generation)); }
     void button(Control c) { control(c, EventKind::Press, 127); control(c, EventKind::Release); }
     void toast(const char* text);
     // Mute / solo from the screen on the project's grid (EngineView.launch_quantize), like the

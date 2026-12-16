@@ -54,7 +54,9 @@ void Engine::mix_reference_command(const Command& c) {
 void Engine::mix_reference_tick(int frames) {
     if (!mix_ref_ramping_) return;
     edited_ = true;
+    const bool freeze_current = freeze_edit_seq_ == edit_seq_;
     ++edit_seq_;   // an autosave copying during the ramp must retain its later values
+    if (freeze_current) freeze_edit_seq_ = edit_seq_;   // the ramp only touches post-cache controls
     resolve_dirty();   // the heard-parameter cache must follow every intermediate ramp value
     for (int t = 0; t < mix_ref_count_; ++t) {
         const uint64_t bit = uint64_t(1) << t;

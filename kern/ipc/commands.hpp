@@ -649,7 +649,12 @@ enum class Cmd : uint16_t {
     TrackFreeze,        // selected track: a=1 capture its current pattern, a=0 return to the instrument
     InputMonitor,       // param selects InputMonitorField, f is the value
     ProjectEarlier,     // a = project list index, b = project list generation
+    XyLayout,           // param 0 slot, 1 learn, 2 release, 3 curve, 4 mode, 5 endpoint, 6 remove
     ProjectEarlierOpen, // a = earlier save index, b = earlier save list generation
+    SetListEnd,        // a = set entry, b = list generation, param = SetEnd, step = fade bars
+    ProjectStageList,
+    ProjectStageOpen,    // a = stage row, b = stage list generation
+    ProjectStageDiscard,
 };
 enum InputMonitorField : int16_t {
     kInputMonitorLevel, kInputMonitorPan, kInputMonitorSendA, kInputMonitorSendB,

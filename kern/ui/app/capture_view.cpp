@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "core/machines.hpp"
 #include "ui/app/app.hpp"
 #include "ui/app/draw.hpp"
 #include "ui/app/theme.hpp"
@@ -131,6 +132,13 @@ public:
         g.legend(p.r() - 2 * u, p.y + u, "A TAKE INTO A SAMPLE", ink3(), NVG_ALIGN_RIGHT);
         // The state.
         const int st = v.rs_state;   // 0 idle, 1 armed, 2 recording, 3 saving
+        const bool active = st != 0, snapshot = active && v.version >= 76;
+        const bool loop = snapshot && (v.rs_take_flags & kResampleTakeLoop) != 0;
+        const bool ending = snapshot && (v.rs_take_flags & kResampleTakeEnding) != 0;
+        const int source = snapshot ? v.rs_take_source : v.rs_source;
+        const int start = snapshot ? v.rs_take_start : v.rs_start;
+        const int length = snapshot ? v.rs_take_length : v.rs_length;
+        const bool grid = snapshot ? (v.rs_take_flags & kResampleTakeGrid) != 0 : start == kResampleBar;
         const float y0 = p.y + 4 * u;
         const char* word = st == 1 ? "ARMED" : st == 2 ? "REC" : st == 3 ? "SAVING" : "READY";
         const NVGcolor wc = st == 1 ? amber() : st == 2 ? red() : ink();
@@ -138,28 +146,45 @@ public:
         else if (st == 1) g.pending(p.x + 2 * u, y0 + 2 * u, 4 * u, 4 * u, .8f);
         g.text_cap(p.x + 8 * u, y0 + u, kSansBold, T.fs52, NVG_ALIGN_LEFT, wc, word);
         char sub[96];
-        const int bars = kResampleBars[std::clamp<int>(v.rs_length, 0, kResampleLengths - 1)];
+        const int bars = loop ? 0 : kResampleBars[std::clamp<int>(length, 0, kResampleLengths - 1)];
         if (st == 2) {
-            if (bars) std::snprintf(sub, sizeof sub, "%.1f OF %d BARS  \xC2\xB7  RS-%03d", double(v.rs_bars_done), bars, v.rs_number);
-            else std::snprintf(sub, sizeof sub, "%.1f BARS  \xC2\xB7  PRESS TAKE TO END AT THE BAR LINE", double(v.rs_bars_done));
+            if (loop) std::snprintf(sub, sizeof sub, "EXPORTING ONE LOOP CYCLE");
+            else if (ending) std::snprintf(sub, sizeof sub, "%.1f BARS  \xC2\xB7  ENDING AT BAR LINE", double(v.rs_bars_done));
+            else if (bars) std::snprintf(sub, sizeof sub, "%.1f OF %d BARS  \xC2\xB7  RS-%03d", double(v.rs_bars_done), bars, v.rs_number);
+            else std::snprintf(sub, sizeof sub, "%.1f BARS  \xC2\xB7  FREE LENGTH", double(v.rs_bars_done));
         } else if (st == 1) {
-            std::snprintf(sub, sizeof sub, "%s", v.rs_start == kResampleBar ? "STARTS AT THE NEXT BAR LINE" : v.rs_start == kResampleNow ? "STARTS NOW" : "STARTS WHEN THE SIGNAL PASSES -36 dBFS");
+            const char* when = loop ? "STARTS AT THE LOOP BOUNDARY" : start == kResampleBar ?
+                               (v.playing ? "STARTS AT THE NEXT BAR LINE" : "STARTS WITH PLAY") :
+                               start == kResampleNow ? "STARTS NOW" : "STARTS WHEN THE SIGNAL PASSES -36 dBFS";
+            std::snprintf(sub, sizeof sub, "%s", when);
         } else if (st == 3) {
-            std::snprintf(sub, sizeof sub, "WRITING RS-%03d.WAV TO THE CARD", v.rs_number);
+            std::snprintf(sub, sizeof sub, "WRITING TAKE RS-%03d TO THE CARD", v.rs_number);
         } else {
             std::snprintf(sub, sizeof sub, "LAST: RS-%03d  \xC2\xB7  TAKE ARMS A NEW ONE", v.rs_number);
         }
         g.text_cap(p.x + 8 * u, y0 + 10 * u, kSansBold, T.fs16, NVG_ALIGN_LEFT, st ? ink2() : ink3(), sub);
-        if (st == 2 && bars) {   // the take on an engraved run
+        if (st == 2 && bars && !ending) {   // the take on an engraved run
             const float x = p.x + 2 * u, w = p.w - 4 * u, y = y0 + 14 * u;
             g.rect(x, y, w, T.rule_w, ink4());
             for (int b = 0; b <= bars; ++b) g.rect(Gfx::snap(x + w * float(b) / float(bars)), y - (b % 4 == 0 ? u : u * .5f), T.rule_w, b % 4 == 0 ? u : u * .5f, ink3());
             g.rect(x, y - 2, w * std::clamp(v.rs_bars_done / float(bars), 0.f, 1.f), 5, red());
         }
-        if (v.rs_dropped) g.legend(p.r() - 2 * u, y0 + 2 * u, "FRAMES LOST", red(), NVG_ALIGN_RIGHT);
+        if (active) {
+            char src[24], limits[48];
+            if (loop) std::snprintf(src, sizeof src, "LOOPER");
+            else if (source < kResampleTrack0) std::snprintf(src, sizeof src, "%s", source == kResampleInput ? "INPUT 1/2" : "MASTER");
+            else std::snprintf(src, sizeof src, "TRACK %d", source - kResampleTrack0 + 1);
+            if (loop) std::snprintf(limits, sizeof limits, "ONE CYCLE");
+            else if (bars) std::snprintf(limits, sizeof limits, "%s  \xC2\xB7  %d BAR%s",
+                                         resample_start_name(start), bars, bars == 1 ? "" : "S");
+            else std::snprintf(limits, sizeof limits, "%s  \xC2\xB7  FREE", resample_start_name(start));
+            g.legend(p.r() - 2 * u, y0 + u, src, ink2(), NVG_ALIGN_RIGHT);
+            g.legend(p.r() - 2 * u, y0 + 4 * u, limits, ink3(), NVG_ALIGN_RIGHT);
+            if (v.rs_dropped) g.legend(p.r() - 2 * u, y0 + 7 * u, "FRAMES LOST", red(), NVG_ALIGN_RIGHT);
+        }
         // SOURCE.
         const float ry0 = rs_row_y(p, 0);
-        row_legend(g, p, ry0, "SOURCE");
+        row_legend(g, p, ry0, active ? "NEXT SOURCE" : "SOURCE");
         {
             const bool trk = v.rs_source >= kResampleTrack0;
             const Rect a = cell(p, ry0, 0, 3), b = cell(p, ry0, 1, 3), c = cell(p, ry0, 2, 3);
@@ -179,13 +204,13 @@ public:
             }
         }
         // LENGTH and START.
-        row_legend(g, p, rs_row_y(p, 1), "LENGTH");
+        row_legend(g, p, rs_row_y(p, 1), active ? "NEXT LENGTH" : "LENGTH");
         for (int i = 0; i < kResampleLengths; ++i) {
             char nb[8];
             std::snprintf(nb, sizeof nb, i ? "%d" : "FREE", kResampleBars[i]);
             seg(g, cell(p, rs_row_y(p, 1), i, kResampleLengths), nb, v.rs_length == i);
         }
-        row_legend(g, p, rs_row_y(p, 2), "START");
+        row_legend(g, p, rs_row_y(p, 2), active ? "NEXT START" : "START");
         static const char* const kStart[kResampleStarts] = {"BAR LINE", "NOW", "LEVEL"};
         for (int i = 0; i < kResampleStarts; ++i) seg(g, cell(p, rs_row_y(p, 2), i, kResampleStarts), kStart[i], v.rs_start == i);
         // The input's peak on a dB scale.
@@ -209,18 +234,25 @@ public:
         {
             g.hrule(p.x, rs_row_y(p, 4), p.w, hex(T.rule_faint));
             const Rect t = rs_take(p), d = rs_drop(p);
-            const char* tl = st == 0 ? "TAKE" : st == 1 ? "CANCEL" : st == 2 ? (bars ? "STOP NOW" : "END AT THE BAR LINE") : "SAVING";
+            const char* tl = st == 0 ? "TAKE" : st == 1 ? "CANCEL" : st == 3 ? "SAVING" :
+                             grid && !ending && v.playing ? "END AT THE BAR LINE" : "STOP NOW";
             const bool lit = st == 2;
             if (lit) g.reversed(t.x, t.y, t.w, t.h); else g.ruled_cell(t.x, t.y, t.w, t.h);
             if (st == 2) g.rec_lamp(t.x + 3 * u, t.cy(), true, 1.f);
             g.text_cap(t.cx(), t.cy() - T.fs22 * T.cap_h * .5f, kSansBold, T.fs22, NVG_ALIGN_CENTER, lit ? hex(T.ink) : st == 1 ? amber() : ink(), tl);
             g.ruled_cell(d.x, d.y, d.w, d.h);
-            g.text_cap(d.cx(), d.cy() - T.fs22 * T.cap_h * .5f, kSansBold, T.fs22, NVG_ALIGN_CENTER, st ? ink2() : ink4(), "DROP");
-            const int tr = v.selected_track;
+            g.text_cap(d.cx(), d.cy() - T.fs22 * T.cap_h * .5f, kSansBold, T.fs22, NVG_ALIGN_CENTER, st == 1 || st == 2 ? ink2() : ink4(), "DROP");
+            const int tr = active ? v.rs_track : v.selected_track;
+            const bool valid_track = tr < v.track_count && tr < kMaxTracks;
+            const MachineId machine = valid_track ? MachineId(v.tracks[tr].machine) : MachineId::Count;
+            const bool assign = snapshot ? (v.rs_take_flags & kResampleTakeAssign) != 0 :
+                                valid_track && machine_has(machine, kMachSampleMap);
             char dest[64];
-            std::snprintf(dest, sizeof dest, "THE TAKE GOES TO %02d %s", tr + 1, tr < v.track_count ? v.tracks[tr].name : "");
+            std::snprintf(dest, sizeof dest, "%s  \xC2\xB7  T%02d %s", assign ? "ASSIGN TO" : "SAVE FILE ONLY",
+                          tr + 1, valid_track ? v.tracks[tr].name : "");
             g.legend(p.x + 2 * u, t.b() + 2 * u, dest, ink3());
-            g.legend(p.x + 2 * u, t.b() + 5 * u, "A SAMPLER, LOOP OR GRAIN TRACK TAKES IT AS ONE ZONE", ink4());
+            if (assign) g.legend(p.x + 2 * u, t.b() + 5 * u, machine == MachineId::Rack ?
+                                 "FIRST EMPTY PAD" : "ASSIGNS AS ONE ZONE", ink4());
         }
         if (down_ == kRsTake) { const Rect t = rs_take(p); g.hand(t.x, t.y, t.w, t.h, 1.f, -2, T.hand_arm, hex(T.light)); }
         const Rect bz = rs_freeze(p);
@@ -253,7 +285,12 @@ public:
         const EngineView& v = m.ev;
         const float u = U();
         g.legend(p.x + 2 * u, p.y + u, "INPUT LOOPER", ink2());
-        g.legend(p.r() - 2 * u, p.y + u, "INPUTS 1-2, A LAYER A CYCLE", ink3(), NVG_ALIGN_RIGHT);
+        const bool direct = (v.input_monitor_status & kInputMonitorLooperLive) != 0;
+        const bool paused = (v.input_monitor_status & kInputMonitorLooperPaused) != 0;
+        const char* monitor = direct ? (v.input_monitor_enabled ? "BOTH INPUT ROUTES LIVE" : "LOOPER DIRECT IS LIVE")
+                                     : paused ? "DIRECT PAUSED \xC2\xB7 SELECT MONITOR TO REARM"
+                                              : v.input_monitor_enabled ? "MIXER INPUT MONITOR IS LIVE" : "INPUTS 1-2, A LAYER A CYCLE";
+        g.legend(p.r() - 2 * u, p.y + u, monitor, direct || paused || v.input_monitor_enabled ? amber() : ink3(), NVG_ALIGN_RIGHT);
         const int st = v.il_state;   // 0 idle, 1 armed, 2 recording, 3 playing, 4 overdubbing
         const bool muted = v.il_flags & kInLoopFlagMuted, waiting = v.il_flags & kInLoopFlagWaiting, grid = v.il_flags & kInLoopFlagGrid;
         const char* word = st == 1 ? "ARMED" : st == 2 ? "REC" : st == 3 ? (waiting ? "WAITING" : muted ? "MUTED" : "PLAYING") : st == 4 ? "OVERDUB" : "IDLE";
@@ -334,7 +371,7 @@ public:
             std::snprintf(nb, sizeof nb, i ? "%d" : "FREE", kResampleBars[i]);
             seg(g, cell(p, lp_row_y(p, 0), i, kResampleLengths), nb, v.il_length == i);
         }
-        row_legend(g, p, lp_row_y(p, 1), "MONITOR");
+        row_legend(g, p, lp_row_y(p, 1), "DIRECT");
         for (int i = 0; i < kInLoopMonitors; ++i) seg(g, cell(p, lp_row_y(p, 1), i, kInLoopMonitors), inloop_monitor_name(i), v.il_monitor == i);
         row_legend(g, p, lp_row_y(p, 2), "LEVEL");
         {
@@ -402,8 +439,8 @@ public:
             }
         } else if (h >= kRsLength && h < kRsLength + kResampleLengths) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleLength, int16_t(h - kRsLength), 0);
         else if (h >= kRsStart && h < kRsStart + kResampleStarts) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleStart, int16_t(h - kRsStart), 0);
-        else if (h == kRsTake) f.act.cmd(Cmd::Resample, sel, 0, 0, v.rs_state == 2 ? 0 : 1, 0);
-        else if (h == kRsDrop) f.act.cmd(Cmd::Resample, sel, 0, 0, 2, 0);
+        else if (h == kRsTake && v.rs_state != 3) f.act.cmd(Cmd::Resample, v.rs_state ? v.rs_track : sel, 0, 0, 1);
+        else if (h == kRsDrop && (v.rs_state == 1 || v.rs_state == 2)) f.act.cmd(Cmd::Resample, v.rs_track, 0, 0, 2);
         else if (h == kRsFreeze) f.act.cmd(Cmd::TrackFreeze, sel, 0, 0, v.freeze_state == kFreezeIdle ? 1 : 0, 0);
         else if (h >= kLpPress && h <= kLpExport) {
             static const int kAct[6] = {kInLoopPress, kInLoopUndo, kInLoopRedo, kInLoopClear, kInLoopMute, kInLoopExport};

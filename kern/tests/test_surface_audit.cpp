@@ -462,10 +462,11 @@ int check_knob_targets(const std::vector<State>& states, bool verbose) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    bool do_sweep = false, all = false;
+    bool do_sweep = false, all = false, primary = false;
     std::string filter;
     for (int i = 1; i < argc; ++i) {
-        if (!std::strcmp(argv[i], "--sweep")) do_sweep = true;
+        if (!std::strcmp(argv[i], "--primary")) { primary = true; do_sweep = true; }
+        else if (!std::strcmp(argv[i], "--sweep")) do_sweep = true;
         else if (!std::strcmp(argv[i], "--all")) { do_sweep = true; all = true; }
         else filter = argv[i];
     }
@@ -473,7 +474,9 @@ int main(int argc, char** argv) {
     if (do_sweep) {
         const std::vector<Target> targets = make_targets();
         for (const State& s : states) {
+            if (primary && s.name != mode_name(s.mode)) continue;
             if (!filter.empty() && s.name.compare(0, filter.size(), filter) != 0) continue;
+            if (primary) std::printf("MODE %s, %zu controls, six modifier states\n", s.name.c_str(), targets.size());
             for (const Finding& f : sweep(s, targets))
                 if (f.noop && (f.bound || all))
                     std::printf("%s | %s%s%s | %s act=%d\n", f.state.c_str(), f.mod.c_str(), f.mod.empty() ? "" : "+",

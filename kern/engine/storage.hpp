@@ -56,6 +56,7 @@
 #include "jamrec.hpp"
 #include "project_history.hpp"
 #include "resample.hpp"
+#include "stage_edits.hpp"
 
 namespace kern {
 
@@ -143,6 +144,9 @@ private:
     project_history::File earlier_files_[kProjectEarlierMax]{};
     ProjectEarlierList earlier_{};
     uint8_t load_fallback_ = 0;
+    std::vector<stage_edits::File> stage_files_;
+    uint32_t stage_generation_ = 0;
+    void publish_stage(Engine& e);
     // Newest validated generation belonging to this activation, regardless of session count/time.
     // Copies the selected bytes into recover.kern for an offer, before scratch is reused.
     bool load_newest_autosave(Project& p, uint32_t& time, bool offer = false);
@@ -157,7 +161,8 @@ private:
     bool name_taken(const char* name) const;      // case-insensitive (exFAT)
     bool index_name(int index, uint32_t gen, char* out) const;
     void read_session();
-    void write_session();
+    bool write_session();
+    void resume_project_rename();
     // Rebuild and publish the list. quiet (a Rescan from a page opening): nothing changed on the
     // card, so nothing is published and the list's generation stays (no cascade, no cursor drift);
     // set_same: the set list was not changed by the same Rescan.
@@ -213,6 +218,8 @@ private:
     uint64_t recovery_floor_ = 0, offered_generation_ = 0;
     uint64_t recovery_baseline_ = 0;
     char recovery_name_[kProjectNameLen] = {};
+    char recovery_previous_[kProjectNameLen] = {}; // valid alias in this activation after a rename
+    char pending_rename_[kProjectNameLen] = {};     // target journaled before moving the open folder
     uint64_t offered_identity_ = 0;
     uint64_t offered_baseline_ = 0;
     bool exit_save_failed_ = false;

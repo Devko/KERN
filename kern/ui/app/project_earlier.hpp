@@ -8,6 +8,15 @@
 
 namespace kern::ui {
 
+// SAVE always writes the live project. DUPLICATE reads the selected file on the card,
+// even when the selected project is also open and has unsaved edits.
+inline void project_target(char* out, int size, const EngineView& v, int selected, bool duplicate) {
+    if (!duplicate) std::snprintf(out, size, "OPEN / %s", v.project_name[0] ? v.project_name : "UNTITLED");
+    else if (selected >= 0 && selected < v.proj_count)
+        std::snprintf(out, size, "ON CARD / %s", v.proj[selected].name);
+    else out[0] = 0;
+}
+
 inline void earlier_size(char* out, int size, uint32_t bytes) {
     if (bytes >= 1024u * 1024u) std::snprintf(out, size, "%.1f MiB", double(bytes) / (1024. * 1024.));
     else if (bytes >= 1024u) std::snprintf(out, size, "%.1f KiB", double(bytes) / 1024.);
@@ -16,7 +25,7 @@ inline void earlier_size(char* out, int size, uint32_t bytes) {
 inline void earlier_date(char* out, int size, uint32_t modified) {
     const time_t stamp = time_t(modified);
     tm local{};
-    if (!modified || !localtime_r(&stamp, &local) || !std::strftime(out, size, "%Y-%m-%d  %H:%M", &local))
+    if (!modified || !localtime_r(&stamp, &local) || !std::strftime(out, size, "%Y-%m-%d  %H:%M:%S", &local))
         std::snprintf(out, size, "DATE UNAVAILABLE");
 }
 

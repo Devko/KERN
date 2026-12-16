@@ -543,6 +543,7 @@ void test_load_at_the_line() {
     CHECK(v->proj_queued == 2 && v->proj_queued_bar == 1 && v->proj_queued_steps > 0.0f);
     CHECK(std::strcmp(v->toast, "SLOW at bar 2") == 0);
     CHECK(v->project_busy == 0 && std::strcmp(v->project_name, "FAST") == 0);
+    serve(*e, *st); // commit FAST's dirty snapshot while the queued load waits for the line
     // FAST plays on to the line, then SLOW from its top on the line.
     const double line = double(f0) + 16.0 * sf140;
     while (double(e->frame()) + Engine::kBlock < line - 2000.0) run_blocks(*e, 1);
@@ -618,6 +619,7 @@ void test_load_at_the_line() {
     CHECK(std::strstr(v->toast, "cancel it first") != nullptr);
     // STOP while it waits: it opens at once.
     e->command(cmd(Cmd::Stop));
+    serve(*e, *st);
     run_blocks(*e, 40);
     e->build_view(*v);
     CHECK(std::strcmp(v->project_name, "SLOW") == 0 && v->proj_queued == 0);
@@ -792,8 +794,13 @@ struct RecoveryRig {
     void open(const char* name) {
         e->build_view(*v);
         round_trip(*e, *st, cmd(Cmd::ProjectLoad, 0, 1, 0, find(*v, name), int32_t(v->proj_gen)), *v);
+        // A dirty switch may need its outgoing snapshot committed before starting the fade.
+        while (st->poll(*e)) {}
+        run_blocks(*e, 40);
         while (st->poll(*e)) {}
         run_blocks(*e, 2);
+        e->build_view(*v);
+        CHECK(std::strcmp(v->project_name, name) == 0);
     }
     void interval() { run_blocks(*e, int(Engine::kAutosaveFrames / Engine::kBlock) + 32); }
     void autosave(float bpm) {
@@ -823,6 +830,52 @@ struct RecoveryRig {
         }
     }
 };
+
+void test_update_checkpoint() {
+    for (int action : {int(settings::kUpdInstall), int(settings::kUpdPrev)}) {
+        RecoveryRig r;
+        r.save("SET", 105);
+        r.tempo(121);
+        auto begin = [&] {
+            SysInfo s{};
+            s.seq = 1;
+            s.upd_state = kUpdStaged;
+            s.upd_prev = 1;
+            r.e->publish_sysinfo(s);
+            r.e->build_view(*r.v);
+            r.e->command(cmd(Cmd::Setting, 0, 0, 0, action));
+            CHECK(!r.e->take_update_request());   // updater cannot write a boot request yet
+            run_blocks(*r.e, 5);
+        };
+        auto finish_write = [&] {
+            CHECK(r.st->poll(*r.e));
+            run_blocks(*r.e, 3);
+            r.e->build_view(*r.v);
+            CHECK(!r.e->update_restart_requested());
+        };
+        begin();
+        file_fault_inject(1);
+        finish_write();
+        CHECK(!r.e->take_update_request() && std::strstr(r.v->toast, "SAVE FAILED"));
+        const std::string tmp = std::string(r.dir) + "/session.cfg.tmp";
+        CHECK(::mkdir(tmp.c_str(), 0700) == 0);
+        begin();
+        finish_write();   // the project was written but its session was not
+        CHECK(!r.e->take_update_request() && std::strstr(r.v->toast, "SAVE FAILED"));
+        CHECK(::rmdir(tmp.c_str()) == 0);
+        begin();
+        r.tempo(123);   // a late edit must veto the old snapshot
+        finish_write();
+        CHECK(!r.e->take_update_request());
+        begin();
+        finish_write();
+        CHECK(r.e->take_update_request() == (action == settings::kUpdInstall ? settings::kUpdReqApply : settings::kUpdReqRollback));
+        r.tempo(133);
+        CHECK(r.e->project().bpm == 123);
+        r.boot(true);   // checkpoint already durable, without shutdown
+        CHECK(r.e->project().bpm == 123 && r.e->project_dirty());
+    }
+}
 
 void test_recovery_project_identity() {
     for (int fault = 1; fault <= 6; ++fault) {
@@ -1102,6 +1155,7 @@ void test_project_swap_ends_recording() {
 }  // namespace
 
 int main() {
+    test_update_checkpoint();
     test_recovery_saved_revision_publication();
     test_recovery_missing_saved_file();
     test_recovery_untitled_and_rotation_backup();

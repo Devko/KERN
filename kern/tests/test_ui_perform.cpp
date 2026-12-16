@@ -66,6 +66,19 @@ int main() {
         song_return::timing_text(e, when, sizeof when);
         UCHECK(!std::strcmp(when, "AT 2.1.3"));
         UCHECK(song_return::target(e) == &e.section[0]);   // HOLD keeps the repeating section.
+        e.proj_queued = 2;
+        e.proj_queued_steps = e.launch_steps;
+        std::strcpy(e.proj_queued_name, "B side");
+        song_return::target_text(e, target, sizeof target);
+        UCHECK(!std::strcmp(target, "NEXT PROJECT  B SIDE"));
+        song_return::timing_text(e, when, sizeof when);
+        UCHECK(!std::strcmp(when, "LOAD FIRST") && song_return::available(e));
+        e.proj_queued_steps += 16.f;
+        UCHECK(song_return::target(e) == &e.section[0]);
+        e.proj_queued = 1;
+        song_return::target_text(e, target, sizeof target);
+        UCHECK(!std::strcmp(target, "READING  B SIDE"));
+        e.proj_queued = 0;
         e.queued_pattern = 3;
         UCHECK(!song_return::target(e));                   // an explicit launch can move the song.
         e.queued_pattern = 255;

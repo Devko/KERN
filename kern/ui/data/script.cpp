@@ -18,6 +18,7 @@ constexpr const char* kButtons[] = {
     "screenstep",   // press screenstep N: N is the step (0..63), not a velocity
     "launch", "assigna", "assignb", "minus", "plus",   // kViewVersion 9 (CONTROL-MAP)
     "screentouch",   // kViewVersion 59 (UI35): the screen was touched; wakes the idle saver, never acts
+    "screenhistory",
 };
 static_assert(sizeof kButtons / sizeof kButtons[0] ==
               uint16_t(Control::kControlCount) - uint16_t(Control::Navigate));

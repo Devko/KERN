@@ -26,6 +26,21 @@ struct SetEnding {
     uint8_t bars = 0;
 };
 
+inline constexpr SetEnding kSetEndingChoices[] = {
+    {kSetEndCut, 0}, {kSetEndRing, 0}, {kSetEndFade, 1}, {kSetEndFade, 2}, {kSetEndFade, 4},
+};
+inline constexpr const char* kSetEndingLabels[] = {
+    "CUT", "RING", "FADE 1 BAR", "FADE 2 BARS", "FADE 4 BARS",
+};
+inline constexpr int kSetEndingChoiceCount = sizeof kSetEndingChoices / sizeof kSetEndingChoices[0];
+static_assert(sizeof kSetEndingLabels / sizeof kSetEndingLabels[0] == kSetEndingChoiceCount);
+
+inline constexpr int setlist_ending_choice(int mode, int bars) {
+    for (int i = 0; i < kSetEndingChoiceCount; ++i)
+        if (mode == kSetEndingChoices[i].mode && bars == kSetEndingChoices[i].bars) return i;
+    return 0;
+}
+
 struct SetList {
     uint8_t count = 0;
     char name[kSetListMax][kProjectNameLen] = {};

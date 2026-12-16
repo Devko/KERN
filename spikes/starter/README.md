@@ -8,8 +8,9 @@ the starter bullet and the exit "removing the starter leaves no trace".)
 **Status.** Written 2026-12-12 at the desk; syntax-checked with `sh -n` (Git Bash) and `dash -n` (WSL).
 **Installed** on the owner's Force the same day with the owner's go-ahead: `verify.sh`, the dry run, `--apply`
 and `verify.sh` again, MPC running, no reboot (log `docs/concept/probe/starter-2026-12-12.txt`, [V:S20]). Then
-one reboot without a KERN card: MPC started, the owner found it normal. The boot with a KERN card and
-`uninstall.sh` have not run. Paths, unit names and mounts come
+one reboot without a KERN card: MPC started, the owner found it normal. The boot with a KERN card worked, and on
+2026-12-16 `uninstall.sh` and the install through the card's autorun ran once each (`docs/concept/probe/autorun-install-2026-12-16.txt`,
+[V:S44]). Paths, unit names and mounts come
 from the probe ([V:S12]); everything about how the device reacts is open (below).
 
 ## Files
@@ -111,7 +112,7 @@ Where ADR-0007 or the docs leave a choice open, this spike made one, listed here
 8. **Untested firmware**: `install.sh` refuses it; at boot the ADR lets KERN start with a warning and the
    offer of MPC. `kern-boot.sh` passes `KERN_FW_UNTESTED=1`.
 9. **Confirmation**: the ADR says every install route waits for a confirmation. Over SSH that is a typed `yes`
-   (needs `ssh -t`); the Developer-mode `autorun.sh` route has no terminal [A58]: `install.sh --autorun` takes the owner's YES on MPC's screen as the confirmation, and `zip/autorun.sh` logs to the card (2026-12-16; the dry run through it ran on the Force, the write has not).
+   (needs `ssh -t`); the Developer-mode `autorun.sh` route has no terminal [A58]: `install.sh --autorun` takes the owner's YES on MPC's screen as the confirmation, and `zip/autorun.sh` logs to the card (2026-12-16; the dry run and the write through it ran on the Force, then KERN booted [V:S44]).
 10. **`systemctl --no-block start acvs`** in `kern-exit.sh`, where the ADR says `systemctl start acvs`: it
     may run inside a unit's stop, where waiting for the job could stall.
 11. **Remount to read-only can fail** (a file open for writing); the ADR is silent. The scripts warn, and a

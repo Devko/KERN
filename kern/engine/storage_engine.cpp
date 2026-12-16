@@ -3,6 +3,7 @@
 // takes the answers, and switches projects at a fade so a load never clicks. Nothing here
 // allocates, locks or touches a file.
 #include <cstring>
+#include <algorithm>
 
 #include "../core/projfile.hpp"
 #include "../core/song.hpp"
@@ -25,6 +26,7 @@ bool Engine::storage_push(const StorageRequest& r, int busy_kind) {
     busy_kind_ = uint8_t(busy_kind);
     switch (r.op) {   // these fill storage_: the previous project is no longer there for UNDO (D1)
         case StorageOp::Load: case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::ProjEarlierOpen: case StorageOp::Recover:
+        case StorageOp::StageOpen:
             alt_ = false;
             break;
         default: break;   // saves went through snapshot_to_storage, which says so itself
@@ -39,6 +41,7 @@ bool Engine::storage_free_for(StorageOp op) const {
         case StorageOp::Save: case StorageOp::Load: case StorageOp::Autosave: case StorageOp::ProjSave:
         case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::Recover: case StorageOp::Export:
         case StorageOp::ProjEarlierOpen:
+        case StorageOp::StageOpen:
         case StorageOp::ProjRename: return false;
         default: return true;
     }
@@ -61,6 +64,12 @@ void Engine::project_command(const Command& c) {
     }
     if (c.type == Cmd::ProjectCancel) {
         project_cancel(false);
+        return;
+    }
+    if (c.type == Cmd::ProjectStageList) {
+        StorageRequest r{};
+        r.op = StorageOp::StageList;
+        if (!to_storage.push(r)) toast("Storage busy, try again");
         return;
     }
     if (c.type == Cmd::ProjectRescan) {
@@ -141,6 +150,8 @@ void Engine::project_command(const Command& c) {
     case Cmd::ProjectDuplicate: r.op = StorageOp::ProjDuplicate; break;
     case Cmd::ProjectEarlier: r.op = StorageOp::ProjEarlier; kind = 0; break;
     case Cmd::ProjectEarlierOpen: r.op = StorageOp::ProjEarlierOpen; kind = 2; break;
+    case Cmd::ProjectStageOpen: r.op = StorageOp::StageOpen; kind = 2; break;
+    case Cmd::ProjectStageDiscard: r.op = StorageOp::StageDiscard; kind = 0; break;
     case Cmd::ProjectDelete: r.op = StorageOp::ProjDelete; std::memcpy(r.name, proj_name_, sizeof r.name); break;
     case Cmd::ProjectRename:
         r.op = StorageOp::ProjRename;
@@ -158,7 +169,9 @@ void Engine::project_command(const Command& c) {
         toast("%s waits for bar %u: cancel it first", pq_name_, unsigned(pq_line_ / uint64_t(bar16()) + 1));
         return;
     }
-    if (r.op == StorageOp::ProjSave) {
+    const bool renames_open = r.op == StorageOp::ProjRename && c.a >= 0 && c.a < list_.count &&
+        uint32_t(c.b) == list_.gen && std::strcmp(list_.e[c.a].name, proj_name_) == 0;
+    if (r.op == StorageOp::ProjSave || renames_open) {
         snapshot_to_storage(r, kind);   // pushes r when the copy is done (AU-5)
         return;
     }
@@ -180,6 +193,10 @@ void Engine::project_command(const Command& c) {
 }
 
 void Engine::project_result(const StorageResult& r) {
+    if (r.op == StorageOp::StageWrite) {
+        stage_result(r);
+        return;
+    }
     if (r.op == StorageOp::Preload || r.op == StorageOp::SetListEdit) {   // the set list (LV23): neither
         setlist_result(r);                                              // holds storage_ busy
         return;
@@ -188,7 +205,7 @@ void Engine::project_result(const StorageResult& r) {
     // A read that may have retired samples to make room (Storage::resolve_samples) may have taken
     // the preloaded song's: read it again (the samples it still has are found, not reloaded).
     if (r.ok && pl_state_ == 2 && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjEarlierOpen ||
-                                 r.op == StorageOp::Recover || r.op == StorageOp::Load))
+                                 r.op == StorageOp::StageOpen || r.op == StorageOp::Recover || r.op == StorageOp::Load))
         pl_state_ = 0;
     if (r.op == StorageOp::ProjLoad && pq_state_ == 1) {   // a load for the launch line (D1)
         const bool cancelled = pq_cancel_;
@@ -211,7 +228,8 @@ void Engine::project_result(const StorageResult& r) {
             return;
         }   // stopped while it was read: it opens now
     }
-    const bool switches = r.ok && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjEarlierOpen || r.op == StorageOp::ProjNew || r.op == StorageOp::Recover);
+    const bool switches = r.ok && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjEarlierOpen ||
+        r.op == StorageOp::ProjNew || r.op == StorageOp::Recover || r.op == StorageOp::StageOpen);
     if (switches) {   // the storage project holds the new one: swap at the fade's silence
         switch_result_ = r;
         switch_back_ = false;
@@ -228,7 +246,28 @@ void Engine::project_result(const StorageResult& r) {
         if (r.ok) project_earlier_ = r.earlier;
         else toast("Project list changed: try again");
         break;
+    case StorageOp::StageDiscard:
+        if (r.ok) toast("%s stage edits in Trash", name);
+        else if (r.err == StorageErr::Stale) toast("Stage list changed, try again");
+        else toast("Could not discard stage edits");
+        break;
     case StorageOp::Autosave:
+        if (upd_checkpoint_) {
+            const uint8_t req = upd_checkpoint_;
+            upd_checkpoint_ = 0;
+            if (!r.ok) {
+                edited_ = true;
+                autosave_at_ = frame_ + kAutosaveFrames;
+                toast("SAVE FAILED: UPDATE HELD, CHECK CARD");
+            } else if (autosave_seq_ != edit_seq_ || playing_ || recording_ || rs_phase_ || jam_seen_ || pq_state_ || sl_deferred_) {
+                toast("SESSION CHANGED: STOP AND RETRY UPDATE");
+            } else {
+                upd_committing_ = true;
+                upd_req_.store(req, std::memory_order_release);
+                toast("CHECKPOINT SAVED: RESTARTING KERN");
+            }
+            break;
+        }
         if (r.ok) {
             if (autosave_seq_ == edit_seq_) edited_ = false;
         } else {
@@ -260,7 +299,13 @@ void Engine::project_result(const StorageResult& r) {
         break;
     case StorageOp::ProjRename:
         if (r.ok) {
-            if (r.slot) std::memcpy(proj_name_, name, sizeof proj_name_);   // the open project, under its new name
+            if (r.slot) {
+                std::memcpy(proj_name_, name, sizeof proj_name_);
+                if (project_dirty()) {
+                    edited_ = true;
+                    autosave_at_ = frame_;   // include any edits made while the rename was writing
+                }
+            }
             toast("Renamed to %s", name);
         } else if (r.err == StorageErr::Exists) {
             toast("%s exists already", name);
@@ -277,10 +322,13 @@ void Engine::project_result(const StorageResult& r) {
         break;
     case StorageOp::ProjLoad:
     case StorageOp::ProjEarlierOpen:
+    case StorageOp::StageOpen:
     case StorageOp::ProjNew:
     case StorageOp::Recover:
-        if (r.err == StorageErr::Stale) toast("List changed, try again");
+        if (r.err == StorageErr::Stale && r.op == StorageOp::Recover) toast("Saved project changed: recovery closed");
+        else if (r.err == StorageErr::Stale) toast("List changed, try again");
         else if (r.op == StorageOp::ProjEarlierOpen) toast("Could not open earlier save");
+        else if (r.op == StorageOp::StageOpen) toast("Could not restore stage edits");
         else toast("Could not open %s", name[0] ? name : "the project");
         break;
     default: break;
@@ -296,6 +344,10 @@ void Engine::swap_in_storage() {
     char out_name[kProjectNameLen];
     std::memcpy(out_name, proj_name_, sizeof out_name);
     const bool out_dirty = project_dirty();
+    const bool stage_warn = out_dirty && stage_failed_ && stage_needed();
+    const bool stage_kept = out_dirty && stage_saved_ && stage_saved_revision_ == edit_seq_ && stage_needed();
+    stage_reset();
+    ringing_ = false;
     const uint32_t out_time = saved_time_;
     resolve_dirty();
     Project* old = live_;
@@ -333,6 +385,7 @@ void Engine::swap_in_storage() {
     scene_pending_ = -1;
     pick_side_ = pick_slot_ = -1;   // the PERFORM bank's state belongs to the old project
     learn_reset();
+    xy_reset();
     roll_panic();
     pressure_->reset();
     pend_mute_ = pend_solo_ = 0;
@@ -387,15 +440,18 @@ void Engine::swap_in_storage() {
     proj_name_[kProjectNameLen - 1] = 0;
     saved_seq_ = edit_seq_;
     saved_time_ = r.time;
-    dirty_forced_ = r.op == StorageOp::Recover || r.op == StorageOp::ProjEarlierOpen;
+    dirty_forced_ = r.op == StorageOp::Recover || r.op == StorageOp::ProjEarlierOpen || r.op == StorageOp::StageOpen;
     edited_ = dirty_forced_;
     opened_owed_ = true;   // only now does session.cfg name it (IO-4)
     push_opened();
     if (r.op == StorageOp::Recover) toast("Recovered %s", proj_name_[0] ? proj_name_ : "the autosave");
     else if (r.op == StorageOp::ProjEarlierOpen) toast("%s: restored, unsaved", proj_name_);
+    else if (r.op == StorageOp::StageOpen) toast("Restored stage edits: %s", r.tmpl);
     else if (r.op == StorageOp::ProjNew && r.flag == 2) toast("New from %s: %s", r.tmpl, proj_name_);
     else if (r.op == StorageOp::ProjNew) toast(r.flag == 1 ? "Demo opened as %s" : "New empty project %s", proj_name_);
     else toast("Loaded %s", proj_name_);
+    if (stage_warn) toast("Stage edits not kept: %s", out_name[0] ? out_name : "Untitled");
+    else if (stage_kept) toast("Kept stage edits: %s", out_name[0] ? out_name : "Untitled");
     if (r.earlier_fallback) earlier_save_warning(r.earlier_fallback);
     missing_samples_toast(r.missing_samples, r.missing_sample);
     missing_machines_toast(r.missing_tracks, r.missing_key);   // says more than "Loaded": it wins
@@ -452,8 +508,16 @@ void Engine::switch_tracks(int frames) {
     float g0 = switch_gain_, g1 = 1.0f;
     const float span = float(frames) / (kSwitchFadeS * rate_);
     switch (switch_state_) {
-        case 0: g0 = 1.0f; break;
-        case 1: g1 = g0 > span ? g0 - span : 0.0f; break;
+        case 0:
+            if (sl_wait_ && pq_state_ == 2 && ending_.mode == kSetEndFade && playing_ && stage_ready()) {
+                const double left = ticks_to_step(pq_line_);
+                g1 = float(std::clamp(left / (double(ending_.bars) * bar_ticks()), 0., 1.));
+                g1 = std::clamp(g1, std::max(0.f, g0 - span), std::min(1.f, g0 + span));
+            } else if (g0 < 1.f) g1 = std::min(1.f, g0 + span);
+            break;
+        case 1:
+            g1 = stage_ready() ? (g0 > span ? g0 - span : 0.0f) : (g0 + span < 1.f ? g0 + span : 1.f);
+            break;
         case 4: g0 = g1 = 0.0f; break;   // silent, the line not yet reached (project_queue_tick swaps)
         default: g1 = g0 + span < 1.0f ? g0 + span : 1.0f; break;
     }
@@ -465,12 +529,12 @@ void Engine::switch_tracks(int frames) {
 // line: the tracks wait there, silent, while the sends ring).
 void Engine::switch_fade(int frames) {
     (void)frames;
-    if (switch_state_ == 0) return;
+    if (switch_state_ == 0) { switch_gain_ = switch_next_; return; }
     const float g = switch_next_;
     switch_gain_ = g;
     if (switch_state_ == 4) return;
     if (switch_state_ == 1) {
-        if (g <= 0.0f) {
+        if (g <= 0.0f && stage_ready()) {
             if (pq_state_ == 3) {
                 switch_state_ = 4;
             } else {
@@ -544,7 +608,8 @@ uint64_t Engine::project_line() const {
     const bool following = (clk_mode_ & kClockFollow) != 0 && clock_arriving();
     const double room = glide_wanted(glide_, live_->bpm, pq_bpm_, following)
                             ? double(tempo_glide_bars(glide_)) * bar_ticks() - 96.0 : 0.0;
-    while (frames_to_step(line) < need || ticks_to_step(line) < room) line += g;
+    const double fade = sl_wait_ && ending_.mode == kSetEndFade ? double(ending_.bars) * bar_ticks() : 0.;
+    while (frames_to_step(line) < need || ticks_to_step(line) < std::max(room, fade)) line += g;
     return line;
 }
 
@@ -569,17 +634,45 @@ void Engine::project_queue_tick(int frames) {
     glide_tick();   // this block's tempo first: the line's distance below is at it (LV29)
     if (pq_state_ == 2) {
         if (!playing_) {   // stopped while it waited: now
+            if (!stage_ready()) return;
             pq_state_ = 3;
             switch_state_ = 1;
             return;
         }
         const uint64_t g = uint64_t(launch_quantize_steps() > 1 ? launch_quantize_steps() : 1);
         const uint64_t glide = uint64_t(tempo_glide_bars(glide_)) * uint64_t(bar16());   // TEMPO GLIDE's bars (LV29)
-        if (pq_line_ < song_step_ || pq_line_ > song_step_ + 2 * g + glide) {   // PLAY from the top
+        const uint64_t extra = sl_wait_ && ending_.mode == kSetEndFade ? uint64_t(ending_.bars) * bar16() : 0;
+        if (sl_wait_ && ending_.mode == kSetEndRing) {
+            if (!ringing_) {
+                if (frames_to_step(pq_line_) >= frames) return;
+                if (!stage_ready()) { pq_line_ += g; return; }
+                ringing_ = true;
+                ring_start_ = frame_;
+                all_notes(false);
+                freeze_clear(nullptr);
+                toast("RING: releasing tails");
+            }
+            const auto bar = uint64_t(bar16());
+            const bool cap = frame_ - ring_start_ >= uint64_t(4.f * rate_);
+            bool active = last_peak_ > .001f || frame_ - ring_start_ < uint64_t(.05f * rate_);
+            for (int t = 0; !active && t < live_->track_count; ++t) active = tr_[t].m->active();
+            if ((active && !cap) || !stage_ready()) return;
+            pq_line_ = (song_step_ / bar + 1) * bar;
+            while (frames_to_step(pq_line_) < double(kSwitchFadeS * rate_) + 3 * kBlock) pq_line_ += bar;
+            pq_state_ = 3;
+            switch_state_ = 1;
+            return;
+        }
+        if (pq_line_ < song_step_ || pq_line_ > song_step_ + 2 * g + glide + extra) {   // PLAY from the top
             pq_line_ = project_line();
             glide_plan();
         }
         if (frames_to_step(pq_line_) <= double(kSwitchFadeS * rate_) + 2.0 * kBlock) {
+            if (!stage_ready()) {
+                pq_line_ += g;
+                glide_plan();
+                return;
+            }
             pq_state_ = 3;
             switch_state_ = 1;
         }
@@ -588,6 +681,17 @@ void Engine::project_queue_tick(int frames) {
     if (pq_state_ != 3 || switch_state_ != 4) return;
     const double f = playing_ ? frames_to_step(pq_line_) : 0.0;
     if (f >= double(frames)) return;
+    if (!stage_ready()) {
+        // An edit landed during the fade. Restore the old track level and wait for its checkpoint.
+        if (playing_) {
+            switch_state_ = 2;
+            pq_state_ = 2;
+            pq_line_ = project_line();
+            glide_plan();
+        }
+        return;
+    }
+    const bool full_entry = sl_wait_ && ending_.mode == kSetEndFade;
     const bool on_line = playing_;
     glide_bpm_ = 0.0f;   // TEMPO GLIDE ends on the line: the new project's own tempo, which it reached
     swap_in_storage();   // its tempo from here
@@ -609,11 +713,16 @@ void Engine::project_queue_tick(int frames) {
     }
     pq_state_ = 0;
     pq_back_ = false;
-    switch_state_ = 2;
+    ringing_ = false;
+    if (full_entry) switch_gain_ = 1.f;
+    switch_state_ = full_entry ? 0 : 2;
 }
 
 void Engine::project_cancel(bool quiet) {
     if (pq_state_ == 0 || pq_cancel_) return;
+    ringing_ = false;
+    stage_failed_ = false;
+    stage_ignore_failure_ = stage_inflight_;
     const bool from_set = sl_wait_;   // LV23: the set list's change
     sl_wait_ = false;
     if (pq_state_ == 1) {   // still being read: the answer is dropped when it comes
@@ -701,6 +810,23 @@ void Engine::setlist_command(const Command& c) {
         r.gen = uint32_t(c.b);
         std::memcpy(r.name, sl_.list.name[c.a], sizeof r.name);   // checked there: the list may have changed
         break;
+    case Cmd::SetListEnd: {
+        if (c.a < 0 || c.a >= sl_.list.count || uint32_t(c.b) != sl_.gen) {
+            toast("Set list changed, try again");
+            return;
+        }
+        const SetEnding ending = setlist_ending(c.param, c.step);
+        if (ending.mode != c.param || ending.bars != c.step) return;
+        const SetEnding current = sl_.list.ending[c.a];
+        if (ending.mode == current.mode && ending.bars == current.bars) return;
+        r.flag = kSetEnding;
+        r.index = int16_t(c.a);
+        r.gen = uint32_t(c.b);
+        r.slot = ending.mode;
+        r.dirty = ending.bars;
+        std::memcpy(r.name, sl_.list.name[c.a], sizeof r.name);
+        break;
+    }
     case Cmd::SetListClear: r.flag = kSetClear; break;
     default: return;
     }
@@ -730,6 +856,10 @@ int Engine::setlist_next(int* skipped) const {
 
 void Engine::setlist_go(const Command& c) {
     const bool next = c.type == Cmd::SetListNext;
+    if (!next && c.b && uint32_t(c.b) != sl_.gen) {
+        toast("Set list changed, try again");
+        return;
+    }
     if (sl_deferred_) {   // a NEXT waiting for the card: again cancels it
         sl_deferred_ = false;
         toast("Set list cancelled");
@@ -770,6 +900,8 @@ void Engine::setlist_go(const Command& c) {
         sl_defer_ = c;
         sl_defer_.type = Cmd::SetListGo;
         sl_defer_.a = int16_t(e);
+        std::memcpy(sl_defer_name_, sl_.list.name[e], sizeof sl_defer_name_);
+        sl_defer_ending_ = sl_.list.ending[e];
         sl_deferred_ = true;
         toast("NEXT: %s after the card", sl_.list.name[e]);
         return;
@@ -781,7 +913,12 @@ void Engine::setlist_go(const Command& c) {
     char name[kProjectNameLen];
     std::memcpy(name, sl_.list.name[e], sizeof name);
     name[kProjectNameLen - 1] = 0;
-    const bool quantized = c.step != 1 && playing_ && launch_quantize_steps() > 0;
+    const int outgoing = setlist_at();
+    ending_ = {};
+    if (playing_ && c.step != 1 && outgoing >= 0 && outgoing < sl_.list.count &&
+        !std::strncmp(proj_name_, sl_.list.name[outgoing], kProjectNameLen))
+        ending_ = sl_.list.ending[outgoing];
+    const bool quantized = c.step != 1 && playing_ && (launch_quantize_steps() > 0 || ending_.mode != kSetEndCut);
     if (pl_state_ == 2 && std::strncmp(pl_name_, name, kProjectNameLen) == 0) {
         // Read ahead: no card read. The entry point of the preload, before project_wait.
         Project* held = storage_;
@@ -853,7 +990,12 @@ void Engine::setlist_tick() {
     if (sl_landed_ >= 0 && !opened_owed_ && sl_.opened == opened_sent_) sl_landed_ = -1;
     if (sl_deferred_ && !storage_busy_ && switch_state_ == 0) {
         sl_deferred_ = false;
-        setlist_go(sl_defer_);
+        const int row = sl_defer_.a;
+        if (row >= 0 && row < sl_.list.count && std::strcmp(sl_defer_name_, sl_.list.name[row]) == 0 &&
+            sl_defer_ending_.mode == sl_.list.ending[row].mode && sl_defer_ending_.bars == sl_.list.ending[row].bars) {
+            sl_defer_.b = int32_t(sl_.gen);
+            setlist_go(sl_defer_);
+        } else toast("Set list changed, try again");
     }
     // The preload: the next entry, whenever it is not in hand. Not while a change is under way or
     // the position is about to move (an Opened note the storage thread has not served).
@@ -903,6 +1045,7 @@ void Engine::setlist_result(const StorageResult& r) {
     case kSetAppend: toast("Added %s to the set, #%d", name, int(r.slot)); break;
     case kSetRemove: toast("%s out of the set", name); break;
     case kSetMove: toast("%s now #%d in the set", name, int(r.slot)); break;
+    case kSetEnding: toast("%s ending saved", name); break;
     case kSetClear: toast("Set list cleared"); break;
     default: break;
     }
@@ -910,6 +1053,10 @@ void Engine::setlist_result(const StorageResult& r) {
 
 void Engine::build_view_setlist(EngineView& v) {
     v.setlist_count = sl_.list.count;
+    for (int i = 0; i < v.setlist_count; ++i) {
+        v.setlist_end[i] = sl_.list.ending[i].mode;
+        v.setlist_end_bars[i] = sl_.list.ending[i].bars;
+    }
     v.setlist_gen = sl_.gen;
     v.setlist_missing = sl_.missing;
     std::memcpy(v.setlist_name, sl_.list.name, sizeof v.setlist_name);
@@ -1158,6 +1305,8 @@ void Engine::build_view_projects(EngineView& v) {
     v.proj_total = list_.total;
     v.proj_gen = list_.gen;
     v.project_earlier = project_earlier_;
+    if (project_stage_list.read(project_stage_tmp_, 2)) project_stage_ = project_stage_tmp_;
+    v.project_stage = project_stage_;
     v.recovery_time = list_.recovery_time;
     v.project_saved_time = saved_time_;
     v.tmpl_count = list_.tmpl_count;   // WM12

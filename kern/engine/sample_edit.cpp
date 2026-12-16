@@ -27,7 +27,7 @@ bool plays_samples(const Project& p, int t) {
 int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 // SAMPLER's START and LENGTH knobs (core/params.cpp kSampler: table entries 4 and 5, bytes 8 and 9).
-constexpr int kSamplerStart = 4, kSamplerLength = 5, kSamplerMode = 2;
+constexpr int kSamplerStart = 4, kSamplerLength = 5;
 
 }  // namespace
 
@@ -97,15 +97,14 @@ void Engine::sample_edit_command(const Command& c) {
     if (op == SampleEditOp::Trim) {
         // What the SAMPLER plays in ONE and MULTI (machines/sampler.cpp setup): START into the file,
         // then LENGTH of the rest. One zone only: START and LENGTH are the track's, not a zone's.
-        const MachineId mt = MachineId(p.tracks[t].machine);
-        if (mt != MachineId::Sampler) {
-            toast("TRIM: SAMPLER tracks only");
-            return;
-        }
         const Track& tr = p.tracks[t];
-        if (m.nzones != 1 || param_byte(param_def(mt, kSamplerMode), tr.params[kSamplerMode]) * 3 / 128 == 1) {
-            toast("TRIM: one zone, MODE ONE");
-            return;
+        const MachineId mt = MachineId(tr.machine);
+        switch (sample_trim_status(mt, m.nzones, tr.params[kSampleTrimModeParam], d->frames > 0)) {
+            case kSampleTrimMachine: toast("TRIM: SAMPLER tracks only"); return;
+            case kSampleTrimZones: toast("TRIM: one zone only"); return;
+            case kSampleTrimSlice: toast("TRIM: choose ONE or MULTI instead of SLICE"); return;
+            case kSampleTrimNoSample: toast("TRIM: no sample to edit"); return;
+            case kSampleTrimReady: break;
         }
         const int sb = param_byte(param_def(mt, kSamplerStart), tr.params[kSamplerStart]);
         const int lb = param_byte(param_def(mt, kSamplerLength), tr.params[kSamplerLength]);

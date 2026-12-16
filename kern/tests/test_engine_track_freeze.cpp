@@ -4,6 +4,7 @@
 
 #include "engine/machine_bank.hpp"
 #include "engine_check.hpp"
+#include "machines/buses.hpp"
 
 using namespace kern;
 using namespace kern::test;
@@ -105,6 +106,7 @@ void scope_and_invalidation() {
     e->command(cmd(Cmd::ClearStep, 0, 0));
     CHECK(state(*e) == kFreezeIdle);
     CHECK(!step_get(e->project(), 0, 0, 0).trig());
+    run_blocks(*e, 3);  // the short transition completes before the cache can be used again
 
     e->command(cmd(Cmd::SetMute, 0, 0, 0, 1));
     command_freeze(*e, true);
@@ -121,10 +123,124 @@ void scope_and_invalidation() {
     CHECK(state(*e) == kFreezeIdle);
     delete e;
 }
+
+Engine* repeat_kick() {
+    Engine* e = make_engine(false);
+    e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 240.f));
+    for (int step = 0; step < 16; step += 4) e->command(cmd(Cmd::SetStep, 0, step, 0, 1));
+    e->command(cmd(Cmd::PlayFromTop));
+    return e;
+}
+
+int duck_blocks(Engine& e, int count) {
+    int active = 0;
+    for (int i = 0; i < count; ++i) {
+        run_blocks(e, 1);
+        active += e.mixer().duck().active();
+    }
+    return active;
+}
+
+void sidechain_stays_in_time() {
+    Engine* e = repeat_kick();
+    const int live = duck_blocks(*e, 700);
+    CHECK(live > 450);
+    freeze_at_next_cycle(*e);
+    run_blocks(*e, 180);
+    CHECK(std::abs(duck_blocks(*e, 700) - live) <= 16);
+    CHECK(!e->machine_bank().track(0).kick.active());
+
+    e->command(cmd(Cmd::SetMute, 0, 0, 0, 1));
+    run_blocks(*e, 180);
+    CHECK(duck_blocks(*e, 700) == 0);
+    CHECK(state(*e) == kFreezePlaying);
+    e->command(cmd(Cmd::SetMute, 0));
+    run_blocks(*e, 180);
+    CHECK(std::abs(duck_blocks(*e, 700) - live) <= 16);
+    delete e;
+}
+
+void mixer_actions_and_queue_keep_freeze() {
+    Engine* e = repeat_kick();
+    e->command(cmd(Cmd::MixReference));
+    freeze_at_next_cycle(*e);
+    e->command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, .4f));
+    e->command(cmd(Cmd::MixReference, 0, 0, 0, 1));
+    run_blocks(*e, 64);
+    CHECK(state(*e) == kFreezePlaying);
+    e->command(cmd(Cmd::FxSet, 0, 0, kFxTgtSendD, 80));
+    run_blocks(*e, 1);
+    CHECK(e->project().tracks[0].send_d == 80);
+    CHECK(state(*e) == kFreezePlaying);
+
+    e->command(cmd(Cmd::QueuePattern, 0, 0, 0, 1));
+    run_blocks(*e, 1);
+    CHECK(e->project().pattern == 0 && state(*e) == kFreezePlaying);
+    e->command(cmd(Cmd::QueuePattern, 0, 0, 0, 1));   // cancel
+    run_blocks(*e, 700);
+    CHECK(e->project().pattern == 0 && state(*e) == kFreezePlaying);
+    e->command(cmd(Cmd::QueuePattern, 0, 0, 0, 1));
+    run_blocks(*e, 700);
+    CHECK(e->project().pattern == 1 && state(*e) == kFreezeIdle);
+    delete e;
+}
+
+void coupled_choke_declines_capture() {
+    Engine* e = make_engine(false);
+    Project* p = new Project(e->project());
+    p->choke_group[0] = p->choke_group[1] = 1;
+    e->set_project(*p);
+    delete p;
+    e->command(cmd(Cmd::PlayFromTop));
+    command_freeze(*e, true);
+    CHECK(state(*e) == kFreezeIdle);
+    static EngineView view;
+    e->build_view(view);
+    CHECK(std::strstr(view.toast, "choke") != nullptr);
+    command_freeze(*e, true, 2);   // The empty project has two hat tracks with group controls.
+    CHECK(state(*e) == kFreezeIdle);
+    e->build_view(view);
+    CHECK(std::strstr(view.toast, "choke") != nullptr);
+    delete e;
+}
+
+void thaw_smooths_the_audible_cut() {
+    Engine* e = repeat_kick();
+    freeze_at_next_cycle(*e);
+    float out[2 * Engine::kBlock];
+    bool checked = false;
+    for (int i = 0; i < 700; ++i) {
+        e->render(out, Engine::kBlock);
+        float prior = out[2 * Engine::kBlock - 2];
+        if (std::abs(prior) < .2f) continue;
+        float before = 0.0f;
+        for (int s = 2; s < 2 * Engine::kBlock; s += 2)
+            before = std::max(before, std::abs(out[s] - out[s - 2]));
+        if (before > .012f) continue;
+        command_freeze(*e, false);
+        float after = 0.0f;
+        for (int b = 0; b < 8; ++b) {
+            e->render(out, Engine::kBlock);
+            for (int s = 0; s < 2 * Engine::kBlock; s += 2) {
+                after = std::max(after, std::abs(out[s] - prior));
+                prior = out[s];
+            }
+        }
+        CHECK(after < before + .012f);
+        checked = true;
+        break;
+    }
+    CHECK(checked);
+    delete e;
+}
 } // namespace
 
 int main() {
     if (shard_take()) capture_preserves_source_and_bypasses_voices();
     if (shard_take()) scope_and_invalidation();
+    if (shard_take()) sidechain_stays_in_time();
+    if (shard_take()) mixer_actions_and_queue_keep_freeze();
+    if (shard_take()) coupled_choke_declines_capture();
+    if (shard_take()) thaw_smooths_the_audible_cut();
     return finish("test_engine_track_freeze");
 }

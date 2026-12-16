@@ -62,7 +62,7 @@ struct Row {
 // clang-format off
 constexpr Row kRows[] = {
     {Held::RecPage, kAll, "RECORD", "turn Q1-Q8" DOT "SHIFT + & closes", HintTone::Record, C::Rec, Trig::Press, Mod::Shift, Act::CountIn},
-    {Held::Erasing, kStep | kNote, "DELETE", "erasing the held note as the playhead passes", HintTone::Delete, kKey, Trig::Press, Mod::Delete, Act::RecErase},
+    {Held::Erasing, kStep | kNote, "DELETE", "erasing the shown target as the playhead passes", HintTone::Delete, kKey, Trig::Press, Mod::Delete, Act::RecErase},
     {Held::DeleteRec, kStep | kNote, "DELETE", "hold a key to erase that note as it passes", HintTone::Delete, kKey, Trig::Press, Mod::Delete, Act::RecErase},
     // DELETE armed (11 §4 item 2, D2): the target waits for its second press (MVP thread hook)
     {Held::DelPattern, kClip, "DELETE @", "press it again to clear", HintTone::Delete, C::Pad0, Trig::Press, Mod::Delete, Act::PatternClear},
@@ -389,7 +389,9 @@ void describe(Held h, const Ctx& c, char* arg, int acap, char* arg2, int a2cap, 
     }
     case Held::Armed: {
         static const char* a[4] = {"", "LOAD", "NEW PROJECT", "RECOVER"};
-        if (sv.proj_armed) std::snprintf(arg, size_t(acap), "%s", a[std::min<int>(sv.proj_armed, 3)]);
+        if (sv.project_stage_discard_armed) std::snprintf(arg, size_t(acap), "DISCARD STAGE");
+        else if (sv.project_earlier_confirm) std::snprintf(arg, size_t(acap), "%s", sv.project_stage_active ? "RESTORE STAGE" : "RESTORE SAVE");
+        else if (sv.proj_armed) std::snprintf(arg, size_t(acap), "%s", a[std::min<int>(sv.proj_armed, 3)]);
         else std::snprintf(arg, size_t(acap), "%s SLOT %d", sv.menu_armed < 8 ? "SAVE" : "LOAD", sv.menu_armed % 8 + 1);
         break;
     }
@@ -501,10 +503,10 @@ bool next_action(const SurfaceView& sv, const EngineView& ev, int held_step, int
     }
     if ((sv.peek == Mode::StepSeq || sv.peek == Mode::Note) && ev.playing && !ev.recording && !ev.count_in_left &&
         ev.track_count && ev.rec_track < ev.track_count && ev.trig_mask64[ev.rec_track]) {
-        std::snprintf(out.control, sizeof out.control, "REC %s", sv.rec_overdub ? "OVERDUB" : "REPLACE");
+        std::snprintf(out.control, sizeof out.control, "NEXT REC %s", sv.rec_overdub ? "OVERDUB" : "REPLACE");
         std::snprintf(out.text, sizeof out.text, "%02d %.12s / %d STEPS / SHIFT + REC SETTINGS", ev.rec_track + 1,
                       ev.tracks[ev.rec_track].name, ev.tracks[ev.rec_track].length);
-        out.tone = HintTone::Record;
+        out.tone = sv.rec_overdub ? HintTone::Hand : HintTone::Queue;
         return true;
     }
     return false;

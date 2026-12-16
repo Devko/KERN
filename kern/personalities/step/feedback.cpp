@@ -148,11 +148,16 @@ void StepMap::render(SurfaceOut& out, SurfaceView& sv, uint64_t now) {
     sv.menu_page = uint8_t(menu_page_);
     sv.proj_cursor = uint8_t(proj_cursor_);
     sv.proj_armed = uint8_t(proj_armed_);
-    if (peek_ == Mode::Menu && earlier_name_[0]) {
+    if (peek_ == Mode::Menu && menu_page_ == 0 && (earlier_name_[0] || stage_history_)) {
         sv.project_earlier_base = earlier_base_;
         sv.project_earlier_cursor = uint8_t(earlier_cursor_);
-        sv.project_earlier_confirm = menu_earlier_ready() && earlier_armed_gen_ == view_.project_earlier.generation &&
-                                     proj_armed_ == kArmEarlier + earlier_cursor_ && now - proj_armed_t_ < kArmS;
+        const bool armed = now - proj_armed_t_ < kArmS;
+        sv.project_stage_active = stage_history_;
+        sv.project_stage_discard_armed = stage_history_ && armed && earlier_armed_gen_ == view_.project_stage.generation &&
+                                         proj_armed_ == kArmStageDiscard + earlier_cursor_;
+        sv.project_earlier_confirm = armed && (stage_history_
+            ? earlier_armed_gen_ == view_.project_stage.generation && proj_armed_ == kArmStageOpen + earlier_cursor_
+            : menu_earlier_ready() && earlier_armed_gen_ == view_.project_earlier.generation && proj_armed_ == kArmEarlier + earlier_cursor_);
         std::memcpy(sv.project_earlier_name, earlier_name_, sizeof earlier_name_);
     }
     sv.setlist_cursor = uint8_t(set_cursor_);

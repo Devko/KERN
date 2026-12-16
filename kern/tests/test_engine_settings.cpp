@@ -390,9 +390,17 @@ void test_update() {
     e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kUpdGet));
     CHECK(e->take_update_request() == 0);   // already downloaded
     e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kUpdInstall));
-    CHECK(e->take_update_request() == settings::kUpdReqApply);
+    CHECK(e->take_update_request() == 0);   // waits for a successful storage checkpoint
     e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kUpdPrev));
-    CHECK(e->take_update_request() == settings::kUpdReqRollback);
+    CHECK(e->take_update_request() == 0);   // cannot overwrite a pending install
+    run_blocks(*e, 5);
+    StorageRequest pending{};
+    CHECK(e->to_storage.pop(pending) && pending.op == StorageOp::Autosave);
+    StorageResult failed{};
+    failed.op = StorageOp::Autosave;
+    CHECK(e->from_storage.push(failed));
+    run_blocks(*e, 1);
+    CHECK(e->take_update_request() == 0);
     publish(kUpdStaged, 1, 1);   // a run is going: nothing new starts
     e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kUpdCheck));
     CHECK(e->take_update_request() == 0);

@@ -131,6 +131,9 @@ public:
     static bool group_view_on(const Model& m) { return panel_look() && m.ev.version >= 59 && m.sv.peek == Mode::Mixer && m.sv.mixer_page == 6; }
     // RESAMPLE's page (SHIFT + MASTER: knob_page 11) shows CAPTURE in MASTER's place (capture_view.cpp).
     static bool capture_view_on(const Model& m) { return master_view_on(m) && m.ev.version >= 59 && m.sv.knob_page == 11; }
+    static bool reference_on(const Model& m) {
+        return panel_look() && m.ev.version >= 72 && !master_view_on(m) && !group_view_on(m);
+    }
     Rect strip(int i) const { return tracks_.col(i, 8, 8); }
     Rows rows() const {
         Rows r;
@@ -173,6 +176,7 @@ public:
     }
     void update(Frame& f) override {
         const Model& m = f.m;
+        if (!reference_on(m)) ref_panel_ = false;
         for (int i = 0; i < 8; ++i) {
             const int t = m.bank_first_track() + i;
             if (meter_[i].step(t < m.ev.track_count ? m.ev.tracks[t].meter : 0.f, f.dt)) f.keep_alive();
@@ -306,7 +310,7 @@ public:
             std::snprintf(txt, sizeof txt, "%d", int(d));
             g.text(sx, scale_y(d), kMono, T.fs10, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(d == 0 ? T.text2 : T.text3), txt);
         }
-        g.label(sx, rw.fader_b + 12, T.fs10, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.faint), "dB");
+        g.label(sx, rw.fader_b + 12, T.fs10, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.text3), "dB");
 
         // The recessed slots of every strip (pan bars, fader slots, meter tracks) and the scale
         // ticks, batched: one fill each instead of a few per strip.
@@ -361,7 +365,7 @@ public:
                     g.glow_rect(cx, s.y, cw, ch, T.r2, T.glow12, scale_alpha(tc, 0.25f + 0.6f * heat_k));
                 g.rrect(cx, s.y, cw, ch, T.r2, mix(tc, hex(T.light), 0.25f * heat_k));
             }
-            g.textf(s.r() - 12, s.y + 18, kMonoBold, T.fs10, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.faint), "%d", t + 1);
+            g.textf(s.r() - 12, s.y + 18, kMonoBold, T.fs10, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.text3), "%d", t + 1);
             g.text_fit(s.x + 14, s.y + 27, s.w - 40, kSansBold, T.fs18, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
                        hex(sel ? T.light : T.text), tv.name);
             g.label(s.x + 14, s.y + 47, T.fs10, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text3), machine_label(tv.machine));
@@ -702,6 +706,7 @@ public:
         if (over_master(m) && master_.contains(p.x, p.y)) f.act.cmd(Cmd::OverClear, 0, 0, kOverMaster);
     }
     bool press(Frame& f, Pointer& p) override {
+        ref_touch_[p.id] = -1;
         if (press_input_monitor(f, p)) return true;
         over_touch(f, p);
         if (panel_look()) return press_panel(f, p);
@@ -737,6 +742,7 @@ public:
         return tracks_.contains(p.x, p.y);
     }
     void drag(Frame& f, Pointer& p) override {
+        if (ref_touch_[p.id] >= 0) return;
         const int input = input_touch_[p.id];
         if (input >= 0) {
             if (input < kInputMonitorEnabled) set_input_control(f, p, input);
@@ -773,6 +779,15 @@ public:
         }
     }
     void release(Frame& f, Pointer& p) override {
+        const int reference = ref_touch_[p.id];
+        ref_touch_[p.id] = -1;
+        if (reference >= 0) {
+            if (p.moved || p.long_fired || reference != reference_at(f.m, p.x, p.y)) return;
+            if (reference == kRefOpen) ref_panel_ = true;
+            else if (reference == 4) ref_panel_ = false;
+            else if (reference < 4) f.act.cmd(Cmd::MixReference, f.m.ev.selected_track, 0, 0, reference);
+            return;
+        }
         const int input = input_touch_[p.id];
         input_touch_[p.id] = -1;
         if (input >= 0) {
@@ -820,7 +835,7 @@ public:
         }
     }
     void long_press(Frame& f, Pointer& p) override {
-        if (input_touch_[p.id] >= 0) return;
+        if (input_touch_[p.id] >= 0 || ref_touch_[p.id] >= 0) return;
         // Long press on a strip's name: rename the track (24-track-names.md, the pattern sheet's keys).
         if (!p.moved && drag_[p.id].strip < 0 && !drags_.target(p.id)) {
             for (int k = 0; k < 8; ++k) {
@@ -848,9 +863,16 @@ public:
         const Rect r = p_master();
         return {r.x + 12, r.y + 144 + i * 56.f, r.w - 24, 48};
     }
-    bool reference_head(float x, float y) const {
+    static constexpr int kRefOpen = 5, kRefBlank = 6;
+    int reference_at(const Model& m, float x, float y) const {
+        if (!reference_on(m)) return -1;
         const Rect r = p_master();
-        return r.contains(x, y) && y < r.y + T.mix_id_h;
+        if (!r.contains(x, y)) return -1;
+        if (ref_panel_) {
+            for (int i = 0; i < 5; ++i) if (ref_button(i).contains(x, y)) return i;
+            return kRefBlank;
+        }
+        return x < r.x + r.w * .43f && y < r.y + T.mix_id_h ? kRefOpen : -1;
     }
     static constexpr int kInputOpen = kInputMonitorEnabled + 1, kInputClose = kInputOpen + 1, kInputBlank = kInputClose + 1;
     Rect input_column() const { return panel_look() ? p_master() : master_; }
@@ -887,7 +909,7 @@ public:
         touch = -1;
         if (f.m.ev.version < 73 || !input_column().contains(p.x, p.y)) return false;
         if (!input_panel_) {
-            if (ref_panel_ || !input_entry().contains(p.x, p.y)) return false;
+            if ((reference_on(f.m) && ref_panel_) || !input_entry().contains(p.x, p.y)) return false;
             touch = kInputOpen;
             return true;
         }
@@ -906,11 +928,16 @@ public:
         if (f.m.ev.version < 73) return;
         Gfx& g = f.g;
         const Rect r = input_entry();
+        const auto& v = f.m.ev;
+        const bool looper = (v.input_monitor_status & kInputMonitorLooperLive) != 0;
+        const bool mixer = v.input_monitor_enabled != 0;
         g.frame(r.x, r.y, r.w, r.h, T.rule_w, hex(T.rule));
         g.text(r.cx(), r.y + (panel_look() ? 14.f : 13.f), kSansSemi, T.fs15, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
                hex(T.text), "INPUT 1/2");
-        g.text(r.cx(), r.b() - 10, kLegend, T.fs_legend, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
-               hex(f.m.ev.input_monitor_enabled ? T.queue : T.text3), f.m.ev.input_monitor_enabled ? "MONITOR ON" : "MONITOR OFF");
+        const char* status = looper ? (mixer ? "BOTH MONITORS" : "LOOPER LIVE")
+                                    : mixer ? "MIXER LIVE" : v.rs_input ? "MONITOR OFF" : "NO INPUT";
+        g.text_fit(r.cx(), r.b() - 10, r.w - 8, kLegend, T.fs_legend, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
+                   hex(looper || mixer ? T.queue : T.text3), status);
     }
     void draw_input_monitor(Frame& f) {
         if (!input_panel_ || f.m.ev.version < 73) return;
@@ -934,7 +961,12 @@ public:
         g.rect(x, r.y + 88, right - x, 5, hex(T.field));
         const float peak = std::clamp((peak_db(v.rs_in_peak) + 60.f) / 60.f, 0.f, 1.f);
         g.rect(x, r.y + 88, (right - x) * peak, 5, hex(peak > .98f ? T.rec : T.text2));
-        button(input_toggle(), v.input_monitor_enabled ? "MUTE MONITOR" : "ENABLE MONITOR",
+        if (v.input_monitor_status & kInputMonitorLooperLive) {
+            g.legend(x, r.y + 101, v.input_monitor_enabled ? "BOTH INPUT ROUTES LIVE" : "LOOPER DIRECT IS LIVE", hex(T.queue));
+        } else if (v.input_monitor_status & kInputMonitorLooperPaused) {
+            g.legend(x, r.y + 101, "LOOPER DIRECT PAUSED", hex(T.text2));
+        }
+        button(input_toggle(), v.input_monitor_enabled ? "MUTE MIXER MONITOR" : "ENABLE MIXER MONITOR",
                hex(v.input_monitor_enabled ? T.queue : v.rs_input ? T.text : T.text3));
         const char* const names[] = {"LEVEL", "PAN", "SEND A", "SEND B", "SEND C", "SEND D"};
         for (int field = 0; field < kInputMonitorEnabled; ++field) {
@@ -957,7 +989,7 @@ public:
         }
     }
     void draw_reference(Frame& f) {
-        if (!ref_panel_) return;
+        if (!ref_panel_ || !reference_on(f.m)) return;
         Gfx& g = f.g;
         const Rect r = p_master();
         g.rect(r.x + 1, r.y, r.w - 1, r.h, hex(T.bg));
@@ -1298,7 +1330,7 @@ public:
         {
             const float base = r.y + 2 * U + T.fs22 * T.cap_h;
             g.text(lx, base, kSansBold, T.fs22, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, hex(T.text), "MASTER BUS");
-            g.legend(lx, base + U + 2, "FADER REFERENCE", hex(T.queue));
+            if (reference_on(m)) g.legend(lx, base + U + 2, "FADER REFERENCE", hex(T.queue));
             const float hold = std::max(mm_[0].hold, mm_[1].hold);
             db_text(txt, sizeof txt, peak_db(hold));
             const float uw = g.measure(kLegend, T.fs_legend, "dB");
@@ -1490,7 +1522,9 @@ public:
     // follows the finger across, or like a knob up / down; a send like a knob); LEVEL with the
     // readout: the fader (the cap stays under the finger); M / S; a master cell drags like its knob.
     bool press_panel(Frame& f, Pointer& p) {
-        if (reference_head(p.x, p.y) || (ref_panel_ && p_master().contains(p.x, p.y))) {
+        const int reference = reference_at(f.m, p.x, p.y);
+        if (reference >= 0) {
+            ref_touch_[p.id] = reference;
             drag_[p.id] = {};
             ret_down_[p.id & 7] = -1;
             return true;
@@ -1539,14 +1573,6 @@ public:
         return p_master().contains(p.x, p.y);
     }
     void release_panel(Frame& f, Pointer& p) {
-        if (ref_panel_ && p_master().contains(p.x, p.y)) {
-            for (int i = 0; i < 5; ++i) if (ref_button(i).contains(p.x, p.y)) {
-                if (i == 4) ref_panel_ = false;
-                else f.act.cmd(Cmd::MixReference, f.m.ev.selected_track, 0, 0, i == 0 ? 0 : i == 1 ? 1 : i == 2 ? 2 : 3);
-            }
-            return;
-        }
-        if (reference_head(p.x, p.y)) { ref_panel_ = true; return; }
         const int rd = ret_down_[p.id & 7];
         ret_down_[p.id & 7] = -1;
         if (rd >= 0) {   // FX5: a tap on a return's line opens its type sheet
@@ -1575,6 +1601,7 @@ private:
     Spring label_y_{0, T.sp_band}, level_k_{0, T.sp_ui}, spot_k_{0, T.sp_ui}, spot_x_{0, T.sp_band};
     PerPointer<Drag> drag_;
     PerPointer<int> input_touch_{-1};
+    PerPointer<int> ref_touch_{-1};
     ValueDrags drags_;   // the master rings
     DoubleTap taps_;
     HandFrame hand_;

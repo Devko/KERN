@@ -2,6 +2,7 @@
 #define main project_tests_main
 #include "test_engine_projects.cpp"
 #undef main
+#include "engine/stage_edits.hpp"
 
 namespace {
 
@@ -42,6 +43,11 @@ void test_history_and_restore() {
     list(r, "GIG");
     CHECK(r.v->project_earlier.count == 5);
     CHECK(r.v->project_earlier.entry[4].bytes > 0);
+    // Rapid saves may share their timestamp. Read the stored tempo, not the live 97 BPM.
+    for (int i = 0; i < 5; ++i) {
+        CHECK(r.v->project_earlier.cue[i].bpm == 96.f - i);
+        CHECK(r.v->project_earlier.cue[i].pattern == 0);
+    }
     const auto gen = r.v->project_earlier.generation;
     round_trip(*r.e, *r.st, cmd(Cmd::ProjectEarlierOpen, 0, 0, 0, 4, int32_t(gen)), *r.v);
     CHECK(r.e->project().bpm == 92.0f);   // newest five previous saves are 96 through 92
@@ -141,11 +147,196 @@ void test_history_follows_rename() {
     CHECK(r.e->project().bpm == 90.0f);
 }
 
+void test_dirty_rename_recovers() {
+    for (bool pending : {false, true}) {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
+        r.autosave(111.0f);
+        r.tempo(112.0f);
+        const auto journal = r.session() + "recovery_previous=GIG\npending_rename=RENAMED\n";
+        send_name(*r.e, "RENAMED");
+        round_trip(*r.e, *r.st, cmd(Cmd::ProjectRename, 0, 0, 0, find(*r.v, "GIG"), int32_t(r.v->proj_gen)), *r.v);
+        CHECK(std::strcmp(r.e->project_name(), "RENAMED") == 0 && r.v->project_dirty);
+        if (pending) r.session(journal); // simulate a cut after moving the folder, before publishing its new name
+        r.boot();
+        CHECK(r.v->recovery && r.e->project().bpm == 90.f);
+        round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 1), *r.v);
+        CHECK(std::strcmp(r.e->project_name(), "RENAMED") == 0 && r.v->project_dirty);
+        CHECK(r.e->project().bpm == 112.f);
+    }
+}
+
+void test_existing_name_save_as_keeps_history() {
+    RecoveryRig r;
+    r.save("GIG", 90.f);
+    save(r, 91.f);
+    r.save("GIG", 92.f);
+    list(r, "GIG");
+    CHECK(r.v->project_earlier.count == 2);
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectEarlierOpen, 0, 0, 0, 0, int32_t(r.v->project_earlier.generation)), *r.v);
+    CHECK(r.e->project().bpm == 91.f && r.v->project_dirty);
+}
+
+void test_pending_recover_rechecks_primary() {
+    for (bool restart : {false, true}) {
+        RecoveryRig r;
+        r.save("GIG", 100.f);
+        r.autosave(102.f);
+        r.boot();
+        CHECK(r.v->recovery);
+        char path[512];
+        CHECK(r.st->project_path("GIG", path, sizeof path));
+        auto* p = new Project(r.e->project());
+        p->bpm = 103.f;
+        CHECK(project_save_file(*p, path, g_buf, kProjectFileMax));
+        delete p;
+        if (!restart) {
+            round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 1), *r.v);
+            CHECK(!r.v->recovery && r.e->project().bpm == 100.f && !r.v->project_dirty);
+        }
+        r.boot();
+        CHECK(!r.v->recovery && r.e->project().bpm == 103.f);
+    }
+}
+
+void test_resumed_history_keeps_saved_reference() {
+    RecoveryRig r;
+    r.save("GIG", 90.f);
+    save(r, 91.f);
+    list(r, "GIG");
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectEarlierOpen, 0, 0, 0, 0, int32_t(r.v->project_earlier.generation)), *r.v);
+    CHECK(r.e->project().bpm == 90.f && r.v->saved_bpm == 91.f && r.v->project_dirty);
+    r.st->shutdown(*r.e);
+    r.boot();
+    CHECK(r.e->project().bpm == 90.f && r.v->saved_bpm == 91.f && r.v->project_dirty);
+}
+
+void settle_workflow(RecoveryRig& r) {
+    for (int i = 0; i < 120; ++i) {
+        while (r.st->poll(*r.e)) {}
+        run_blocks(*r.e, 1);
+    }
+    r.e->build_view(*r.v);
+}
+
+void write_two_song_list(RecoveryRig& r) {
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/setlist.txt", r.dir);
+    const uint8_t entries[] = {'A', '\n', 'B', '\n'};
+    CHECK(file_write_atomic(path, entries, sizeof entries, false));
+    r.boot();
+}
+
+void test_setlist_deferred_row_keeps_identity() {
+    RecoveryRig r;
+    r.save("A", 90.f);
+    r.save("B", 91.f);
+    r.save("C", 92.f);
+    write_two_song_list(r);
+    r.tempo(110.f);
+    r.interval(); // pending autosave defers the request
+    r.e->command(cmd(Cmd::SetListGo, 0, 0, 0, 0, int32_t(r.v->setlist_gen)));
+    r.e->command(cmd(Cmd::SetListMove, 0, 0, 0, 0, 1));
+    settle_workflow(r);
+    CHECK(std::strcmp(r.e->project_name(), "B") != 0);
+}
+
+void test_dirty_launch_waits_for_current_checkpoint() {
+    RecoveryRig r;
+    r.save("A", 90.f);
+    r.save("B", 91.f);
+    r.save("C", 92.f);
+    write_two_song_list(r);
+    settle_workflow(r);   // read ahead before testing the launch boundary
+    CHECK(r.v->setlist_preload == 2);
+    r.tempo(110.f);
+    r.e->command(cmd(Cmd::SetListGo, 0, 0, 0, 0, int32_t(r.v->setlist_gen)));
+    run_blocks(*r.e, 64); // the card has not acknowledged the checkpoint
+    CHECK(std::strcmp(r.e->project_name(), "C") == 0);
+    r.tempo(112.f); // advances the outgoing revision while the old write is in flight
+    settle_workflow(r);
+    CHECK(std::strcmp(r.e->project_name(), "A") == 0);
+    const auto files = stage_edits::list(r.dir);
+    CHECK(!files.empty());
+    if (!files.empty()) {
+        auto* p = new Project;
+        CHECK(std::strcmp(files.front().name, "C") == 0);
+        CHECK(project_load_file(*p, files.front().path, g_buf, kProjectFileMax));
+        CHECK(p->bpm == 112.f);
+        delete p;
+    }
+}
+
+void test_new_keeps_edits_and_stage_failure_still_opens() {
+    for (bool fail : {false, true}) {
+        RecoveryRig r;
+        r.save("GIG", 100.f);
+        r.tempo(119.f);
+        r.e->command(cmd(Cmd::ProjectNew));
+        run_blocks(*r.e, 1);
+        CHECK(r.st->poll(*r.e)); // NEW has created the next project on card
+        run_blocks(*r.e, 64);
+        CHECK(std::strcmp(r.e->project_name(), "GIG") == 0);
+        if (fail) file_fault_inject(4);
+        settle_workflow(r);
+        CHECK(std::strcmp(r.e->project_name(), "PROJECT 01") == 0);
+        const auto files = stage_edits::list(r.dir);
+        if (fail) {
+            CHECK(files.empty());
+            CHECK(std::strstr(r.v->toast, "Stage edits not kept"));
+        } else {
+            CHECK(files.size() == 1);
+            if (files.size() == 1) {
+                auto* p = new Project;
+                CHECK(project_load_file(*p, files[0].path, g_buf, kProjectFileMax));
+                CHECK(p->bpm == 119.f);
+                delete p;
+            }
+        }
+    }
+}
+
+void test_stage_restore_and_discard() {
+    RecoveryRig r;
+    r.save("GIG", 100.f);
+    r.tempo(119.f);
+    r.e->command(cmd(Cmd::ProjectNew));
+    settle_workflow(r);
+    CHECK(r.v->project_stage.count == 1);
+    CHECK(std::strcmp(r.v->project_stage.entry[0].name, "GIG") == 0);
+    const uint32_t gen = r.v->project_stage.generation;
+    auto disc = [&](uint32_t g) { return cmd(Cmd::ProjectStageDiscard, 0, 0, 0, 0, int32_t(g)); };
+    round_trip(*r.e, *r.st, disc(gen - 1), *r.v);
+    CHECK(stage_edits::list(r.dir).size() == 1);
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectStageOpen, 0, 0, 0, 0, int32_t(gen)), *r.v);
+    CHECK(r.e->project().bpm == 119.f && r.v->project_dirty && !r.e->project_name()[0]);
+    while (r.st->poll(*r.e)) {}
+    run_blocks(*r.e, 2);
+    round_trip(*r.e, *r.st, disc(gen), *r.v);
+    CHECK(r.v->project_stage.count == 0 && stage_edits::list(r.dir).empty());
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/Trash", r.dir);
+    CHECK(count_entries(path) == 1);
+    CHECK(r.st->project_path("GIG", path, sizeof path));
+    auto* p = new Project;
+    CHECK(project_load_file(*p, path, g_buf, kProjectFileMax));
+    CHECK(p->bpm == 100.f);
+    delete p;
+}
+
 }  // namespace
 
 int main() {
     test_history_and_restore();
     test_interrupted_save_and_fallback();
     test_history_follows_rename();
+    test_dirty_rename_recovers();
+    test_existing_name_save_as_keeps_history();
+    test_pending_recover_rechecks_primary();
+    test_resumed_history_keeps_saved_reference();
+    test_setlist_deferred_row_keeps_identity();
+    test_dirty_launch_waits_for_current_checkpoint();
+    test_new_keeps_edits_and_stage_failure_still_opens();
+    test_stage_restore_and_discard();
     return finish("test_engine_earlier_saves");
 }

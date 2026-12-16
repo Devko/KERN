@@ -26,6 +26,7 @@ public:
     // idle screen sleeps while the engine keeps publishing.
     bool read(Model& m, double now);
 
+    bool control(ControlEvent e);
     bool send(const Command& c);
     bool control(Control c, EventKind k, int16_t value = 0);
     uint32_t dropped() const { return dropped_; }

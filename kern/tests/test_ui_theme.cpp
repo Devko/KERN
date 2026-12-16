@@ -321,6 +321,17 @@ int main() {
     {
         const float px_mm = std::sqrt(1280.f * 1280.f + 800.f * 800.f) / (7.f * 25.4f);
         auto live_ok = [&](const Theme& t, const char* name) {
+            // The smallest idle labels must remain readable on both the base and raised panels.
+            auto luminance = [](unsigned rgb) {
+                auto linear = [](unsigned n) {
+                    const double v = (n & 255) / 255.0;
+                    return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4);
+                };
+                return .2126 * linear(rgb >> 16) + .7152 * linear(rgb >> 8) + .0722 * linear(rgb);
+            };
+            for (auto bg : {t.bg, t.panel})
+                for (auto fg : {t.text2, t.text3})
+                    UCHECK((luminance(fg.rgb) + .05) / (luminance(bg.rgb) + .05) >= 4.5);
             const float cap = t.cap_h;
             const bool ok = t.live_min / px_mm >= 3.5f && t.live_min_text / px_mm >= 1.85f &&
                             t.fs_next * cap >= t.live_min && t.fs96 * cap >= t.live_min &&

@@ -69,7 +69,7 @@ void Engine::panic(bool playing_on) {
         input_monitor_enabled_ = false;
         input_monitor_dirty_ = true;
     }
-    xy_on_ = false;
+    xy_reset();
     repeat_->hold(false);
     repeat_div_ = 0;
     repeat_pending_ = 0;

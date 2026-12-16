@@ -1,0 +1,56 @@
+#include "engine.hpp"
+
+#include <cstring>
+
+namespace kern {
+
+bool Engine::stage_needed() const {
+    if (switch_back_ || !project_dirty() || (pq_state_ < 2 && switch_state_ != 1)) return false;
+    return switch_result_.op == StorageOp::ProjLoad || switch_result_.op == StorageOp::ProjNew ||
+           switch_result_.op == StorageOp::StageOpen;
+}
+
+bool Engine::stage_ready() const {
+    return !stage_needed() || stage_failed_ || (stage_saved_ && stage_saved_revision_ == edit_seq_);
+}
+
+void Engine::stage_checkpoint_step() {
+    if (!stage_needed()) {
+        stage_part_ = -1;
+        return;
+    }
+    if (stage_ready() || stage_inflight_) return;
+    if (stage_part_ < 0 || stage_revision_ != edit_seq_) {
+        stage_part_ = 0;
+        stage_revision_ = edit_seq_;
+    }
+    for (int bytes = 0; stage_part_ < kSnapStages && bytes < kSnapBytes;)
+        bytes += snapshot_stage(stage_part_++, *stage_project_);
+    if (stage_part_ < kSnapStages) return;
+    StorageRequest req{};
+    req.op = StorageOp::StageWrite;
+    std::memcpy(req.name, proj_name_, sizeof req.name);
+    if (!to_storage.push(req)) return;
+    stage_inflight_ = true;
+    stage_ignore_failure_ = false;
+    stage_request_activation_ = stage_activation_;
+    stage_part_ = -1;
+}
+
+void Engine::stage_result(const StorageResult& r) {
+    stage_inflight_ = false;
+    if (stage_request_activation_ != stage_activation_) return;
+    stage_failed_ = !r.ok && !stage_ignore_failure_;
+    if (r.ok) {
+        stage_saved_ = true;
+        stage_saved_revision_ = stage_revision_;
+    }
+}
+
+void Engine::stage_reset() {
+    ++stage_activation_;
+    stage_part_ = -1;
+    stage_saved_ = stage_failed_ = false;
+}
+
+} // namespace kern

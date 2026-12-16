@@ -44,6 +44,7 @@
 // once per block for all eight tracks, not per track, and its per-sample work is one add.
 #include "chain.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -135,7 +136,7 @@ void Duck::set(float attack_s, float hold_s, float release_s) {
 }
 
 void Duck::trigger(uint32_t frame) {
-    if (pending_ == kNoTrigger) pending_ = frame;
+    if (frame < pending_) pending_ = frame;
 }
 
 void Duck::reset() {
@@ -664,7 +665,16 @@ void InsertChain::process(float *mono, int frames, const ChainOut &out) {
     post_mono(mono, frames, out);
 }
 
+static void blend_bounce(float* live, const float* cached, int frames, const ChainBounceBlend& blend) {
+    const float step = 1.0f / float(blend.length);
+    for (int i = 0, end = std::min(frames, blend.start + blend.length); i < end; ++i) {
+        const float amount = float(std::max(i - blend.start, 0)) * step;
+        live[i] = cached[i] + (live[i] - cached[i]) * amount;
+    }
+}
+
 void InsertChain::post_mono(float *mono, int frames, const ChainOut &out) {
+    if (out.bounce_blend) blend_bounce(mono, out.bounce_blend->left, frames, *out.bounce_blend);
     // --- a bounce's tap: one copy, on one track, only while a take records it ------------------
     if (out.tap != nullptr) {
         for (int i = 0; i < frames; i++) out.tap[i] = mono[i];
@@ -817,6 +827,11 @@ void InsertChain::process_pair(float *left, float *right, int frames, const Chai
 }
 
 void InsertChain::post_pair(float *left, float *right, int frames, const ChainOut &out) {
+    if (out.bounce_blend) {
+        const ChainBounceBlend& blend = *out.bounce_blend;
+        blend_bounce(left, blend.left, frames, blend);
+        blend_bounce(right, blend.right ? blend.right : blend.left, frames, blend);
+    }
     // A bounce's tap: the pair's middle before the duck, as process() takes it.
     if (out.tap != nullptr && out.tap_r != nullptr) {   // KERN: the sides as they are
         for (int i = 0; i < frames; i++) {

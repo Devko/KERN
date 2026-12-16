@@ -111,14 +111,33 @@ int main() {
     e->command(cmd(Cmd::SampleEdit, 0));
     serve();
     CHECK(std::strstr(v.toast, "takes no samples") != nullptr);
+    CHECK(v.sample_trim_status == kSampleTrimMachine);
     e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Sampler)));
     run_blocks(*e, 2);
     e->command(cmd(Cmd::SampleEdit, 0));
     serve();
     CHECK(std::strstr(v.toast, "no sample to edit") != nullptr);
+    CHECK(v.sample_trim_status == kSampleTrimNoSample);
     e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "loop.wav"), -1, int32_t(v.sample_gen)));
     serve();
     CHECK(v.sample_nzones == 1 && std::strcmp(v.sample_zone_name[0], "loop.wav") == 0);
+    CHECK(v.sample_trim_status == kSampleTrimReady);
+    e->command(cmd(Cmd::SetParam, 0, 0, 2, 0, 0, .5f));  // SLICE
+    serve();
+    CHECK(v.sample_trim_status == kSampleTrimSlice);
+    e->command(cmd(Cmd::SetParam, 0, 0, 2, 0, 0, 1.f));  // MULTI with only one zone
+    serve();
+    CHECK(v.sample_trim_status == kSampleTrimReady);
+    e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "loop.wav"), 1, int32_t(v.sample_gen)));
+    serve();
+    CHECK(v.sample_nzones == 2 && v.sample_trim_status == kSampleTrimZones);
+    edit(int(SampleEditOp::Trim));
+    CHECK(std::strstr(v.toast, "one zone") && std::strcmp(v.sample_zone_name[0], "loop.wav") == 0);
+    e->command(cmd(Cmd::Undo));
+    serve();
+    CHECK(v.sample_nzones == 1 && v.sample_trim_status == kSampleTrimReady);
+    e->command(cmd(Cmd::SetParam, 0, 0, 2, 0, 0, 0.f));
+    serve();
     // The screen's waveform (v58): the length, every column drawn once the scan has gone over the sample, the
     // peak of the columns the sample's own.
     for (int i = 0; i < 400 && v.smp_done < kSmpWaveCols; i++) e->build_view(v);   // 4096 frames a publish: a few dozen for 4 s
@@ -260,7 +279,7 @@ int main() {
     e->command(cmd(Cmd::SetParam, 0, 0, 2, 0, 0, 0.5f));   // MODE SLICE
     run_blocks(*e, 2);
     edit(int(SampleEditOp::Trim));
-    CHECK(std::strstr(v.toast, "MODE ONE") != nullptr);
+    CHECK(std::strstr(v.toast, "SLICE") != nullptr && v.sample_trim_status == kSampleTrimSlice);
 
     // The original file is untouched.
     std::snprintf(p, sizeof p, "%s/Samples/loop.wav", dir);

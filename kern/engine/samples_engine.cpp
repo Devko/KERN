@@ -8,6 +8,7 @@
 
 #include "../core/presets.hpp"
 #include "../core/project_samples.hpp"
+#include "../core/sample_edit.hpp"
 #include "../core/undo.hpp"
 #include "../core/machines.hpp"
 #include "../machines/loop.hpp"
@@ -574,6 +575,7 @@ void Engine::build_view_samples(EngineView& v) {
     v.sample_audition_entry = aud_entry_;
     std::memcpy(v.sample, L.e, sizeof(SampleEntry) * size_t(L.count));
     const int t = p.selected < p.track_count ? p.selected : 0;
+    const MachineId machine = MachineId(p.tracks[t].machine);
     v.sample_track = uint8_t(t);
     v.sample_nzones = 0;
     v.sample_slices = 0;
@@ -581,6 +583,7 @@ void Engine::build_view_samples(EngineView& v) {
     v.smp_frames = 0;
     v.smp_done = 0;
     v.smp_ncue = 0;
+    v.sample_trim_status = sample_trim_status(machine, 0, 0.0f, false);
     std::memset(v.rack_pad, 0, sizeof v.rack_pad);
     v.rack_have = 0;
     std::memset(v.rack_name, 0, sizeof v.rack_name);
@@ -628,6 +631,7 @@ void Engine::build_view_samples(EngineView& v) {
             build_view_wave(v, *d, m.zones[0].slot);
         }
     }
+    v.sample_trim_status = sample_trim_status(machine, m.nzones, p.tracks[t].params[kSampleTrimModeParam], v.smp_frames > 0);
 }
 
 }  // namespace kern

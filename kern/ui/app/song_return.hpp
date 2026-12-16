@@ -3,6 +3,7 @@
 #include <cstdio>
 #include "personalities/step/song_view.hpp"
 #include "ui/data/model.hpp"
+#include "ui/app/perform_logic.hpp"
 
 namespace kern::ui::song_return {
 
@@ -14,20 +15,31 @@ inline bool mute_held(const EngineView& v, int track) { return (v.hand_mutes >> 
 inline int grid(const EngineView& v) { return launch_quantize_grid(v.launch_quantize, view_bar16(v)); }
 inline bool quantized(const EngineView& v) { return v.playing && (waiting(v) || grid(v) > 1); }
 
+// During read-ahead the exact line is unknown. A ready project only supersedes
+// a quantized return when it lands on that line or earlier.
+inline bool project_first(const EngineView& v) {
+    return proj_waiting(v) && (v.proj_queued == 3 ||
+        (quantized(v) && (v.proj_queued == 1 || v.proj_queued_steps <= v.launch_steps + .001f)));
+}
+
 inline const Section* target(const EngineView& v) {
-    if (!v.chain_on) return nullptr;
+    if (!v.chain_on || project_first(v)) return nullptr;
     if (quantized(v)) {
         // A project or explicit launch can change the song before BACK lands. A natural cycle
         // boundary can do so too, except while HOLD keeps the slot repeating.
         const bool at_boundary = v.switch_steps <= v.launch_steps + 0.001f;
         const bool held = (v.song_flags & kSongFlagHold) != 0;
-        if (v.proj_queued || v.queued_pattern != 255 || (!held && at_boundary && v.chain_next != v.chain_pos))
+        if (v.queued_pattern != 255 || (!held && at_boundary && v.chain_next != v.chain_pos))
             return nullptr;
     }
     return song_view::slot_section(v, v.chain_pos);
 }
 
 inline void timing_text(const EngineView& v, char* out, int size) {
+    if (project_first(v)) {
+        std::snprintf(out, size, "%s", v.proj_queued == 1 ? "READING" : "LOAD FIRST");
+        return;
+    }
     if (!quantized(v)) {
         std::snprintf(out, size, "NOW");
         return;
@@ -76,6 +88,12 @@ inline void held_text(const EngineView& v, char* out, int size) {
 
 inline void target_text(const EngineView& v, char* out, int size) {
     out[0] = 0;
+    if (project_first(v)) {
+        ProjNext project;
+        proj_next_text(v, project);
+        std::snprintf(out, size, "%s  %s", v.proj_queued == 1 ? "READING" : "NEXT PROJECT", project.name);
+        return;
+    }
     if (const Section* s = target(v)) {
         char values[112];
         const char* tokens[7];

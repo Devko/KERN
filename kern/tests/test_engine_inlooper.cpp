@@ -276,11 +276,16 @@ void test_free_loop_monitor_panic() {
     CHECK(peak_of(heard, 0, heard.size()) > 0.1f);   // the loop plays with the transport stopped, the monitor off
     CHECK(peak_of(heard, 4 * 128, 8 * 128) > 0.0f);
     // STOP twice: the loop is muted
+    f.on = true;
+    e->command(cmd(Cmd::InLooperSet, 0, 0, kInLoopMonitor, 2));   // ALWAYS is a separate raw feed
     e->command(cmd(Cmd::Stop, 0, 0, 0, 1));   // STOP twice (a = 1)
     heard.clear();
     play(*e, st, f, 40, &heard);
     e->build_view(v);
-    CHECK((v.il_flags & kInLoopFlagMuted) && peak_of(heard, heard.size() - 2 * 64 * 8, heard.size()) < 1e-3f);
+    CHECK(v.il_monitor == 2 && (v.il_flags & kInLoopFlagMuted) &&
+          peak_of(heard, heard.size() - 2 * 64 * 8, heard.size()) < 1e-3f);
+    e->command(cmd(Cmd::InLooperSet, 0, 0, kInLoopMonitor, 0));
+    f.on = false;
     // the level knob and a mute: LEVEL 0 is silent too
     e->command(cmd(Cmd::InLooper, 0, 0, 0, kInLoopMute));   // heard again
     e->command(cmd(Cmd::InLooperSet, 0, 0, kInLoopLevel, 0));
@@ -303,11 +308,48 @@ void test_free_loop_monitor_panic() {
     delete e;
 }
 
+void test_idle_monitor_panic_and_input_loss() {
+    char dir[] = "/tmp/kern-il-monitor-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    Storage st;
+    st.init(dir);
+    Engine* e = make_engine(false);
+    Feed f;
+    static EngineView v;
+    play(*e, st, f, 1, nullptr);
+    const auto monitor = [&](int mode) { e->command(cmd(Cmd::InLooperSet, 0, 0, kInLoopMonitor, mode)); };
+    monitor(2);
+    std::vector<float> heard;
+    const auto peak = [&] {
+        heard.clear();
+        play(*e, st, f, 96, &heard);
+        return peak_of(heard, 32 * 128, heard.size()); // sample one full input period after settling
+    };
+    CHECK(peak() > .1f);
+    e->build_view(v);
+    CHECK(v.input_monitor_status & kInputMonitorLooperLive);
+    e->command(cmd(Cmd::Stop, 0, 0, 0, 1));
+    CHECK(peak() < .001f);
+    e->build_view(v);
+    CHECK(v.il_state == 0 && v.il_monitor == 2 && v.input_monitor_status == kInputMonitorLooperPaused);
+    monitor(2); // explicitly reselecting the same setting restores the feed
+    CHECK(peak() > .1f);
+    e->set_input(nullptr);
+    run_blocks(*e, 1);
+    e->build_view(v);
+    CHECK(!v.rs_input && (v.il_flags & kInLoopFlagNoInput) && v.input_monitor_status == kInputMonitorLooperPaused);
+    CHECK(peak() < .001f); // no automatic rearm when capture returns
+    monitor(2);
+    CHECK(peak() > .1f);
+    delete e;
+}
+
 }  // namespace
 
 int main() {
     test_grid_loop_and_export();
     test_free_loop_monitor_panic();
+    test_idle_monitor_panic_and_input_loss();
     CHECK(g_allocs == 0);
     std::printf("allocations on the audio path: %d\n", g_allocs);
     return finish("test_engine_inlooper");

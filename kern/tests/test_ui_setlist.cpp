@@ -2,9 +2,12 @@
 // set queued, the header's "NEXT 4/12", the quiet "SET 3/12 · NEXT ..." line, the SET LIST page's
 // row states; PERFORM's proj_next_text picks the set's legend up.
 #include <cstring>
+#include "core/setlist.hpp"
 #include "tests/ui_check.hpp"
+#include "ui/app/app.hpp"
 #include "ui/app/perform_logic.hpp"
 #include "ui/app/setlist_logic.hpp"
+#include "ui/app/theme.hpp"
 
 using namespace kern;
 using namespace kern::ui;
@@ -32,6 +35,60 @@ EngineView& set_of_five() {
     ev.setlist_next = 3;
     std::strcpy(ev.project_name, "Broken beat");
     return ev;
+}
+
+void test_edit_ending() {
+    Theme panel = theme_defaults();
+    panel.look_panel = 1.f;
+    theme_apply(panel);
+    static ShmLayout shm{};
+    Link link;
+    link.attach_local(&shm);
+    Gfx gfx;
+    App app(gfx, link, false);
+    Widget root;
+    root.rect = {0, 0, th::W, th::H};
+    Widget* page = make_setlist(root);
+    page->rect = {0, th::kMainY + T.menu_tabs_h, th::W, th::kMainH - T.menu_tabs_h};
+    page->layout();
+    Model& m = app.model();
+    m.ev = set_of_five();
+    m.ev.setlist_gen = 8;
+    m.sv.peek = Mode::Menu;
+    m.sv.menu_page = 4;
+    m.sv.setlist_cursor = 1;
+    bool alive = false;
+    Frame f{gfx, nullptr, m, app.actions(), 5., .016f, &alive};
+    page->update(f);
+    PointerRouter touch;
+    const float x = T.set_list_w + (th::W - T.set_list_w) * .75f;
+    const float y = page->rect.b() - T.set_btn_h * .5f;
+    touch.down(f, &root, 1, x, y);
+    touch.up(f, 1, x, y);
+    Command edit{};
+    UCHECK(shm.ui_to_engine.pop(edit));
+    UCHECK(edit.type == Cmd::SetListEnd && edit.a == 1 && edit.b == 8);
+    UCHECK(edit.param == kSetEndRing && edit.step == 0);
+
+    touch.down(f, &root, 1, x, y);
+    ++m.ev.setlist_gen;
+    page->update(f);
+    touch.up(f, 1, x, y);
+    UCHECK(!shm.ui_to_engine.pop(edit));
+
+    touch.down(f, &root, 1, x, y);
+    f.now += 1.;
+    touch.tick(f);
+    touch.up(f, 1, x, y);
+    UCHECK(!shm.ui_to_engine.pop(edit));
+
+    m.ev.setlist_end[1] = kSetEndFade;
+    m.ev.setlist_end_bars[1] = 4;
+    touch.down(f, &root, 1, x, y);
+    touch.up(f, 1, x, y);
+    UCHECK(shm.ui_to_engine.pop(edit));
+    UCHECK(edit.type == Cmd::SetListEnd && edit.a == 1 && edit.b == 9);
+    UCHECK(edit.param == kSetEndCut && edit.step == 0);
 }
 
 }  // namespace
@@ -151,5 +208,6 @@ int main() {
         set_caps("", c, sizeof c);
         UCHECK(!std::strcmp(c, "UNTITLE"));
     }
+    test_edit_ending();
     return uitest_result("test_ui_setlist");
 }

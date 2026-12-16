@@ -11,10 +11,12 @@
 #include <ctime>
 #include <cerrno>
 #include <dirent.h>
+#include <fcntl.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/random.h>
 #include "recovery.hpp"
+#include "stage_edits.hpp"
 
 #include "../core/factory.hpp"
 #include "../core/projfile.hpp"
@@ -160,6 +162,10 @@ void Storage::read_session() {
             auto_generation_ = std::strtoull(v, nullptr, 10);
         } else if (!std::strcmp(line, "recover_floor")) {
             recovery_floor_ = std::strtoull(v, nullptr, 10);
+        } else if (!std::strcmp(line, "recovery_previous")) {
+            if (project_name_valid(v)) copy_name(recovery_previous_, v);
+        } else if (!std::strcmp(line, "pending_rename")) {
+            if (project_name_valid(v)) copy_name(pending_rename_, v);
         } else if (!std::strcmp(line, "exit_save_failed")) {
             exit_save_failed_ = std::atoi(v) != 0;
         } else if (!std::strcmp(line, "offer_project")) {
@@ -196,10 +202,11 @@ void Storage::read_session() {
     }
 }
 
-void Storage::write_session() {
+bool Storage::write_session() {
     char path[512], text[1024];
     std::snprintf(path, sizeof path, "%s/session.cfg", dir_);
     const int n = std::snprintf(text, sizeof text, "project=%s\ndirty=%d\nclean=%d\nautosaves=%u\nrecovery_id=%llu\nauto_generation=%llu\nrecover_floor=%llu\nexit_save_failed=%d\noffer_project=%s\noffer_id=%llu\noffer_baseline=%llu\nrecover=%d\nrecover_time=%u\nclock=%u\nclick_out=%u\nstart_clip=%u\ntempo_glide=%u\nsetpos=%d\n"
+                                "recovery_previous=%s\npending_rename=%s\n"
                                 "audio_input=%u\nbuffer=%u\nbrightness=%u\ntheme=%u\npad_curve=%u\npad_floor=%u\nmidi_in=%u\nmidi_thru=%u\nmidi_chan=%u\nxf_curve=%u\ncue_out=%u\nmidi_delay=%u\nmidi_offset=%u\nresume_restart=%u\nsaver=%u\nsaver_time=%u\nrender_cores=%u\npreset_audition=%u\nkeep_inserts=%u\nupdate_channel=%u\n",
                                 cur_, dirty_ ? 1 : 0, clean_ ? 1 : 0, auto_seq_,
                                 static_cast<unsigned long long>(recovery_identity_),
@@ -208,11 +215,33 @@ void Storage::write_session() {
                                 recovery_name_, static_cast<unsigned long long>(offered_identity_), static_cast<unsigned long long>(offered_baseline_),
                                 recovery_ ? 1 : 0, recovery_time_,
                                 unsigned(clock_), unsigned(click_out_), unsigned(start_clip_), unsigned(glide_), set_pos_,
+                                recovery_previous_, pending_rename_,
                                 unsigned(rig_[0]), unsigned(rig_[1]), unsigned(rig_[2]), unsigned(rig_[3]),
                                 unsigned(rig_[4]), unsigned(rig_[5]), unsigned(rig_[6]), unsigned(rig_[7]), unsigned(rig_[8]), unsigned(rig_[9]), unsigned(rig_[10]), unsigned(rig_[11]), unsigned(rig_[12]), unsigned(rig_[13]), unsigned(rig_[14]), unsigned(rig_[15]), unsigned(rig_[16]), unsigned(rig_[17]), unsigned(rig_[18]), unsigned(rig_[19]));
-    set_pos_written_ = set_pos_;
-    if (n > 0 && (size_t(n) >= sizeof text || !file_write_atomic(path, reinterpret_cast<const uint8_t*>(text), size_t(n), false)))
-        std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+    if (n > 0 && size_t(n) < sizeof text && file_write_atomic(path, reinterpret_cast<const uint8_t*>(text), size_t(n), false)) {
+        set_pos_written_ = set_pos_;
+        return true;
+    }
+    std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
+    return false;
+}
+
+void Storage::resume_project_rename() {
+    if (!pending_rename_[0] || !recovery_previous_[0]) return;
+    char parent[512];
+    std::snprintf(parent, sizeof parent, "%s/Projects", dir_);
+    DIR* projects = ::opendir(parent);
+    if (!projects) return;
+    bool old = false, target = false;
+    // Compare actual directory names, including case-only renames on exFAT.
+    while (const dirent* row = ::readdir(projects)) {
+        old |= std::strcmp(row->d_name, recovery_previous_) == 0;
+        target |= std::strcmp(row->d_name, pending_rename_) == 0;
+    }
+    ::closedir(projects);
+    if (target && !old) copy_name(cur_, pending_rename_);
+    else if (old) copy_name(cur_, recovery_previous_);
+    pending_rename_[0] = 0;
 }
 
 // ---------------------------------------------------------------- SETTINGS (23)
@@ -261,7 +290,10 @@ void Storage::upd_poll(Engine& e) {
     if (upd_.poll(c, status)) {
         sys_next_ns_ = 0;   // the state file is new: show it now
         if (status != 0) std::fprintf(stderr, "kern-engine: kern-update %d failed (status %d)\n", int(c), status);
-        if ((c == sys::UpdateRun::kApply || c == sys::UpdateRun::kRollback) && status == 0) e.request_update_restart();
+        if (c == sys::UpdateRun::kApply || c == sys::UpdateRun::kRollback) {
+            if (status == 0) e.request_update_restart();
+            else e.update_restart_failed();
+        }
     }
     if (upd_.busy()) return;
     const int req = e.take_update_request();
@@ -270,6 +302,7 @@ void Storage::upd_poll(Engine& e) {
         sys_.upd_busy = 1;
         sys_next_ns_ = 0;
     } else {
+        if (req == settings::kUpdReqApply || req == settings::kUpdReqRollback) e.update_restart_failed();
         std::fprintf(stderr, "kern-engine: kern-update did not start\n");
     }
 }
@@ -280,6 +313,7 @@ void Storage::new_recovery_identity() {
     // A name alone is not an identity: load/save-as/overwriting the baseline starts a new lineage.
     recovery_identity_ = random_identity();
     recovery_floor_ = 0;
+    recovery_previous_[0] = pending_rename_[0] = 0;
 }
 
 void Storage::autosave_generations() {
@@ -356,7 +390,8 @@ bool Storage::load_newest_autosave(Project& p, uint32_t& time, bool offer) {
             const size_t n = file_read(f, buf_, kProjectFileMax);
             recovery::Snapshot s;
             if (!recovery::read(buf_, n, s) || s.identity != recovery_identity_ ||
-                (recovery_baseline_ && s.baseline != recovery_baseline_) || std::strcmp(s.name, cur_) ||
+                (recovery_baseline_ && s.baseline != recovery_baseline_) ||
+                (std::strcmp(s.name, cur_) && (!recovery_previous_[0] || std::strcmp(s.name, recovery_previous_))) ||
                 s.generation <= recovery_floor_ || s.generation <= best || !project_read(p, buf_, n)) continue;
             best = s.generation;
             std::snprintf(chosen, sizeof chosen, "%s", f);
@@ -371,6 +406,10 @@ bool Storage::load_newest_autosave(Project& p, uint32_t& time, bool offer) {
     time = uint32_t(mt / 1000000000);
     if (offer) {
         char rp[512];
+        if (std::strcmp(s.name, cur_) != 0) {
+            copy_name(s.name, cur_);
+            recovery::rename_snapshot(buf_, n, s.name);
+        }
         if (!recover_path(rp, sizeof rp) || !file_write_atomic(rp, buf_, n, false)) return false;
         copy_name(recovery_name_, s.name);
         offered_identity_ = s.identity;
@@ -399,6 +438,7 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
         new_recovery_identity();
         recovery_baseline_ = 0;
     } else {
+        resume_project_rename();
         refresh_recovery_baseline();
         // A snapshot is authoritative for its own identity/generation/dirty bit. In particular,
         // the first complete write is recoverable even if session.cfg still says dirty=0/count=0.
@@ -424,7 +464,8 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
             recovery::Snapshot s;
             const size_t n = have_rp ? file_read(rp, buf_, kProjectFileMax) : 0;
             recovery_ = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
-                        s.baseline == offered_baseline_ && !std::strcmp(s.name, recovery_name_);
+                        s.baseline == offered_baseline_ && !std::strcmp(s.name, recovery_name_) &&
+                        (!recovery_baseline_ || (s.baseline == recovery_baseline_ && !std::strcmp(s.name, cur_)));
             if (recovery_) offered_generation_ = s.generation;
         }
         if (!recovery_identity_) new_recovery_identity();
@@ -446,6 +487,7 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     if (loaded && notes_.missing_tracks > 0) e.missing_machines_toast(notes_.missing_tracks, notes_.missing_key);
     if (loaded && !dirty && load_fallback_) e.earlier_save_warning(load_fallback_);
     if (recovery_warning) e.recovery_warning();
+    if (dirty && cur_[0] && load_project(p, cur_, t)) e.restore_startup_saved_sound(p);
     exit_save_failed_ = false;
     dirty_ = dirty;
     clean_ = false;   // running: a cut from here on is not a clean exit
@@ -455,6 +497,7 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     read_midimap(e);      // the learned MIDI controllers (SM20)
     write_session();
     scan(e);          // publishes the set list too
+    publish_stage(e);
 }
 
 void Storage::shutdown(Engine& e) {
@@ -553,8 +596,10 @@ void Storage::list_earlier(const char* name) {
     char primary[512];
     const int n = project_path(name, primary, sizeof primary) ? project_history::list(primary, earlier_files_, *scratch_, buf_) : 0;
     earlier_.count = uint8_t(n);
-    for (int i = 0; i < kProjectEarlierMax; ++i)
+    for (int i = 0; i < kProjectEarlierMax; ++i) {
         earlier_.entry[i] = i < n ? earlier_files_[i].details : ProjectEarlierEntry{};
+        earlier_.cue[i] = i < n ? earlier_files_[i].cue : ProjectEarlierCue{};
+    }
 }
 
 bool Storage::open_earlier(Engine& e, const StorageRequest& req, char* name, uint32_t& time, uint8_t& saved_sound, uint8_t& err) {
@@ -580,6 +625,19 @@ bool Storage::open_earlier(Engine& e, const StorageRequest& req, char* name, uin
     return true;
 }
 
+void Storage::publish_stage(Engine& e) {
+    stage_files_ = stage_edits::list(dir_);
+    ProjectStageList view{};
+    view.generation = ++stage_generation_;
+    view.count = uint8_t(stage_files_.size());
+    for (size_t i = 0; i < stage_files_.size(); ++i) {
+        copy_name(view.entry[i].name, stage_files_[i].name);
+        view.entry[i].modified = stage_files_[i].modified;
+        view.entry[i].bytes = stage_files_[i].bytes;
+    }
+    e.project_stage_list.write(view);
+}
+
 bool Storage::save_project(Engine& e, const char* name_in, bool as_new, uint8_t& err, uint32_t& time) {
     char name[kProjectNameLen];
     if (name_in[0] == 0) next_default_name(name);
@@ -589,6 +647,10 @@ bool Storage::save_project(Engine& e, const char* name_in, bool as_new, uint8_t&
     if (as_new && name_taken(name) && strcasecmp(name, cur_) != 0) {
         err = uint8_t(StorageErr::Exists);
         return false;
+    }
+    if (as_new && cur_[0] && strcasecmp(name, cur_) == 0) {
+        copy_name(name, cur_);
+        as_new = false;
     }
     char folder[512], path[512];
     std::snprintf(folder, sizeof folder, "%s/Projects/%.23s", dir_, name);
@@ -868,10 +930,17 @@ bool Storage::setlist_edit(const StorageRequest& req, uint8_t& err, char* name, 
             number = uint8_t(to + 1);
         }
         break;
+    case kSetEnding:
+        if (req.gen != set_gen_ || i < 0 || i >= S.count || strcasecmp(S.name[i], name) != 0) {
+            err = uint8_t(StorageErr::Stale);
+            return false;
+        }
+        S.ending[i] = setlist_ending(req.slot, req.dirty);
+        break;
     case kSetClear: setlist_clear(S, &set_pos_); break;
     default: return false;
     }
-    if (req.flag != kSetClear) setlist_follow(-1);   // an append of the open project: the set is there
+    if (req.flag != kSetClear && req.flag != kSetEnding) setlist_follow(-1);
     if (!write_setlist()) err = uint8_t(StorageErr::Io);   // in effect for the session all the same
     return true;
 }
@@ -1001,7 +1070,7 @@ bool Storage::poll(Engine& e) {
         ok = write_autosave(e.storage_project(), req.dirty != 0);
         if (ok) {
             dirty_ = req.dirty != 0;
-            write_session();
+            if (!write_session() && req.flag) ok = false;   // update checkpoint also needs the session identity
         } else {
             std::fprintf(stderr, "kern-engine: autosave failed\n");
         }
@@ -1044,6 +1113,38 @@ bool Storage::poll(Engine& e) {
     case StorageOp::ProjEarlierOpen:
         ok = open_earlier(e, req, name, res.time, res.flag, err);
         break;
+    case StorageOp::StageWrite:
+        ok = stage_edits::preserve(dir_, name, e.stage_project(), buf_, std::time(nullptr));
+        if (!ok) std::fprintf(stderr, "kern-engine: stage checkpoint failed for %s\n", name[0] ? name : "Untitled");
+        else publish_stage(e);
+        break;
+    case StorageOp::StageList:
+        publish_stage(e);
+        return true;
+    case StorageOp::StageOpen:
+    case StorageOp::StageDiscard: {
+        if (req.index < 0 || size_t(req.index) >= stage_files_.size() || req.gen != stage_generation_) {
+            err = uint8_t(StorageErr::Stale);
+            break;
+        }
+        const auto& file = stage_files_[req.index];
+        if (!stage_edits::unchanged(file)) {
+            err = uint8_t(StorageErr::Stale);
+            publish_stage(e);
+            break;
+        }
+        if (req.op == StorageOp::StageDiscard) {
+            copy_name(name, file.name);
+            ok = stage_edits::discard(dir_, file);
+            if (ok) publish_stage(e);
+        } else {
+            copy_name(res.tmpl, file.name);
+            ok = project_load_file(e.storage_project(), file.path, buf_, kProjectFileMax, nullptr, &notes_) &&
+                 stage_edits::unchanged(file);
+        }
+        if (!ok) err = uint8_t(StorageErr::Io);
+        break;
+    }
     case StorageOp::ProjNew: {
         Project& p = e.storage_project();
         if (req.flag == 2) {   // WM12: a template, read as a project is (its .bak if the file is cut)
@@ -1121,12 +1222,53 @@ bool Storage::poll(Engine& e) {
         char from[512], dst[512];
         std::snprintf(from, sizeof from, "%s/Projects/%.23s", dir_, old);
         std::snprintf(dst, sizeof dst, "%s/Projects/%.23s", dir_, to);
-        ok = ::rename(from, dst) == 0;
-        if (!ok) { err = uint8_t(StorageErr::Io); break; }
-        forget(old);
         const bool open = cur_[0] && strcasecmp(cur_, old) == 0;
         if (open) {
+            if (req.dirty && !write_autosave(e.storage_project(), true)) {
+                err = uint8_t(StorageErr::Io);
+                break;
+            }
+            dirty_ = req.dirty != 0;
+            copy_name(recovery_previous_, old);
+            copy_name(pending_rename_, to);
+            if (!write_session()) {
+                pending_rename_[0] = 0;
+                err = uint8_t(StorageErr::Io);
+                break;
+            }
+        }
+        ok = ::rename(from, dst) == 0;
+        if (!ok) {
+            if (open) {
+                pending_rename_[0] = 0;
+                write_session();
+            }
+            err = uint8_t(StorageErr::Io);
+            break;
+        }
+        forget(old);
+        if (open) {
             copy_name(cur_, to);
+            // Until the directory rename is durable, keep both names in the journal so
+            // startup can use the spelling that survived a cut.
+            char folder[512];
+            std::snprintf(folder, sizeof folder, "%s/Projects", dir_);
+            const int fd = ::open(folder, O_RDONLY | O_DIRECTORY);
+            if (fd >= 0) {
+                if (::fsync(fd) == 0) pending_rename_[0] = 0;
+                ::close(fd);
+            }
+            if (recovery_ && std::strcmp(recovery_name_, old) == 0) {
+                char path[512];
+                const size_t n = recover_path(path, sizeof path) ? file_read(path, buf_, kProjectFileMax) : 0;
+                recovery::Snapshot s;
+                if (recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
+                    s.generation == offered_generation_ && !std::strcmp(s.name, old)) {
+                    copy_name(s.name, to);
+                    recovery::rename_snapshot(buf_, n, s.name);
+                    if (file_write_atomic(path, buf_, n, false)) copy_name(recovery_name_, to);
+                }
+            }
             write_session();
         }
         res.slot = open ? 1 : 0;
@@ -1164,12 +1306,16 @@ bool Storage::poll(Engine& e) {
     case StorageOp::Recover: {
         uint32_t t = 0;
         // Exactly the autosave that was offered (IO-3), not the newest, which may be this session's.
+        refresh_recovery_baseline(); // the card may have changed since we published the offer
         char rp[512];
         const size_t n = recovery_ && recover_path(rp, sizeof rp) ? file_read(rp, buf_, kProjectFileMax) : 0;
         recovery::Snapshot s;
-        ok = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
+        const bool valid = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
              s.generation == offered_generation_ && s.baseline == offered_baseline_ && !std::strcmp(s.name, recovery_name_) &&
-             project_read(e.storage_project(), buf_, n, &notes_);
+             (!cur_[0] || !std::strcmp(s.name, cur_));
+        const bool superseded = valid && recovery_baseline_ && s.baseline != recovery_baseline_;
+        if (superseded) err = uint8_t(StorageErr::Stale);
+        ok = valid && !superseded && project_read(e.storage_project(), buf_, n, &notes_);
         if (ok) t = recovery_time_;
         res.time = t;
         if (ok) copy_name(name, s.name);
@@ -1248,7 +1394,7 @@ bool Storage::poll(Engine& e) {
     res.earlier_fallback = load_fallback_;
     if (req.op == StorageOp::ProjSave && ok) res.earlier = earlier_;
     copy_name(res.name, name);
-    if (ok && (req.op == StorageOp::Load || req.op == StorageOp::ProjLoad || req.op == StorageOp::ProjEarlierOpen || req.op == StorageOp::Recover ||
+    if (ok && (req.op == StorageOp::Load || req.op == StorageOp::ProjLoad || req.op == StorageOp::ProjEarlierOpen || req.op == StorageOp::StageOpen || req.op == StorageOp::Recover ||
                req.op == StorageOp::Preload || (req.op == StorageOp::ProjNew && req.flag == 2))) {   // a template's samples
         if (req.op != StorageOp::Preload) resolve_samples(e, e.storage_project());   // Preload: above
         res.missing_samples = uint8_t(missing_samples_ < 255 ? missing_samples_ : 255);

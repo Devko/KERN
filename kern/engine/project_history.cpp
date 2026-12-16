@@ -78,10 +78,33 @@ bool backup(const char* primary, char (&out)[512]) {
     return n > 0 && size_t(n) < sizeof out;
 }
 
-void details(File& file, const char* path, const struct stat& st, uint64_t revision) {
+// The writer puts HEAD first. Preview only its fixed prefix on the storage thread.
+// Unusual chunk order or a damaged header leaves the date and size as a fallback.
+// Restoring always runs the full project reader.
+ProjectEarlierCue preview(const char* path, uint32_t size) {
+    uint8_t bytes[26];
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
+    const auto n = ::read(fd, bytes, sizeof bytes);
+    ::close(fd);
+    if (n != sizeof bytes || std::memcmp(bytes, "KERNPROJ", 8) || (!bytes[8] && !bytes[9]) ||
+        std::memcmp(bytes + 12, "HEAD", 4)) return {};
+    auto u32 = [](const uint8_t* b) {
+        return uint32_t(b[0]) | (uint32_t(b[1]) << 8) | (uint32_t(b[2]) << 16) | (uint32_t(b[3]) << 24);
+    };
+    const uint32_t len = u32(bytes + 16), raw = u32(bytes + 20);
+    float bpm;
+    std::memcpy(&bpm, &raw, sizeof bpm);
+    if (len < 6 || size < 20 || len > size - 20 || !(bpm >= 30 && bpm <= 300) || bytes[25] >= kPatternSlots)
+        return {};
+    return {bpm, bytes[25]};
+}
+
+void details(File& file, const char* path, const struct stat& st, uint64_t revision, ProjectEarlierCue cue) {
     std::snprintf(file.path, sizeof file.path, "%s", path);
     file.details = {uint32_t(st.st_mtime), uint32_t(st.st_size)};
     file.revision = revision;
+    file.cue = cue;
 }
 
 }  // namespace
@@ -177,7 +200,7 @@ int list(const char* primary, File (&files)[kProjectEarlierMax], Project& scratc
     int count = 0;
     if (stat_saved(bak, st) && read_file(bak, scratch, bytes, size)) {
         backup_revision = recovery::saved_revision(bytes, size);
-        if (backup_revision != current) details(files[count++], bak, st, backup_revision);
+        if (backup_revision != current) details(files[count++], bak, st, backup_revision, {scratch.bpm, scratch.pattern});
     }
     Archive archives[kProjectEarlierMax + 2];
     const int n = newest(dir, archives, kProjectEarlierMax + 2);
@@ -185,7 +208,7 @@ int list(const char* primary, File (&files)[kProjectEarlierMax], Project& scratc
         const auto& a = archives[i];
         char path[512];
         if (a.revision != current && a.revision != backup_revision && path_for(dir, a, path) && stat_saved(path, st))
-            details(files[count++], path, st, a.revision);
+            details(files[count++], path, st, a.revision, preview(path, uint32_t(st.st_size)));
     }
     return count;
 }

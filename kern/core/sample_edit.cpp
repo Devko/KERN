@@ -6,9 +6,18 @@
 #include <cstring>
 #include <vector>
 
+#include "params.hpp"
 #include "sample_zones.hpp"
 
 namespace kern {
+
+SampleTrimStatus sample_trim_status(MachineId machine, int zones, float mode, bool loaded) {
+    if (machine != MachineId::Sampler) return kSampleTrimMachine;
+    if (zones > 1) return kSampleTrimZones;
+    if (zones == 0 || !loaded) return kSampleTrimNoSample;
+    const ParamDef& def = param_def(machine, kSampleTrimModeParam);
+    return param_byte(def, mode) * 3 / 128 == 1 ? kSampleTrimSlice : kSampleTrimReady;
+}
 
 namespace {
 

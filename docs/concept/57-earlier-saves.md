@@ -19,3 +19,13 @@ the same project format as manual saves. The autosave rotation and startup RECOV
 `test_engine_earlier_saves` covers the storage path, `test_ui_projects` covers touch and command routing, and
 `test_engine_projects_menu` covers the EDIT gesture and jog. Verify the OLED date and dirty confirmation on
 the Force with a scratch project before relying on the workflow during a set.
+
+## Stage Edits
+
+The STAGE EDITS tab lists the latest twenty automatic checkpoints from dirty set-list changes, LOAD and NEW.
+RESTORE opens an untitled, unsaved copy so saving it does not overwrite the source project. DISCARD takes
+two presses and moves the checkpoint to Trash. A stage checkpoint can outlive the named source project.
+
+From Earlier Saves on the panel, SHIFT + jog push opens Stage Edits. In Stage Edits the jog selects a
+checkpoint, push restores it, and DELETE + jog push asks before discarding. With no named projects, SHIFT +
+jog push from MENU > PROJECTS opens Stage Edits directly.

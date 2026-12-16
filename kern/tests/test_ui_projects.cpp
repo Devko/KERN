@@ -37,7 +37,14 @@ static void touch_earlier_saves() {
     };
     tap(T.proj_list_w + (th::W - T.proj_list_w) * .25f, projects->rect.b() - T.proj_btn_h * .5f);
     Command received{};
-    UCHECK(shm.ui_to_engine.pop(received) && received.type == Cmd::ProjectEarlier && received.a == 0 && received.b == 9);
+    ControlEvent touch_open{};
+    // The KERN logo pins PROJECTS without entering MENU. Acquire the panel first.
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.control == Control::Menu && touch_open.kind == EventKind::Press);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.control == Control::Menu && touch_open.kind == EventKind::Release);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.kind == EventKind::Position && touch_open.pad_ == 0 && touch_open.value == 9);
+    UCHECK(!shm.ui_to_engine.pop(received));
+    m.sv.peek = Mode::Menu;
+    std::strcpy(m.sv.project_earlier_name, "First");
     m.ev.project_earlier.generation = 1;
     m.ev.project_earlier.count = 1;
     std::strcpy(m.ev.project_earlier.name, "First");
@@ -48,8 +55,29 @@ static void touch_earlier_saves() {
     tap(open_x, open_y);
     UCHECK(!shm.ui_to_engine.pop(received));
     tap(open_x, open_y);
-    UCHECK(shm.ui_to_engine.pop(received) && received.type == Cmd::ProjectEarlierOpen &&
-           received.a == 0 && received.b == 1);
+    for (int i = 0; i < 2; ++i)
+        UCHECK(shm.ui_controls.pop(touch_open) && touch_open.control == Control::ScreenHistory &&
+               touch_open.pad_ == 128 && touch_open.value == 1);
+    UCHECK(!shm.ui_to_engine.pop(received));
+
+    const float top = projects->rect.y + T.proj_top_h;
+    tap(th::W - 84, top + 90);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.pad_ == kHistoryStageTab);
+    m.sv.project_stage_active = 1;
+    m.ev.project_stage.generation = 41;
+    m.ev.project_stage.count = 6;
+    projects->update(f);
+    tap(th::W - 156, top + 178);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.pad_ == kHistoryStageOpen && touch_open.value == 41);
+    touch.down(f, &root, 1, th::W - 60, top + 178);
+    ++m.ev.project_stage.generation;
+    touch.up(f, 1, th::W - 60, top + 178);
+    UCHECK(!shm.ui_controls.pop(touch_open)); // stale discard press cannot select the replacement row
+    tap(th::W - 60, top + 178);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.pad_ == kHistoryStageDiscard && touch_open.value == 42);
+    tap(th::W - 54, top + 514);
+    tap(th::W - 156, top + 178);
+    UCHECK(shm.ui_controls.pop(touch_open) && touch_open.pad_ == kHistoryStageOpen + 5);
     UCHECK(!shm.ui_to_engine.pop(received));
 }
 
@@ -59,6 +87,17 @@ int main() {
     ev.proj_gen = 10;
     std::strcpy(ev.proj[0].name, "First");
     std::strcpy(ev.proj[1].name, "Earlier versions");
+    char target[48];
+    std::strcpy(ev.project_name, "First");
+    project_target(target, sizeof target, ev, 1, false);
+    UCHECK(!std::strcmp(target, "OPEN / First"));
+    project_target(target, sizeof target, ev, 1, true);
+    UCHECK(!std::strcmp(target, "ON CARD / Earlier versions"));
+    project_target(target, sizeof target, ev, -1, true);
+    UCHECK(!target[0]);
+    ev.project_name[0] = 0;
+    project_target(target, sizeof target, ev, -1, false);
+    UCHECK(!std::strcmp(target, "OPEN / UNTITLED"));
     ev.project_earlier.generation = 21;
     ev.project_earlier.count = 2;
     std::strcpy(ev.project_earlier.name, ev.proj[1].name);
@@ -80,7 +119,7 @@ int main() {
     UCHECK(!std::strcmp(size, "1.9 KiB"));
     char date[32];
     earlier_date(date, sizeof date, ev.project_earlier.entry[0].modified);
-    UCHECK(std::strstr(date, "2025-02-") && std::strchr(date, ':'));
+    UCHECK(std::strstr(date, "2025-02-") && std::strchr(date, ':') != std::strrchr(date, ':'));
     ev.project_dirty = 1;
     Command copy{};
     UCHECK(!browser.open_save(ev, 1, 21, 1., copy));   // stale press

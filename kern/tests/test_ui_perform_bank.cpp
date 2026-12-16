@@ -111,6 +111,31 @@ int main() {
         UCHECK(std::strlen(tiny) == 7);
         UCHECK(macro_targets(ev, 2) == 4 && macro_targets(ev, 0) == 0);
     }
+    {
+        EngineView& ev = view();
+        char badge[24];
+        LearnPrompt lp;
+        UCHECK(!learn_badge(ev, badge, sizeof badge));
+        ev.xy_learning = 2;
+        ev.xy_slot = 3;
+        // Leave the exit instruction visible beside MIXER's bank tabs.
+        UCHECK(xy_learn_prompt(ev, lp) && std::strlen(lp.text) <= 42 && std::strstr(lp.text, "CANCEL"));
+        std::strcpy(ev.xy_replaced[6], "T2 PAN");
+        UCHECK(learn_badge(ev, badge, sizeof badge) && !std::strcmp(badge, "LEARN Y 0/8"));
+        UCHECK(xy_learn_prompt(ev, lp) && std::strstr(lp.text, "T2 PAN"));
+        for (auto& t : ev.xy_target[1]) t.on = 1;
+        UCHECK(learn_badge(ev, badge, sizeof badge) && !std::strcmp(badge, "LEARN Y 8/8"));
+        UCHECK(xy_learn_prompt(ev, lp) && std::strstr(lp.control, "FULL"));
+        ev.xy_learning = 3;
+        UCHECK(!xy_learn_prompt(ev, lp));
+        ev.xy_learning = 0;
+        ev.macro_learn = 2;
+        ev.macro_count[2] = 1;
+        ev.macro_track[2][0] = 6;
+        ev.macro_param[2][0] = 8;
+        UCHECK(learn_badge(ev, badge, sizeof badge) && !std::strcmp(badge, "LEARN M3 0/4"));
+        UCHECK(macro_learn_prompt(ev, lp) && std::strstr(lp.text, "BASS CUTOFF"));
+    }
     // States and the value line; learning on any page, with its prompt.
     {
         EngineView& ev = view();

@@ -15,7 +15,7 @@
 KERN_SECTION("colour: text")
 KERN_COL(text, "colour.text", 0xECE6D8, "primary text, values, selected tab")
 KERN_COL(text2, "colour.text2", 0xA59E90, "secondary text, units, idle labels")
-KERN_COL(text3, "colour.text3", 0x6C665C, "tertiary text, captions, inactive tabs")
+KERN_COL(text3, "colour.text3", 0x958D80, "tertiary text, captions, inactive tabs")
 KERN_COL(faint, "colour.faint", 0x48443D, "quietest marks: empty slots, NEXT label, tick marks")
 KERN_COL(ink, "colour.ink", 0x12110F, "dark text and marks on bright fills (chips, inverted cells)")
 KERN_COL(tempo, "colour.tempo", 0xECE6D8, "BPM digits between beats (pulse to colour.light on the beat)")

@@ -24,6 +24,7 @@ namespace kern::step {
 inline constexpr uint64_t kMs = 1000000ull;   // ns per ms
 inline constexpr uint64_t kArmS = 3000 * kMs;  // MENU: a confirm press must follow within this
 inline constexpr int kArmEarlier = 16;        // MENU arm code plus the earlier-save row
+inline constexpr int kArmStageOpen = 64, kArmStageDiscard = 96;
 inline constexpr uint64_t kGateNs = 500 * kMs;   // CLIP: a clip pad held this long is a gate (CL10): its release goes back
 
 // The pad brightness curve (feedback.cpp): perceived level 0..1 of colour c to the pad's drive.
@@ -266,11 +267,14 @@ private:
     // menu.cpp: MENU with the project list
     void menu_enter();
     void menu_jog(int detents);
+    void menu_set_ending(int detents);
     void menu_push(uint64_t now);
     void menu_mpc(uint64_t now);      // page 4: arm, then stop the kern unit (switch_to_mpc)
     void menu_pad(int pad, uint64_t now);
     bool menu_earlier_ready() const;
     void menu_earlier_request(int project);
+    void menu_stage_enter();
+    void menu_stage_action(int row, bool discard, uint64_t now);
     void menu_new_release(uint64_t now);   // WM12: NEW let go (menu.cpp)
     bool menu_confirm(int what, uint64_t now);
     bool del_confirm(int kind, int idx, int pad, uint64_t now);   // DELETE asks twice (D2)
@@ -382,7 +386,7 @@ private:
     static constexpr uint64_t kNewTapNs = 400 * kMs;   // shorter: a tap, NEW as before
     bool bars_page_ = false;                  // ... by SHIFT + STEP SEQ: Q5 is BARS, not PRESSURE (WM14)
     float bars_acc_ = 0.f;                    // BARS: one choice per two detents
-    bool rec_overdub_ = false;                // record setting (SHIFT + REC, Q3): REC adds, never replaces
+    bool rec_overdub_ = true;                 // SHIFT + REC, Q3: choose REPLACE explicitly
     bool edit_held_ = false, edit_used_ = false;   // EDIT: tap toggles the editor, hold + target = settings
     uint64_t edit_t_ = 0;
     bool knobs_held_ = false;                 // KNOBS held: touch Q-Link n = bank n
@@ -599,6 +603,7 @@ private:
     uint32_t earlier_base_ = 0, earlier_armed_gen_ = 0;
     int earlier_cursor_ = 0;
     char earlier_name_[kProjectNameLen]{};
+    bool stage_history_ = false;
     // DELETE + pattern pad / track select / chain pad: the first press arms, a second within kArmS
     // clears (11 §4 item 2, D2). Released DELETE drops the arm.
     int del_armed_ = 0;                       // 0 none, 1 pattern, 2 track, 3 chain, 4 a track's clip (CL9)

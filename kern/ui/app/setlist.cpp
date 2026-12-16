@@ -9,7 +9,7 @@
 // on a row selects it here. Right: the selected entry (name, readouts, what happens to it), then
 // NEXT at the stage floors (the song NEXT opens and when, Cmd::SetListNext), GO (this entry at the
 // line, SetListGo), ADD OPEN PROJECT (SetListAppend), MOVE UP / DOWN (SetListMove) and REMOVE (hold,
-// SetListRemove). The engine's toasts confirm every edit.
+// SetListRemove), and the ending this entry uses when it hands off to the next song.
 //
 // Instrument panel only (both looks draw it: the page came after Graphite & Light). Sizes are theme
 // tokens (layout.setlist.*); the words are setlist_logic.hpp (test_ui_setlist).
@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "core/setlist.hpp"
 #include "ui/app/app.hpp"
 #include "ui/app/draw.hpp"
 #include "ui/app/live_row.hpp"
@@ -28,7 +29,7 @@ namespace {
 
 constexpr float kHoldS = 0.9f;   // REMOVE: hold to confirm (as PROJECTS' DELETE)
 
-enum BtnId { kNext, kGo, kAdd, kUp, kDown, kRemove, kBtnCount };
+enum BtnId { kNext, kGo, kAdd, kUp, kDown, kRemove, kEnding, kBtnCount };
 
 int project_colour(const ProjectEntry& e) {
     int p = 0;
@@ -129,6 +130,10 @@ public:
         const int b = button_at(p.x, p.y);
         if (b >= 0) {
             pressed_ = b;
+            if (b == kEnding) {
+                ending_gen_ = f.m.ev.setlist_gen;
+                ending_row_ = sel_;
+            }
             if (b == kRemove && enabled(f.m.ev, b)) {
                 holding_ = kRemove;
                 hold_t0_ = f.now;
@@ -173,11 +178,18 @@ public:
             return;
         }
         if (b < 0 || b != was || !enabled(ev, b)) return;
+        if (b == kEnding && (p.moved || p.long_fired || sel_ != ending_row_ || ev.setlist_gen != ending_gen_)) return;
         tap(b, f.now);
         switch (b) {
         case kNext: f.act.cmd(Cmd::SetListNext); break;   // again while a change waits: cancels
-        case kGo: f.act.cmd(Cmd::SetListGo, 0, 0, 0, sel_); break;
+        case kGo: f.act.cmd(Cmd::SetListGo, 0, 0, 0, sel_, int32_t(ev.setlist_gen)); break;
         case kAdd: f.act.cmd(Cmd::SetListAppend, 0, 0, 0, ev.proj_current, int32_t(ev.proj_gen)); break;
+        case kEnding: {
+            const int current = setlist_ending_choice(ev.setlist_end[sel_], ev.setlist_end_bars[sel_]);
+            const SetEnding ending = kSetEndingChoices[(current + 1) % kSetEndingChoiceCount];
+            f.act.cmd(Cmd::SetListEnd, 0, ending.bars, ending.mode, sel_, int32_t(ending_gen_));
+            break;
+        }
         case kUp:
         case kDown: {
             const int to = sel_ + (b == kUp ? -1 : 1);
@@ -229,14 +241,14 @@ private:
         case kUp: return have && sel_ > 0;
         case kDown: return have && sel_ + 1 < set_count(ev);
         case kRemove: return have;
+        case kEnding: return have && ev.version >= 74;
         default: return false;
         }
     }
 
     // ---------------------------------------------------------------- geometry
 
-    // NEXT across the top of the actions, then rows of two (GO | ADD, UP | DOWN), REMOVE across
-    // the foot.
+    // NEXT across the top of the actions, followed by three pairs of cells.
     Rect button_rect(int b) const {
         const float bh = T.set_btn_h, nh = T.set_next_h;
         const float y_rm = detail_.b() - bh, y_ud = y_rm - bh, y_ga = y_ud - bh, y_nx = y_ga - nh;
@@ -247,7 +259,8 @@ private:
         case kAdd: return {x + half, y_ga, w - half, bh};
         case kUp: return {x, y_ud, half, bh};
         case kDown: return {x + half, y_ud, w - half, bh};
-        case kRemove: return {x, y_rm, w, bh};
+        case kRemove: return {x, y_rm, half, bh};
+        case kEnding: return {x + half, y_rm, w - half, bh};
         default: return {};
         }
     }
@@ -319,7 +332,7 @@ private:
         const float dx = table_.r() + in;
         g.legend(dx, ly, "ON THE PANEL: MENU, PAD 5");
         g.text_fit(dx, vy + T.fs17 * T.cap_h, projects_.x - dx - in, kSansSemi, T.fs17, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, ink2,
-                   "JOG \xC2\xB7 PUSH = GO \xC2\xB7 SHIFT + JOG MOVES");
+                   "JOG \xC2\xB7 PUSH = GO \xC2\xB7 Q1 = ENDING");
         // PROJECTS: the list of the card (a tap pins that page).
         const float hit = decay(float(f.now - tap_t_[kBtnCount]), T.pulse_tap);
         if (pressed_ == kBtnCount) g.hand(projects_.x + 1, y0 + 1, projects_.w - 2, h - 2, 1.f, -U * .5f, 2 * U, hex(T.light));
@@ -337,7 +350,7 @@ private:
         const float hy = table_.y + (T.set_head_h - T.fs_legend * T.cap_h) * .5f;
         g.legend(cn, hy, "#", ink3, NVG_ALIGN_RIGHT);
         g.legend(cname, hy, "SONG");
-        g.legend(cbpm, hy, "BPM", ink3, NVG_ALIGN_RIGHT);
+        g.legend(cbpm, hy, ev.version >= 74 ? "BPM / ENDING" : "BPM", ink3, NVG_ALIGN_RIGHT);
         g.hrule(table_.x, list_.y, table_.w);
         const int n = set_count(ev);
         if (n > 0) g.vrule(table_.r() - 10 * U, table_.y, table_.h, hex(T.rule_faint));
@@ -410,6 +423,10 @@ private:
         }
         if (st) g.legend(x, sy, st, (fl & kSetWaiting) ? amber : ink3);
         else if (played) g.legend(x, sy, "PLAYED", faint);
+        if (ev.version >= 74) {
+            const int ending = setlist_ending_choice(ev.setlist_end[i], ev.setlist_end_bars[i]);
+            g.legend(cbpm, sy, kSetEndingLabels[ending], missing ? faint : ink3, NVG_ALIGN_RIGHT);
+        }
         // Its tempo, from the card's list.
         if (pj >= 0 && !(ev.proj[pj].flags & kProjBroken)) {
             std::snprintf(s, sizeof s, "%.0f", double(ev.proj[pj].bpm));
@@ -560,7 +577,7 @@ private:
         g.legend(r.r() - 2 * U, r.b() - 2 * U - T.fs_legend * T.cap_h, "OR SHIFT + MENU", ink3, NVG_ALIGN_RIGHT);
     }
 
-    // GO, ADD OPEN PROJECT, MOVE UP / DOWN, REMOVE: ruled cells; a tap flashes the cell reversed,
+    // Ruled action cells; a tap flashes the cell reversed,
     // the finger on it is the hand; REMOVE vermilion, its hold fills it from the left.
     void draw_buttons(Gfx& g, Frame& f, const EngineView& ev) {
         const float U = T.grid_unit;
@@ -569,7 +586,7 @@ private:
         for (int b = kGo; b < kBtnCount; ++b) {
             const Rect r = button_rect(b);
             g.hrule(r.x, r.y, r.w);
-            if (b == kAdd || b == kDown) g.vrule(r.x, r.y, r.h);
+            if (b == kAdd || b == kDown || b == kEnding) g.vrule(r.x, r.y, r.h);
             const bool en = enabled(ev, b);
             const char* label = "";
             const char* sub = nullptr;
@@ -607,8 +624,12 @@ private:
             case kDown: label = "MOVE DOWN"; break;
             case kRemove:
                 label = "REMOVE";
-                sub = "HOLD: OUT OF THE SET (THE PROJECT STAYS)";
+                sub = "HOLD TO REMOVE FROM SET";
                 if (en) fg = hex(T.rec);
+                break;
+            case kEnding:
+                label = en ? kSetEndingLabels[setlist_ending_choice(ev.setlist_end[sel_], ev.setlist_end_bars[sel_])] : "ENDING";
+                sub = en ? "SONG ENDING \xC2\xB7 TAP TO CHANGE" : nullptr;
                 break;
             default: break;
             }
@@ -640,8 +661,10 @@ private:
     bool dragging_ = false;
     float drag_y_ = 0;
     int pressed_ = -1, holding_ = -1;
+    int ending_row_ = -1;
+    uint32_t ending_gen_ = 0;
     double hold_t0_ = 0, land_t_ = -10, tap_any_ = -10;
-    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10};
+    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10};
 };
 
 Widget* make_setlist(Widget& parent) { return parent.add<SetListPage>(); }

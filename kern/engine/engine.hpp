@@ -75,7 +75,7 @@ struct SavedSound {
 //                     new index (move), name = the project (append); KERN-DATA/setlist.txt rewritten
 enum class StorageOp : uint8_t { Save, Load, Autosave,
                                  ProjSave, ProjLoad, ProjNew, ProjDuplicate, ProjDelete, ProjRename, Recover, Dismiss, Rescan,
-                                 ProjEarlier, ProjEarlierOpen,
+                                 ProjEarlier, ProjEarlierOpen, StageWrite, StageList, StageOpen, StageDiscard,
                                  Preload, SetListEdit,
                                  // EXPORT (SM26, engine/storage_export.cpp): slot = source, flag = format,
                                  // dirty = stems | midi << 1, name = the project; the answer's slot
@@ -151,7 +151,7 @@ struct StorageResult {
     ProjectEarlierList earlier;
     uint8_t earlier_fallback;             // an older project revision was used to open the file
 };
-enum SetListEditKind : uint8_t { kSetAppend = 0, kSetRemove = 1, kSetMove = 2, kSetClear = 3 };
+enum SetListEditKind : uint8_t { kSetAppend = 0, kSetRemove = 1, kSetMove = 2, kSetClear = 3, kSetEnding = 4 };
 // The set list as the storage thread holds it (LV23; storage.cpp reads and writes setlist.txt).
 struct SetListData {
     uint32_t gen;                    // +1 on every publish
@@ -313,14 +313,17 @@ public:
     SpscRing<StorageResult, 8> from_storage;
     Project& storage_project() { return *storage_; }
     void storage_restore_saved_sound(const Project& p) { capture_saved(p, *alt_saved_); }
+    void restore_startup_saved_sound(const Project& p) { capture_saved(p, *saved_); }
     // The set list's preload (LV23): the storage thread reads the next entry into this third
     // buffer while a song plays (StorageOp::Preload); the audio thread leaves it alone while that
     // read is in flight, and swaps it with storage_ when NEXT takes it (storage_engine.cpp).
     Project& preload_project() { return *preload_; }
+    const Project& stage_project() const { return *stage_project_; }
     // Written by the storage thread after every set list read, edit and Opened note.
     Seqlock<SetListData> setlist;
     // Written by the storage thread, read by the audio thread at publish (storage_engine.cpp).
     Seqlock<ProjectListData> project_list;
+    Seqlock<ProjectStageList> project_stage_list;
     // The preset list of one machine (engine/preset_store.hpp), written by the storage thread after
     // every scan, save, rename and delete; the audio thread copies it when it changes.
     Seqlock<PresetListData> preset_list;
@@ -453,6 +456,7 @@ public:
     // kern-launch swaps the build.
     int take_update_request() { return int(upd_req_.exchange(0, std::memory_order_acq_rel)); }
     void request_update_restart() { upd_restart_.store(true, std::memory_order_release); }
+    void update_restart_failed() { upd_failed_.store(true, std::memory_order_release); }
     bool update_restart_requested() const { return upd_restart_.load(std::memory_order_acquire); }
     // Audio thread, before render(): the device's output count. Under 4 the click plays as MAIN.
     void set_out_channels(int n) { out_channels_ = n; }
@@ -582,7 +586,12 @@ private:
     static constexpr int kSnapStages = 3 + kSnapPoolStages + 2;   // + the motion lanes (LV34), the kits (SQ10)
     void snapshot_to_storage(const StorageRequest& r, int busy_kind);
     void snapshot_step();                         // per block: the next stages, then the request
-    int snapshot_stage(int stage);                // copies one stage, returns its bytes
+    int snapshot_stage(int stage, Project& target); // copies one stage, returns its bytes
+    bool stage_needed() const;
+    bool stage_ready() const;
+    void stage_checkpoint_step();
+    void stage_result(const StorageResult& r);
+    void stage_reset();
     // projects (storage_engine.cpp)
     void project_command(const Command& c);
     bool storage_push(const StorageRequest& r, int busy_kind);
@@ -1050,25 +1059,37 @@ private:
     // preallocated planes. The saved source track, automation and notes are never rewritten.
     float* freeze_audio_ = nullptr;
     float freeze_tap_[2 * kBlock] = {};
+    static constexpr int kFreezeTriggerMax = kMaxCycle16 * 16;
+    static constexpr int kFreezeThawFrames = 128;
+    static_assert(kBlock <= 64);   // one bit per sample in freeze_block_trigs_
+    uint32_t freeze_triggers_[kFreezeTriggerMax];
+    int freeze_trig_count_ = 0, freeze_trig_next_ = 0;
+    uint64_t freeze_block_trigs_ = 0;
     uint32_t freeze_capacity_ = 0, freeze_frames_ = 0, freeze_edit_seq_ = 0;
     uint64_t freeze_origin_ = 0;
     uint64_t freeze_switch_frame_ = 0;
+    uint64_t freeze_thaw_at_ = 0;
     float freeze_tempo_ = 0.0f;
     float freeze_entry_l_ = 0.0f, freeze_entry_r_ = 0.0f;
     int freeze_from_ = 0, freeze_to_ = -1, freeze_wrap_ = -1;
     int freeze_length_ = 0;
     uint8_t freeze_track_ = 255, freeze_pattern_ = 255, freeze_kit_ = 255;
+    uint8_t freeze_thaw_track_ = 255;
     TrackFreezeState freeze_state_ = kFreezeIdle;
     bool freeze_pair_ = false, freeze_use_rs_tap_ = false;
     void freeze_init();
-    void freeze_clear(const char* reason = nullptr);
+    void freeze_clear(const char* reason = nullptr, int offset = 0);
     void freeze_command(const Command& c);
     bool freeze_command_keeps_cache(const Command& c) const;
     bool freeze_capture_audible(int track) const;
+    bool freeze_choke_coupled(int track) const;
+    bool track_triggers_duck(int track) const;
     void freeze_block_start();
-    void freeze_check_scope();
+    void freeze_check_scope(int offset = 0);
     void freeze_cycle_line(int offset);
     void freeze_capture_block(int frames);
+    void freeze_replay_duck(int frames);
+    bool freeze_suppresses_event(int track, int offset) const;
     bool freeze_active(int track) const { return freeze_state_ == kFreezePlaying && track == freeze_track_; }
     int freeze_tap_track() const { return freeze_state_ == kFreezeCapturing ? freeze_track_ : -1; }
     void freeze_output(float* left, float* right, int frames) const;
@@ -1132,6 +1153,9 @@ private:
     std::atomic<uint32_t> want_seq_{0};          // Cmd::Setting kWantReadings count
     std::atomic<uint8_t> upd_req_{0};            // the card updater's command for the storage thread (settings::kUpdReq*)
     std::atomic<bool> upd_restart_{false};       // INSTALL / PREVIOUS agreed: the engine ends with status 11
+    std::atomic<bool> upd_failed_{false};        // failed child or spawn, back to editing
+    uint8_t upd_checkpoint_ = 0;                 // audio thread only, awaiting autosave result
+    bool upd_committing_ = false;                // snapshot accepted, awaiting updater
     void update_command(int id);                 // settings_engine.cpp: Cmd::Setting kUpdCheck .. kUpdLocal
     void settings_command(const Command& c);     // settings_engine.cpp
     void build_view_settings(EngineView& v);
@@ -1187,6 +1211,15 @@ private:
     bool fader_held_off_ = false; // a snap moved the morph away from the fader: pickup pending (D3)
     bool fader_hint_ = false;     // the pickup toast was shown for this snap
     int scene_pending_ = -1;      // SceneRecall waiting for the launch-quantize line: scene 0 / 1
+    void xy_edit(const Command&);
+    bool xy_learn_turn(const Command&);
+    void xy_view(EngineView&) const;
+    void xy_tick(int frames);
+    void xy_reset();
+    XyLayout xy_preview_{};
+    uint8_t xy_learning_ = 0;
+    float xy_pos_[2]{};
+    const float xy_full_[2]{1.f, 0.f};
     bool xy_on_ = false;
     float xy_x_ = 0.5f, xy_y_ = 0.0f;
     float last_bpm_ = 0.0f;
@@ -1304,6 +1337,9 @@ private:
     int swing_pat_ = -1;                          // the pattern the mirror was last synced with
     float swing_seen_ = 0.0f;                     // the value both held then
     double seq_t0_ = 0.0, seq_tpf_ = 1.0;         // sequence()'s block start (cycle ticks), ticks a frame
+    SetEnding ending_{};
+    bool ringing_ = false;
+    uint64_t ring_start_ = 0;
     float switch_gain_ = 1.0f;                    // the tracks' fade at the end of the last block
     float switch_next_ = 1.0f;                    // ... and at the end of this one (switch_tracks)
     uint8_t glide_ = 0;                           // TEMPO GLIDE, kTempoGlideOff ..
@@ -1313,6 +1349,7 @@ private:
     StorageResult switch_result_{};               // the result that asked for the swap
     ProjectListData list_tmp_{}, list_{};         // seqlock copy, last good copy
     ProjectEarlierList project_earlier_{};
+    ProjectStageList project_stage_{}, project_stage_tmp_{};
     uint32_t list_seen_ = 0;
     // The set list (LV23). preload_ is the third Project (init): the next entry, read ahead.
     Project* preload_ = nullptr;
@@ -1338,6 +1375,14 @@ private:
                                                   // thread has the Opened note (sl_.opened)
     uint32_t opened_sent_ = 0;                    // Opened notes pushed
     Command sl_defer_{};                          // a NEXT that waits for the card (an autosave)
+    char sl_defer_name_[kProjectNameLen]{};
+    SetEnding sl_defer_ending_{};
+    Project* stage_project_ = nullptr;
+    int stage_part_ = -1;
+    uint32_t stage_revision_ = 0, stage_saved_revision_ = 0;
+    uint32_t stage_activation_ = 0, stage_request_activation_ = 0;
+    bool stage_inflight_ = false, stage_saved_ = false, stage_failed_ = false;
+    bool stage_ignore_failure_ = false;
     bool sl_deferred_ = false;
 
     // presets (storage_presets.cpp)

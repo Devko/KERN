@@ -4,7 +4,9 @@
 //
 // Audio thread (commands, build_view) except set_rig before the audio starts. No allocation, no
 // I/O: session.cfg and the backlight are the storage thread's (storage.cpp poll).
+#include <cstring>
 #include "../core/settings.hpp"
+#include "jamrec.hpp"
 #include "engine.hpp"
 
 namespace kern {
@@ -109,7 +111,7 @@ void Engine::update_command(int id) {
         toast("UPDATE: NOT ON THIS CARD");
         return;
     }
-    if (s.upd_busy) {
+    if (s.upd_busy || upd_checkpoint_ || upd_committing_) {
         toast("UPDATE: WORKING, WAIT");
         return;
     }
@@ -141,7 +143,7 @@ void Engine::update_command(int id) {
             return;
         }
         req = settings::kUpdReqApply;
-        toast("INSTALL: KERN RESTARTS IN A MOMENT");
+
         break;
     case settings::kUpdPrev:
         if (playing_ || recording_) {
@@ -153,9 +155,24 @@ void Engine::update_command(int id) {
             return;
         }
         req = settings::kUpdReqRollback;
-        toast("PREVIOUS: KERN RESTARTS IN A MOMENT");
+
         break;
     default: return;
+    }
+    if (req == settings::kUpdReqApply || req == settings::kUpdReqRollback) {
+        if (storage_busy_ || pq_state_ || switch_state_ || sl_deferred_ || opened_owed_ ||
+            rs_phase_ || jam_->state.load(std::memory_order_acquire) != JamRing::Idle || preview_track_ >= 0) {
+            toast("UPDATE: FINISH CURRENT TASK FIRST");
+            return;
+        }
+        StorageRequest r{};
+        r.op = StorageOp::Autosave;
+        r.flag = 1;   // require a durable session as well as a durable snapshot
+        std::memcpy(r.name, proj_name_, sizeof r.name);
+        upd_checkpoint_ = req;
+        snapshot_to_storage(r, 0);
+        toast("UPDATE: SAVING PROJECT FIRST");
+        return;
     }
     upd_req_.store(req, std::memory_order_release);
 }

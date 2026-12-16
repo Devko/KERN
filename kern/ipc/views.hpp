@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 73;  // 73: performance workflows, project history and erase targets
+constexpr uint32_t kViewVersion = 77;  // earlier save cues and pre-learn XY target labels
                                        // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
@@ -205,11 +205,26 @@ struct ProjectEarlierEntry {
     uint32_t modified;   // original save time, Unix seconds
     uint32_t bytes;
 };
+struct ProjectEarlierCue {
+    float bpm;  // zero if unavailable
+    uint8_t pattern;
+};
 struct ProjectEarlierList {
     uint32_t generation;
     uint8_t count;
     char name[kProjectNameLen];
     ProjectEarlierEntry entry[kProjectEarlierMax];   // newest first
+    ProjectEarlierCue cue[kProjectEarlierMax];
+};
+constexpr int kProjectStageMax = 20;
+struct ProjectStageEntry {
+    char name[kProjectNameLen];
+    uint32_t modified, bytes;
+};
+struct ProjectStageList {
+    uint32_t generation;
+    uint8_t count, pad_[3];
+    ProjectStageEntry entry[kProjectStageMax];
 };
 
 // Presets (preset thread, kViewVersion 17; docs/concept/13-presets.md, core/presets.hpp). Names:
@@ -325,6 +340,12 @@ struct AutoPointView {
 static_assert(sizeof(AutoPointView) == 4);
 constexpr int kAutoViewLines = 8, kAutoViewPoints = 48;
 constexpr int kSmpWaveCols = 304, kSmpViewCues = 64;   // SAMPLE EDIT's waveform columns (4 px each at 1216) and cues   // core/songauto.hpp kAutoLanes, kAutoPoints (engine static_asserts)
+
+struct XyTargetView {
+    uint8_t on, track, param, mode, curve;
+    float high;
+    char label[24];
+};
 
 struct EngineView {
     uint32_t version;
@@ -1065,12 +1086,25 @@ struct EngineView {
     char preset_candidate[kPresetNameLen];
     float input_monitor_level, input_monitor_pan, input_monitor_send[4];  // session mixer values, 0..1
     uint8_t input_monitor_enabled;
-    uint8_t pad_input_monitor_[3];
+    uint8_t input_monitor_status;  // kInputMonitorLooper*: the separate CAPTURE direct feed
+    uint8_t pad_input_monitor_[2];
     ProjectEarlierList project_earlier;
+    uint8_t xy_slot, xy_learning, xy_release;
+    char xy_name[16];
+    XyTargetView xy_target[2][8];
+    uint8_t setlist_end[kSetListMax], setlist_end_bars[kSetListMax];
+    ProjectStageList project_stage;
     uint64_t rec_erase_tracks;  // tracks actually being erased by held pads (may differ from rec_track)
+    uint8_t rs_take_source, rs_take_length, rs_take_start, rs_take_flags;  // active snapshot, separate from next take
+    uint8_t sample_trim_status;  // SampleTrimStatus for the selected track (core/sample_edit.hpp)
+    char xy_replaced[8][24];  // labels of pre-learn targets on the active XY axis
 };
 
 enum TrackFreezeState : uint8_t { kFreezeIdle, kFreezeArmed, kFreezeCapturing, kFreezePlaying };
+enum ResampleTakeFlags : uint8_t {
+    kResampleTakeGrid = 1u << 0, kResampleTakeEnding = 1u << 1,
+    kResampleTakeAssign = 1u << 2, kResampleTakeLoop = 1u << 3
+};
 
 // SQ13: the view's time signature. A writer before v63 (and a view built by hand) has meter_num 0:
 // that is 4/4.
@@ -1101,6 +1135,8 @@ constexpr uint8_t kInLoopFlagRedo = 1u << 3;      // an undone layer can come ba
 constexpr uint8_t kInLoopFlagExport = 1u << 4;    // an export waits for the loop's start or runs
 constexpr uint8_t kInLoopFlagNoInput = 1u << 5;   // the device has no audio input
 constexpr uint8_t kInLoopFlagNoMem = 1u << 6;     // the loop's memory could not be had
+constexpr uint8_t kInputMonitorLooperLive = 1u << 0;
+constexpr uint8_t kInputMonitorLooperPaused = 1u << 1;
 // EngineView::song_flags (v39)
 constexpr uint8_t kSongFlagHold = 1u << 0;      // HOLD: the playing slot repeats
 constexpr uint8_t kSongFlagNext = 1u << 1;      // NEXT waits for the launch line
@@ -1405,6 +1441,7 @@ struct SurfaceView {
     uint8_t project_earlier_cursor;
     uint8_t project_earlier_confirm;
     char project_earlier_name[kProjectNameLen];    // empty when the surface browser is closed
+    uint8_t project_stage_active, project_stage_discard_armed;
 };
 
 }  // namespace kern

@@ -5,7 +5,7 @@
 # ---- colour: text
 colour.text                      = #ECE6D8            # primary text, values, selected tab
 colour.text2                     = #A59E90            # secondary text, units, idle labels
-colour.text3                     = #6C665C            # tertiary text, captions, inactive tabs
+colour.text3                     = #958D80            # tertiary text, captions, inactive tabs
 colour.faint                     = #48443D            # quietest marks: empty slots, NEXT label, tick marks
 colour.ink                       = #12110F            # dark text and marks on bright fills (chips, inverted cells)
 colour.tempo                     = #ECE6D8            # BPM digits between beats (pulse to colour.light on the beat)

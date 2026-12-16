@@ -68,6 +68,9 @@ std::vector<Entry> scan(const char* dir) {
         if (::lstat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || uint64_t(st.st_size) >= kProjectFileMax) continue;
         entry.file.modified = uint32_t(st.st_mtime);
         entry.file.bytes = uint32_t(st.st_size);
+        entry.file.device = uint64_t(st.st_dev);
+        entry.file.inode = uint64_t(st.st_ino);
+        entry.file.modified_ns = int64_t(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec;
         entries.push_back(entry);
     }
     ::closedir(listing);
@@ -91,6 +94,27 @@ std::vector<File> list(const char* root) {
         files.push_back(entry.file);
     }
     return files;
+}
+
+bool unchanged(const File& file) {
+    struct stat st{};
+    return ::lstat(file.path, &st) == 0 && S_ISREG(st.st_mode) && uint64_t(st.st_dev) == file.device &&
+           uint64_t(st.st_ino) == file.inode && st.st_size == file.bytes &&
+           int64_t(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec == file.modified_ns;
+}
+
+bool discard(const char* root, const File& file) {
+    const char* leaf = std::strrchr(file.path, '/');
+    if (!leaf || !unchanged(file)) return false;
+    char path[512];
+    for (int i = 0; i < 1000; ++i) {
+        const int n = std::snprintf(path, sizeof path, "%s/Trash/STAGE-%03d-%s", root, i, leaf + 1);
+        if (n <= 0 || size_t(n) >= sizeof path) return false;
+        struct stat st{};
+        if (::lstat(path, &st) == 0) continue;
+        return errno == ENOENT && ::rename(file.path, path) == 0;
+    }
+    return false;
 }
 
 bool preserve(const char* root, const char* name, const Project& snapshot, uint8_t* scratch, std::time_t now) {

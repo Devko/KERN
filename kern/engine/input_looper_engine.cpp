@@ -30,8 +30,9 @@ void Engine::il_command(const Command& c) {
                 return;
             case kInLoopMonitor:
                 v = v < 0 ? 0 : (v >= kInLoopMonitors ? kInLoopMonitors - 1 : v);
-                if (v == il_monitor_) return;
+                if (v == il_monitor_ && (!il_ || !il_->monitor_paused() || c.b == 1)) return;
                 il_monitor_ = uint8_t(v);
+                if (il_) il_->set_monitor(InputLooper::Monitor(il_monitor_));
                 toast("Looper monitor: %s", inloop_monitor_name(v));
                 return;
             case kInLoopLevel:
@@ -123,7 +124,6 @@ void Engine::il_block(float* out, int frames, double st0) {
     il_->set_start(rs_start_ == kResampleNow ? InputLooper::Start::Now
                    : rs_start_ == kResampleLevelStart ? InputLooper::Start::Level : InputLooper::Start::Bar);
     il_->set_bars(kResampleBars[il_len_ < kResampleLengths ? il_len_ : 0]);
-    il_->set_monitor(InputLooper::Monitor(il_monitor_ < kInLoopMonitors ? il_monitor_ : 0));
     il_->set_level(float(il_level_) / 127.0f);
 
     InputLooper::Ctx c;

@@ -129,11 +129,13 @@ void InputLooper::panic() {
         state_ = State::Playing;
     }
     muted_ = true;
+    pause_monitor();
 }
 
 // --- helpers ----------------------------------------------------------------------------------------
 
 bool InputLooper::monitoring() const {
+    if (monitor_paused_) return false;
     if (monitor_ == Monitor::Always) return true;
     if (monitor_ == Monitor::Off) return false;
     return state_ == State::Armed || state_ == State::Recording || state_ == State::Overdub || rec_gain_ > 0.0f;
@@ -223,7 +225,8 @@ void InputLooper::process(const float* in, int frames, const Ctx& c, float* raw,
     was_playing_ = c.playing;
 
     if (state_ == State::Idle && n_layers_ == 0) {   // nothing: the cheap path
-        if (monitor_ == Monitor::Always && in != nullptr) std::memcpy(heard, in, sizeof(float) * size_t(2 * frames));
+        if (monitor_ == Monitor::Always && monitoring() && in != nullptr)
+            std::memcpy(heard, in, sizeof(float) * size_t(2 * frames));
         return;
     }
 

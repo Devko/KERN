@@ -84,6 +84,10 @@ void test_every_mode() {
                     for (int c = 0; c < blk[i].w; ++c) ++cover[(blk[i].row + r) * 8 + blk[i].col + c];
             for (int p = 0; p < 64; ++p) UCHECK(cover[p] == 1);
             UCHECK(pm.title[0] != 0);
+            if (mode == Mode::Matrix) UCHECK(std::strstr(pm.title, "MATRIX") && std::strstr(pm.title, "EDIT STEPS"));
+            if (mode == Mode::Clip) UCHECK(std::strstr(pm.title, "CLIP") && std::strstr(pm.title, "LAUNCH"));
+            if (mode == Mode::Navigate) UCHECK(std::strstr(pm.title, "NAVIGATE") && std::strstr(pm.title, "ARRANGE"));
+            if (mode == Mode::XyFx) UCHECK(std::strstr(pm.title, "SHIFT + NAVIGATE") && std::strstr(pm.title, "XY"));
             if (mode == Mode::Matrix) UCHECK(std::strstr(pm.note, "EDIT STEPS") && std::strstr(pm.note, "TRACK ROWS"));
         }
 }
@@ -152,6 +156,10 @@ void test_menu() {
     for (int i = 0; i < pm.nlayers; ++i)
         del_here |= pm.layers[i].mod == Modifier::Delete && std::strstr(pm.layers[i].what, "REMOVE");
     UCHECK(del_here);
+
+    m.sv.menu_page = mp::kPageFind;
+    build_pad_map(m, Mode::Menu, Modifier::None, pm);
+    UCHECK(std::strstr(pm.title, "FIND") && std::strstr(pm.note, "ROW 8"));
 
     // SETTINGS: row 2 the sections, the open one on, rows 3-7 nothing.
     m.sv.menu_page = mp::kPageSettings;

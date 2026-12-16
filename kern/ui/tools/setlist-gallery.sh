@@ -5,7 +5,8 @@
 # the set's quiet line; NEXT (SHIFT + MENU) waiting for the line on PERFORM, in the header and on
 # the band; the same on the SET LIST page; the song landed (UNDO's way back, then after an edit the
 # set's quiet line); PROJECTS' SET LIST cell; the SHIFT map
-# (SHIFT + MENU = NEXT, SHIFT + STOP ALL = the panic); REMOVE held; the set cleared (empty).
+# (SHIFT + MENU = NEXT, SHIFT + STOP ALL = the panic); editing the ending on Q1 and touch;
+# REMOVE held; the set cleared (empty).
 #   kern/ui/tools/setlist-gallery.sh [OUT_DIR] [BUILD_DIR]
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +21,13 @@ start() {
     ENGINE=$!
     sleep 1
 }
-stop() { kill "$ENGINE" 2>/dev/null; wait "$ENGINE" 2>/dev/null || true; }
+stop() {
+    if [ -n "$ENGINE" ]; then
+        kill "$ENGINE" 2>/dev/null || true
+        wait "$ENGINE" 2>/dev/null || true
+        ENGINE=
+    fi
+}
 trap 'stop; rm -rf "$DATA" "$TMP"' EXIT
 run() {   # run SCRIPT_TEXT [kern-ui args]: the script's TMP/ is this run's folder
     printf '%s\n' "$1" | sed "s|TMP/|$TMP/|g" >"$TMP/s.txt"
@@ -74,8 +81,8 @@ mv "$P/PROJECT 06" "$P/TECHNO SKETCH 3"
 mv "$P/PROJECT 07" "$P/LIVE SET 12-12"
 cat >"$DATA/setlist.txt" <<'SET'
 # Saturday, 12-12
-WAREHOUSE 4AM
-NIGHT DRIVE
+WAREHOUSE 4AM	RING
+NIGHT DRIVE	FADE	4
 LIVE SET 12-12
 OLD JAM 2019
 BROKEN BEAT
@@ -117,11 +124,18 @@ run '0.2 tap menu
 1.8 press shift
 2.6 shot TMP/setlist-7-shift-map.png
 2.7 release shift'
-# 5. The page again: REMOVE held by a finger (half way), then the set cleared (#133 SetListClear).
+# 5. Change an ending from CUT to FADE on Q1, then to the next length on touch.
 run '0.3 tap menu
 0.6 press pad4 100
 0.65 release pad4
-1.65 shot TMP/setlist-8-page-remove-hold.png' --touch 1040,652,1.2,-1
+0.9 turn q1 2
+1.4 shot TMP/setlist-8a-ending-q1.png
+2.2 shot TMP/setlist-8b-ending-touch.png' --oled --touch 1160,660,1.65,1.75
+# 6. The page again: REMOVE held by a finger (half way), then the set cleared (#133 SetListClear).
+run '0.3 tap menu
+0.6 press pad4 100
+0.65 release pad4
+1.65 shot TMP/setlist-8-page-remove-hold.png' --touch 920,652,1.2,-1
 run '0.3 cmd #133
 1.2 shot TMP/setlist-9-page-empty.png'
 stop

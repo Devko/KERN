@@ -153,9 +153,10 @@ owner. A storyboard of seven moments is in [spikes/ui-look](../../spikes/ui-look
 
 ### 2.11 Live recording and overdub
 
-- **Hands.** In REPLACE, REC clears the target clip as the playhead passes for one cycle, then switches to
-  OVERDUB. A track or clip change during that cycle switches to OVERDUB immediately. OVERDUB keeps the
-  steps you leave alone and writes the notes you play. REC again, STOP or a project change ends the pass.
+- **Hands.** REC starts in OVERDUB by default. It keeps untouched steps. Playing into an occupied step can
+  replace its notes, and notes struck together can form a chord. Choose REPLACE from Record settings to clear
+  the target clip as the playhead passes for one cycle. The pass then switches to OVERDUB. A track or clip
+  change during that cycle switches to OVERDUB immediately. REC again, STOP or a project change ends the pass.
   SHIFT + REC = the record page (Q1 QUANTIZE, Q2 COUNT-IN, Q3 REC MODE, Q4 RECORD TO, Q5 LENGTH, Q6 MOTION
   RES; Q7 SWING GRID and Q8 the track's SWING share, SQ11). DELETE + a held key erases that note as it passes.
   In the drum-column layout, each held column erases the steps of its own track until the pad is released.
@@ -189,8 +190,8 @@ owner. A storyboard of seven moments is in [spikes/ui-look](../../spikes/ui-look
   (`motion_lanes`, `rec_lanes`, `lanes_heard`, `lane_value`); a MASTER knob playing a recorded move has
   `locked_here` set. Drawing them is the design thread's.
 - **Status.** Exists; a pass is one undo step (`engine/record.cpp`, `engine/capture.cpp`, `core/motion.hpp`,
-  tests `test_engine_record`, `test_engine_capture`). The REC default replaces a cycle of the pattern that is
-  playing in the set; UNDO restores it in one press. Not yet played on the Force. Open: knob moves captured
+  tests `test_engine_record`, `test_engine_capture`). UNDO restores the recording pass in one press. Physical
+  Force verification is pending. Open: knob moves captured
   without arming REC (CAPTURE keeps notes only).
 
 ### 2.12 From one song or project to the next

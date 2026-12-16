@@ -23,8 +23,8 @@
 // beat while it waits for the line, missing entries dim red. Press = point, press it again = go to
 // it at the launch line (SHIFT: now), and the pads go back to the previous mode; the waiting entry
 // again cancels. Hold DELETE + an entry: removed. The jog moves the cursor, SHIFT + jog moves the
-// pointed entry, push = go. OLEDs: the entries around the cursor (NOW, NEXT, READY / READING /
-// FAILED / MISSING, the waiting bar), the cursor's card says what NEXT will open. SHIFT + MENU in
+// pointed entry, push = go; Q-Link 1 changes the pointed entry's ending. OLEDs: the entries around
+// the cursor (NOW, NEXT, READY / READING / FAILED / MISSING, the waiting bar), plus the ending. SHIFT + MENU in
 // any mode = NEXT (bindings.cpp).
 //
 // D1 (11 §4 item 1): while playing, a load waits for the launch line (the engine reads it at once
@@ -35,6 +35,7 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include "../../core/setlist.hpp"
 #include "../../ipc/palette.hpp"
 #include "../../platform/platform.hpp"
 #include "find.hpp"
@@ -96,6 +97,7 @@ void StepMap::menu_enter() {
     new_held_ = false;
     proj_armed_ = 0;
     earlier_name_[0] = 0;
+    stage_history_ = false;
     mpc_ok_ = sys::mpc_switch_available();
     proj_cursor_ = view_.proj_current != 255 ? view_.proj_current : 0;
     send(Cmd::ProjectRescan, 0, 0, 0, 0);   // a copy onto the card since shows without a restart
@@ -111,9 +113,33 @@ void StepMap::menu_earlier_request(int project) {
     proj_cursor_ = project;
     proj_armed_ = 0;
     earlier_cursor_ = 0;
+    stage_history_ = false;
     earlier_base_ = view_.project_earlier.generation;
     std::snprintf(earlier_name_, sizeof earlier_name_, "%s", view_.proj[project].name);
     send(Cmd::ProjectEarlier, 0, 0, 0, project, int32_t(view_.proj_gen));
+}
+
+void StepMap::menu_stage_enter() {
+    if (view_.version < 75 || view_.project_busy) return;
+    proj_armed_ = 0;
+    earlier_cursor_ = 0;
+    stage_history_ = true;
+    send(Cmd::ProjectStageList);
+}
+
+void StepMap::menu_stage_action(int row, bool discard, uint64_t now) {
+    const auto& list = view_.project_stage;
+    if (!stage_history_ || view_.project_busy || view_.proj_queued || row < 0 || row >= list.count) return;
+    if (earlier_cursor_ != row || earlier_armed_gen_ != list.generation) proj_armed_ = 0;
+    earlier_cursor_ = row;
+    earlier_armed_gen_ = list.generation;
+    if (!menu_confirm((discard ? kArmStageDiscard : kArmStageOpen) + row, now)) return;
+    send(discard ? Cmd::ProjectStageDiscard : Cmd::ProjectStageOpen, 0, 0, 0, row, int32_t(list.generation));
+    if (!discard) {
+        stage_history_ = false;
+        earlier_name_[0] = 0;
+        set_mode_now(menu_return_);
+    }
 }
 
 void StepMap::menu_jog(int d) {
@@ -134,7 +160,15 @@ void StepMap::menu_jog(int d) {
         set_cursor_ = c;
         return;
     }
-    if (menu_page_ != 0 || view_.proj_count == 0) return;
+    if (menu_page_ != 0) return;
+    if (stage_history_) {
+        if (view_.project_stage.count == 0) return;
+        const int c = std::clamp(earlier_cursor_ + (d > 0 ? 1 : d < 0 ? -1 : 0), 0, int(view_.project_stage.count) - 1);
+        if (c != earlier_cursor_) proj_armed_ = 0;
+        earlier_cursor_ = c;
+        return;
+    }
+    if (view_.proj_count == 0) return;
     if (earlier_name_[0]) {
         const int n = std::min(int(view_.project_earlier.count), kProjectEarlierMax);
         if (menu_earlier_ready() && n > 0) {
@@ -150,10 +184,20 @@ void StepMap::menu_jog(int d) {
     proj_cursor_ = c;
 }
 
+void StepMap::menu_set_ending(int detents) {
+    if (view_.version < 74 || set_cursor_ >= std::min(int(view_.setlist_count), kSetListMax)) return;
+    const int row = set_cursor_;
+    const int current = setlist_ending_choice(view_.setlist_end[row], view_.setlist_end_bars[row]);
+    const int choice = std::clamp(current + detents, 0, kSetEndingChoiceCount - 1);
+    if (choice == current) return;
+    const SetEnding ending = kSetEndingChoices[choice];
+    send(Cmd::SetListEnd, 0, ending.bars, ending.mode, row, int32_t(view_.setlist_gen));
+}
+
 // A press that changes the open project: at once when nothing is unsaved (or for recovery, which
 // always asks), else armed, and the next press within kArmS does it.
 bool StepMap::menu_confirm(int what, uint64_t now) {
-    const bool ask = what == 3 || what == 4 || view_.project_dirty;   // recover and MPC always ask
+    const bool ask = what == 3 || what == 4 || what >= kArmStageDiscard || view_.project_dirty;
     if (ask && !(proj_armed_ == what && now - proj_armed_t_ < kArmS)) {
         proj_armed_ = what;
         proj_armed_t_ = now;
@@ -178,7 +222,18 @@ void StepMap::menu_push(uint64_t now) {
         if (set_cursor_ < view_.setlist_count) menu_set_go(set_cursor_, now);
         return;
     }
-    if (menu_page_ != 0 || view_.proj_count == 0) return;
+    if (menu_page_ != 0) return;
+    if (stage_history_) {
+        if (shift_) {
+            if (view_.proj_count) menu_earlier_request(std::min<int>(proj_cursor_, view_.proj_count - 1));
+        } else menu_stage_action(std::min<int>(earlier_cursor_, int(view_.project_stage.count) - 1), del_, now);
+        return;
+    }
+    if (shift_ && (earlier_name_[0] || view_.proj_count == 0)) {
+        menu_stage_enter();
+        return;
+    }
+    if (view_.proj_count == 0) return;
     if (earlier_name_[0]) {
         const auto& list = view_.project_earlier;
         if (!menu_earlier_ready() || view_.project_busy || view_.proj_queued || earlier_cursor_ >= list.count) return;
@@ -212,8 +267,9 @@ void StepMap::menu_push(uint64_t now) {
 }
 
 void StepMap::menu_pad(int n, uint64_t now) {
-    if (earlier_name_[0]) {
+    if (earlier_name_[0] || stage_history_) {
         earlier_name_[0] = 0;
+        stage_history_ = false;
         proj_armed_ = 0;
         if (n >= kProjPad0 && n < mpads::kFindCatPad0) return;   // leaving the browser does not load a project
     }
@@ -375,7 +431,7 @@ void StepMap::menu_set_go(int i, uint64_t now) {
         set_mode_now(menu_return_);
         return;
     }
-    send(Cmd::SetListGo, 0, shift_ ? 1 : 0, 0, i);
+    send(Cmd::SetListGo, 0, shift_ ? 1 : 0, 0, i, int32_t(view_.setlist_gen));
     if (i < 48) flash(kProjPad0 + i, 2, now);
     set_mode_now(menu_return_);
 }

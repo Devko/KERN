@@ -82,7 +82,7 @@ has come up; write down when. Never do this with the KERN card (the starter woul
 The installer cannot do it yet: `install.sh --apply` demands a terminal and a typed `yes` (line 166), and an
 autorun has none. A mode that takes MPC's YES as the confirmation, and writes its log to the card, is a small
 change to the starter, to be built after steps 1 and 2 say the route works. Running it needs the starter removed
-first (`uninstall.sh --apply`, itself never run on a device, PL8) or an Akai update that removes it (M1u), and
+first (`uninstall.sh --apply`, itself run once on a device, 2026-12-16, PL8) or an Akai update that removes it (M1u), and
 the owner's go-ahead for each eMMC write (CLAUDE.md). The natural time is M1u.
 
 ## If A58 passes: how KERN would use the autorun

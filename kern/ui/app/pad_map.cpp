@@ -600,13 +600,15 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
     namespace mp = step::mpads;
     if (m == Mode::Menu) {
         static const char* const kTitle[mp::kPages] = {"MENU \xC2\xB7 PROJECTS", "MENU", "MENU \xC2\xB7 SETTINGS",
-                                                       "MENU \xC2\xB7 AKAI MPC", "MENU \xC2\xB7 SET LIST"};
+                                                       "MENU \xC2\xB7 AKAI MPC", "MENU \xC2\xB7 SET LIST",
+                                                       "MENU \xC2\xB7 FIND"};
         static const char* const kNote[mp::kPages] = {
             "A PROJECT: POINT AT IT, AGAIN: LOAD (PLAYING: AT THE LINE, SHIFT: NOW). JOG + PUSH DO THE SAME",
             "",
             "ROW 2: THE SECTIONS. JOG: THE ROW, PUSH: CHANGE IT; THE Q-LINKS SET THE ROWS",
             "PAD 4 AGAIN, OR PUSH: SAVE, STOP KERN, START MPC",
-            "AN ENTRY: POINT AT IT, AGAIN: GO TO IT AT THE LINE (SHIFT: NOW). SHIFT + MENU ANYWHERE: NEXT"};
+            "AN ENTRY: POINT AT IT, AGAIN: GO TO IT AT THE LINE (SHIFT: NOW). SHIFT + MENU ANYWHERE: NEXT",
+            "ROW 8 PICKS A CATEGORY. ROWS 2-4 SHOW FUNCTIONS. TAP AGAIN TO OPEN WHEN AVAILABLE"};
         const int pg = sv.menu_page < mp::kPages ? sv.menu_page : 0;
         put(out.title, kTitle[pg]);
         put(out.note, kNote[pg]);
@@ -614,11 +616,23 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
         put(out.title, "MASTER \xC2\xB7 RESAMPLE");
         put(out.note, "ROW 3 COLUMNS 3-4: TAKE AND DROP. Q1-Q3: SOURCE, LENGTH, START; Q5-Q7: INPUT LOOPER LENGTH, MONITOR, LEVEL; SHIFT + MASTER CLOSES");
     } else {
-        put(out.title, mode_name(m));
+        const char* heading = mode_name(m);
+        switch (m) {
+        case Mode::Matrix:   heading = "MATRIX \xC2\xB7 EDIT STEPS"; break;
+        case Mode::Clip:     heading = "CLIP \xC2\xB7 LAUNCH PATTERNS"; break;
+        case Mode::Navigate: heading = "NAVIGATE \xC2\xB7 ARRANGE"; break;
+        case Mode::XyFx:     heading = "SHIFT + NAVIGATE \xC2\xB7 XY FX"; break;
+        case Mode::StepSeq:  heading = "STEP SEQ \xC2\xB7 STEPS + KEYS"; break;
+        case Mode::Note:     heading = drum_layout(sv, m) ? "NOTE \xC2\xB7 DRUMS" : "NOTE \xC2\xB7 PLAY"; break;
+        case Mode::Mixer:    heading = "MIXER \xC2\xB7 MIX TRACKS"; break;
+        case Mode::Master:   heading = "MASTER \xC2\xB7 LIVE FX"; break;
+        default: break;
+        }
+        put(out.title, heading);
         if (m == Mode::Master) put(out.note, "KILLS AND EFFECTS PLAY WHILE HELD (SHIFT: LATCH); HOLD AN EFFECT + Q1 / Q2: DEPTH, TIME");
         else if (m == Mode::Matrix) put(out.note, "EDIT STEPS: TRACK ROWS, TIME COLUMNS. A TAP CHANGES NOTES; ARROWS MOVE THE STEP RANGE AND TRACK BANK");
         else if (m == Mode::Clip) put(out.note, "COLUMNS 1-2: PATTERNS (UP / DOWN: BANK); 3-8: MASTER'S KILLS, LOOPS, EFFECTS");
-        else if (m == Mode::Navigate) put(out.note, "ROWS 1-4: THE CHAIN'S SLOTS; ROWS 5-6: PATTERNS (LEFT / RIGHT: BANK); HOLD NAVIGATE + PATTERN: APPEND");
+        else if (m == Mode::Navigate) put(out.note, "ROWS 1-4 SLOTS, 5-6 PATTERNS. LEFT / RIGHT BANK. HOLD NAVIGATE + PATTERN TO APPEND");
         else if (drum_layout(sv, m)) put(out.note, "A COLUMN A TRACK OF THE BANK, LOW ROWS SOFTER");
         else if (m == Mode::Note && sv.note_layout >= step::kLayVelocity && sv.note_layout <= step::kLayDecay)   // LV39
             put(out.note, "16 LEVELS: THE BLOCK OF 4 X 4 AT THE BOTTOM LEFT, REPEATED; LOW TO HIGH FROM THE BOTTOM LEFT");

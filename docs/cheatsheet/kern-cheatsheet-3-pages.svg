@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 990" width="297mm" height="210mm" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif">
 <rect width="1400" height="990" fill="#ffffff"/>
-<text x="20.0" y="34.0" font-size="24" font-weight="700" fill="#111111" text-anchor="start">Q-Link pages, gestures, live moves</text>
-<text x="461.1" y="34.0" font-size="12" fill="#555555" text-anchor="start">what the 8 knobs address, and the grammar every mode shares.</text>
+<text x="20.0" y="34.0" font-size="24" font-weight="700" fill="#111111" text-anchor="start">Q-Link pages and live moves</text>
+<text x="374.9" y="34.0" font-size="12" fill="#555555" text-anchor="start">Knob banks, performance shortcuts and simulator keys.</text>
 <text x="1380.0" y="34.0" font-size="12" font-weight="700" fill="#555555" text-anchor="end">KERN STEP  3 / 3</text>
 <text x="645.1999999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#c26a00">SHIFT</tspan><tspan fill="#555555"> SHIFT held</tspan></text>
 <text x="766.0049999999999" y="58" font-size="10.5"><tspan font-weight="700" fill="#1f5fbf">HOLD</tspan><tspan fill="#555555"> this held + ...</tspan></text>
@@ -24,7 +24,7 @@
 <text x="20.0" y="290.8" font-size="11.5" font-weight="700" fill="#111111" text-anchor="start">MIXER</text>
 <text x="34.0" y="305.2" font-size="11" fill="#111111" text-anchor="start">a knob a track of the bank; KNOBS: LEVEL, PAN, SEND A, SEND B, SEND C, SEND D, GROUP (none, G1-G4)</text>
 <text x="20.0" y="328.2" font-size="11.5" font-weight="700" fill="#111111" text-anchor="start">PERFORM (hold KNOBS + touch Q8; KNOBS: back)</text>
-<text x="34.0" y="342.6" font-size="11" fill="#111111" text-anchor="start">MACRO 1-8, the same in every mode; SHIFT + KNOBS: the last touched macro learns the next 4 knobs turned</text>
+<text x="34.0" y="342.6" font-size="11" fill="#111111" text-anchor="start">MACRO 1-8. Outside custom XY, SHIFT + KNOBS: the last touched macro learns the next 4 knobs turned</text>
 <text x="20.0" y="365.6" font-size="11.5" font-weight="700" fill="#111111" text-anchor="start">Note page (hold NOTE; SHIFT + NOTE or STEP SEQ: latched)</text>
 <text x="34.0" y="380.0" font-size="11" fill="#111111" text-anchor="start">SCALE ROOT (the project key) OCTAVE VELOCITY PRESSURE SPEED PLAY LAYOUT (KEYS DRUMS CHORDS)</text>
 <text x="34.0" y="394.5" font-size="11" fill="#111111" text-anchor="start">SHIFT + STEP SEQ: Q5 = BARS (1 2 4 8 16, sets steps and speed)</text>
@@ -53,170 +53,144 @@
 <text x="34.0" y="799.3" font-size="11" fill="#111111" text-anchor="start">it on the selected track&#x27;s sample, UNDO takes it back</text>
 <text x="20.0" y="822.3" font-size="11.5" font-weight="700" fill="#111111" text-anchor="start">Held pattern (CLIP, NAVIGATE) / held chain slot (NAVIGATE)</text>
 <text x="34.0" y="836.8" font-size="11" fill="#111111" text-anchor="start">pattern: Q1 = the kit of its bank; slot: pattern pad = put it there, Q-Links = its song section</text>
-<text x="20.0" y="871.8" font-size="16" font-weight="700" fill="#111111" text-anchor="start">The grammar (every mode)</text>
-<text x="20.0" y="893.8" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Hold a target + turn a Q-Link</text>
-<text x="260.0" y="893.2" font-size="11" fill="#111111" text-anchor="start">edit it: steps = parameter locks, track button = that track, scene = the</text>
-<text x="260.0" y="906.6" font-size="11" fill="#111111" text-anchor="start">scene</text>
-<text x="20.0" y="925.6" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Tap a mode button / hold it</text>
-<text x="260.0" y="925.0" font-size="11" fill="#111111" text-anchor="start">latch the mode / peek while held</text>
-<text x="20.0" y="946.6" font-size="11" font-weight="700" fill="#111111" text-anchor="start">SHIFT + button</text>
-<text x="260.0" y="946.0" font-size="11" fill="#111111" text-anchor="start">the secondary function; the screen lists them while SHIFT is held</text>
-<text x="20.0" y="967.6" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Hold DELETE + target</text>
-<text x="260.0" y="967.0" font-size="11" fill="#111111" text-anchor="start">clear it (pad flashes red, undoable). Track, pattern, chain: press twice.</text>
-<text x="260.0" y="980.4" font-size="11" fill="#111111" text-anchor="start">DELETE or COPY + what can&#x27;t be cleared or copied: nothing</text>
-<text x="20.0" y="999.4" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Hold COPY + source + destinations</text>
-<text x="260.0" y="998.9" font-size="11" fill="#111111" text-anchor="start">copy steps, tracks, patterns; more destinations while held</text>
-<text x="20.0" y="1020.4" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Hold SELECT + target</text>
-<text x="260.0" y="1019.9" font-size="11" fill="#111111" text-anchor="start">select or hold without toggling, sounding or launching</text>
-<text x="20.0" y="1041.4" font-size="11" font-weight="700" fill="#111111" text-anchor="start">EDIT</text>
-<text x="260.0" y="1040.9" font-size="11" fill="#111111" text-anchor="start">tap: editor on the screen; hold + target: its settings</text>
-<text x="20.0" y="1062.4" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Touch a Q-Link</text>
-<text x="260.0" y="1061.9" font-size="11" fill="#111111" text-anchor="start">show its value; SHIFT + touch and let go: the saved value</text>
-<text x="20.0" y="1083.4" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Rename a track</text>
-<text x="260.0" y="1082.9" font-size="11" fill="#111111" text-anchor="start">EDIT + track button, tap the name on SOUND; or long press a name on</text>
-<text x="260.0" y="1096.3" font-size="11" fill="#111111" text-anchor="start">MIXER or a lane</text>
-<text x="20.0" y="1115.3" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Recording (REC)</text>
-<text x="260.0" y="1114.7" font-size="11" fill="#111111" text-anchor="start">keys and pads record; Q-Links turned record locks; MASTER and PERFORM</text>
-<text x="260.0" y="1128.1" font-size="11" fill="#111111" text-anchor="start">moves record lanes</text>
 <text x="720.0" y="96.0" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Live: where it is</text>
-<text x="720.0" y="118.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Mute / unmute</text>
-<text x="920.0" y="117.4" font-size="11" fill="#111111" text-anchor="start">assign row (MUTE function), at the launch line</text>
-<text x="720.0" y="138.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Clear all mutes / solos</text>
-<text x="920.0" y="137.4" font-size="11" fill="#111111" text-anchor="start">DELETE + MUTE / SOLO</text>
-<text x="720.0" y="158.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Next pattern</text>
-<text x="920.0" y="157.4" font-size="11" fill="#111111" text-anchor="start">CLIP: tap a pattern pad (queued); SHIFT: now</text>
-<text x="720.0" y="178.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Stop every track</text>
-<text x="920.0" y="177.4" font-size="11" fill="#111111" text-anchor="start">STOP ALL; again: cancel</text>
-<text x="720.0" y="198.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Panic, keep playing</text>
-<text x="920.0" y="197.4" font-size="11" fill="#111111" text-anchor="start">SHIFT + STOP ALL</text>
-<text x="720.0" y="218.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Panic, stop</text>
-<text x="920.0" y="217.4" font-size="11" fill="#111111" text-anchor="start">STOP twice, or SHIFT + STOP</text>
-<text x="720.0" y="238.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Scene morph</text>
-<text x="920.0" y="237.4" font-size="11" fill="#111111" text-anchor="start">crossfader; LAUNCH 4 / 5: snap to A / B at the line</text>
-<text x="720.0" y="258.0" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Crossfade tracks</text>
-<text x="920.0" y="257.4" font-size="11" fill="#111111" text-anchor="start">hold ASSIGN A / B + a track button: the track on side A / B; the fader crossfades</text>
-<text x="920.0" y="270.8" font-size="11" fill="#111111" text-anchor="start">them</text>
-<text x="720.0" y="288.8" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Cue a track</text>
-<text x="920.0" y="288.3" font-size="11" fill="#111111" text-anchor="start">SHIFT + SOLO: SOLO sets the cue (outputs 3/4, SETTINGS: CUE OUT); the track</text>
-<text x="920.0" y="301.7" font-size="11" fill="#111111" text-anchor="start">button toggles</text>
-<text x="720.0" y="319.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Fill / beat repeat</text>
-<text x="920.0" y="319.1" font-size="11" fill="#111111" text-anchor="start">LAUNCH 3 / LAUNCH 6-8 (held)</text>
-<text x="720.0" y="339.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Effects, kills, loops</text>
-<text x="920.0" y="339.1" font-size="11" fill="#111111" text-anchor="start">CLIP columns 3-8, the same pads on MASTER</text>
-<text x="720.0" y="359.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Throw into the delay</text>
-<text x="920.0" y="359.1" font-size="11" fill="#111111" text-anchor="start">CLIP / MASTER row 1 pad 6, held (the selected track)</text>
-<text x="720.0" y="379.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Reset all perform overlays</text>
-<text x="920.0" y="379.1" font-size="11" fill="#111111" text-anchor="start">hold DELETE + MASTER (SHIFT too: now)</text>
-<text x="720.0" y="399.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Tempo</text>
-<text x="920.0" y="399.1" font-size="11" fill="#111111" text-anchor="start">hold TAP TEMPO + jog</text>
-<text x="720.0" y="419.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Launch quantize</text>
-<text x="920.0" y="419.1" font-size="11" fill="#111111" text-anchor="start">SHIFT + track button (printed value)</text>
-<text x="720.0" y="439.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Next song (set list)</text>
-<text x="920.0" y="439.1" font-size="11" fill="#111111" text-anchor="start">SHIFT + MENU</text>
-<text x="720.0" y="459.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Record the set</text>
-<text x="920.0" y="459.1" font-size="11" fill="#111111" text-anchor="start">MASTER pad 1 (JAM REC); SHIFT + pad 1: stop</text>
-<text x="720.0" y="479.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Loop the input</text>
-<text x="920.0" y="479.1" font-size="11" fill="#111111" text-anchor="start">MASTER pad 27: record, play, overdub; pad 28: undo; pad 29: mute</text>
-<text x="720.0" y="499.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Visualizer</text>
-<text x="920.0" y="499.1" font-size="11" fill="#111111" text-anchor="start">MASTER pad 57 (row 8, column 1); jog: kind; any pad: back</text>
-<text x="720.0" y="519.7" font-size="11" font-weight="700" fill="#111111" text-anchor="start">Generate a song</text>
-<text x="920.0" y="519.1" font-size="11" fill="#111111" text-anchor="start">MASTER pad 58 (GEN SONG): any pad generates, LAUNCH 8 again; jog push keeps,</text>
-<text x="920.0" y="532.5" font-size="11" fill="#111111" text-anchor="start">UNDO reverts</text>
-<text x="720.0" y="556.5" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Preset browser (SHIFT + LOAD)</text>
-<text x="720.0" y="575.9" font-size="11" fill="#111111" text-anchor="start">jog: load each preset it lands on (SHIFT: category); while the track is heard: cursor only, PUSH loads</text>
-<text x="720.0" y="589.4" font-size="11" fill="#111111" text-anchor="start">LOAD: load the cursor&#x27;s preset and close; SAVE: save the sound as a user preset</text>
-<text x="720.0" y="602.8" font-size="11" fill="#111111" text-anchor="start">a mode button: cancel, the sound as it was. - / + outside it: previous / next preset</text>
-<text x="720.0" y="616.2" font-size="11" fill="#111111" text-anchor="start">pads: the machine browser, row 1 FAV, RECENT, categories; rows 2-8 machines (SHIFT + tap: star)</text>
-<text x="720.0" y="640.2" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Effect slots (25 §5)</text>
-<text x="720.0" y="659.6" font-size="11" fill="#111111" text-anchor="start">SOUND, KNOBS past TRIG: INSERT 1, INSERT 2. Q1 TYPE (fully left: OFF), Q2-Q7 the effect, Q8 MIX</text>
-<text x="720.0" y="673.0" font-size="11" fill="#111111" text-anchor="start">MASTER, KNOBS past bank 2: RETURN A-D, MASTER FX 1-2. Q1 TYPE (A-C fully left: STOCK, the mix&#x27;s own), Q2-Q6 the</text>
-<text x="720.0" y="686.5" font-size="11" fill="#111111" text-anchor="start">effect, Q7 FEED to the next return (D, MASTER FX: the 6th), Q8 LEVEL / MIX</text>
-<text x="720.0" y="699.9" font-size="11" fill="#111111" text-anchor="start">MASTER 2&#x27;s DLY and REV knobs turn a type on return A / B where one is set</text>
-<text x="720.0" y="713.3" font-size="11" fill="#111111" text-anchor="start">Past MASTER FX 2 (25 §10): GROUPS, Q1-Q4 the faders of G1-G4, Q5-Q8 the mutes (a touch toggles); GROUP INS 1-2: the</text>
-<text x="720.0" y="726.7" font-size="11" fill="#111111" text-anchor="start">inserts of the selected track&#x27;s group</text>
-<text x="720.0" y="740.1" font-size="11"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">Q1 on a slot bank: the pads pick the type, rows 1-7 DELAY REVERB MOD DRIVE FILTER DYNAMICS SPECIAL; row</tspan></text>
-<text x="720.0" y="753.6" font-size="11" fill="#111111" text-anchor="start">8: pad 1 BYPASS, pads 2-7 presets (white: yours), pad 8 OFF</text>
-<text x="720.0" y="767.0" font-size="11"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">Q1 on a slot bank: jog or - / + step the type&#x27;s presets (factory, then yours); SAVE keeps the effect as a user</tspan></text>
-<text x="720.0" y="780.4" font-size="11" fill="#111111" text-anchor="start">preset (&quot;&lt;TYPE&gt; n&quot;, to Presets/FX on the card); DELETE + a white pad moves it to the Trash</text>
-<text x="720.0" y="804.4" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Desktop simulator keys</text>
-<text x="919.4" y="804.4" font-size="10.5" fill="#555555" text-anchor="start">(kern-vsurface; ` turns the letter rows into pads)</text>
-<text x="720.0" y="824.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift</text>
-<text x="802.0" y="822.6" font-size="10" fill="#111111" text-anchor="start">SHIFT</text>
-<text x="720.0" y="836.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Space</text>
-<text x="802.0" y="834.8" font-size="10" fill="#111111" text-anchor="start">PLAY</text>
-<text x="720.0" y="848.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Bksp</text>
-<text x="802.0" y="847.0" font-size="10" fill="#111111" text-anchor="start">STOP</text>
-<text x="720.0" y="861.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Tab</text>
-<text x="802.0" y="859.2" font-size="10" fill="#111111" text-anchor="start">MENU</text>
-<text x="720.0" y="873.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F1-F4</text>
-<text x="802.0" y="871.4" font-size="10" fill="#111111" text-anchor="start">STEP MATRIX NOTE CLIP</text>
-<text x="720.0" y="885.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F5-F8</text>
-<text x="802.0" y="883.6" font-size="10" fill="#111111" text-anchor="start">LAUNCH MIX MASTER NAV</text>
-<text x="720.0" y="897.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">1-8</text>
-<text x="802.0" y="895.8" font-size="10" fill="#111111" text-anchor="start">track select</text>
-<text x="720.0" y="909.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+1-8</text>
-<text x="802.0" y="908.0" font-size="10" fill="#111111" text-anchor="start">launch quantize</text>
-<text x="720.0" y="922.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Ctrl+1-8</text>
-<text x="802.0" y="920.2" font-size="10" fill="#111111" text-anchor="start">assign row (mute...)</text>
-<text x="720.0" y="934.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">9 / 0</text>
-<text x="802.0" y="932.4" font-size="10" fill="#111111" text-anchor="start">ASSIGN A / B</text>
-<text x="720.0" y="946.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">- / =</text>
-<text x="802.0" y="944.6" font-size="10" fill="#111111" text-anchor="start">- / +</text>
-<text x="720.0" y="958.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Arrows</text>
-<text x="802.0" y="956.8" font-size="10" fill="#111111" text-anchor="start">arrows</text>
-<text x="720.0" y="970.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Enter</text>
-<text x="802.0" y="969.0" font-size="10" fill="#111111" text-anchor="start">JOG PUSH</text>
-<text x="720.0" y="983.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">. ,</text>
-<text x="802.0" y="981.2" font-size="10" fill="#111111" text-anchor="start">jog turn</text>
-<text x="720.0" y="995.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">[ ]</text>
-<text x="802.0" y="993.4" font-size="10" fill="#111111" text-anchor="start">LAUNCH PAGE 1 / 2</text>
-<text x="720.0" y="1007.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">wheel/drag</text>
-<text x="802.0" y="1005.6" font-size="10" fill="#111111" text-anchor="start">Q-Link, jog; hover = touch</text>
-<text x="720.0" y="1019.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">; &#x27; /</text>
-<text x="802.0" y="1017.8" font-size="10" fill="#111111" text-anchor="start">REC / UNDO / DELETE (hold)</text>
-<text x="720.0" y="1031.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">right-click</text>
-<text x="802.0" y="1030.0" font-size="10" fill="#111111" text-anchor="start">latch a pad / button</text>
-<text x="720.0" y="1044.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">pad click</text>
-<text x="802.0" y="1042.2" font-size="10" fill="#111111" text-anchor="start">higher = louder</text>
-<text x="720.0" y="1056.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+O</text>
-<text x="802.0" y="1054.4" font-size="10" fill="#111111" text-anchor="start">PANIC (keeps playing)</text>
-<text x="1055.0" y="824.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+Tab</text>
-<text x="1137.0" y="822.6" font-size="10" fill="#111111" text-anchor="start">set list NEXT</text>
-<text x="1055.0" y="836.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F11</text>
-<text x="1137.0" y="834.8" font-size="10" fill="#111111" text-anchor="start">full screen</text>
-<text x="1055.0" y="848.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F12</text>
-<text x="1137.0" y="847.0" font-size="10" fill="#111111" text-anchor="start">screenshot (PNG)</text>
-<text x="1055.0" y="861.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Ctrl+Esc</text>
-<text x="1137.0" y="859.2" font-size="10" fill="#111111" text-anchor="start">quit</text>
-<text x="1055.0" y="873.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">R / O</text>
-<text x="1137.0" y="871.4" font-size="10" fill="#111111" text-anchor="start">REC / STOP ALL</text>
-<text x="1055.0" y="885.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Z</text>
-<text x="1137.0" y="883.6" font-size="10" fill="#111111" text-anchor="start">UNDO</text>
-<text x="1055.0" y="897.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">D</text>
-<text x="1137.0" y="895.8" font-size="10" fill="#111111" text-anchor="start">DELETE (hold)</text>
-<text x="1055.0" y="909.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">C</text>
-<text x="1137.0" y="908.0" font-size="10" fill="#111111" text-anchor="start">COPY (hold)</text>
-<text x="1055.0" y="922.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">V</text>
-<text x="1137.0" y="920.2" font-size="10" fill="#111111" text-anchor="start">SELECT (hold)</text>
-<text x="1055.0" y="934.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">E</text>
-<text x="1137.0" y="932.4" font-size="10" fill="#111111" text-anchor="start">EDIT (hold)</text>
-<text x="1055.0" y="946.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">T</text>
-<text x="1137.0" y="944.6" font-size="10" fill="#111111" text-anchor="start">TAP TEMPO</text>
-<text x="1055.0" y="958.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">K</text>
-<text x="1137.0" y="956.8" font-size="10" fill="#111111" text-anchor="start">KNOBS</text>
-<text x="1055.0" y="970.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">L / S</text>
-<text x="1137.0" y="969.0" font-size="10" fill="#111111" text-anchor="start">LOAD / SAVE</text>
-<text x="1055.0" y="983.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">M / N</text>
-<text x="1137.0" y="981.2" font-size="10" fill="#111111" text-anchor="start">MUTE / SOLO</text>
-<text x="1055.0" y="995.2" font-size="10" font-weight="700" fill="#111111" text-anchor="start">W / X</text>
-<text x="1137.0" y="993.4" font-size="10" fill="#111111" text-anchor="start">REC ARM / CLIP STOP</text>
-<text x="1055.0" y="1007.4" font-size="10" font-weight="700" fill="#111111" text-anchor="start">P</text>
-<text x="1137.0" y="1005.6" font-size="10" fill="#111111" text-anchor="start">ARP</text>
-<text x="1055.0" y="1019.6" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F</text>
-<text x="1137.0" y="1017.8" font-size="10" fill="#111111" text-anchor="start">FILL</text>
-<text x="1055.0" y="1031.8" font-size="10" font-weight="700" fill="#111111" text-anchor="start">A / B</text>
-<text x="1137.0" y="1030.0" font-size="10" fill="#111111" text-anchor="start">scene A / B</text>
-<text x="1055.0" y="1044.0" font-size="10" font-weight="700" fill="#111111" text-anchor="start">G H J</text>
-<text x="1137.0" y="1042.2" font-size="10" fill="#111111" text-anchor="start">repeat 1/8 1/16 1/32</text>
+<text x="720.0" y="115.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Mute / unmute</text>
+<text x="920.0" y="114.8" font-size="10.5" fill="#111111" text-anchor="start">assign row (MUTE function), at the launch line</text>
+<text x="720.0" y="130.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Clear all mutes / solos</text>
+<text x="920.0" y="129.8" font-size="10.5" fill="#111111" text-anchor="start">DELETE + MUTE / SOLO</text>
+<text x="720.0" y="145.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Next pattern</text>
+<text x="920.0" y="144.8" font-size="10.5" fill="#111111" text-anchor="start">CLIP: tap a pattern pad (queued); SHIFT: now</text>
+<text x="720.0" y="160.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Stop every track</text>
+<text x="920.0" y="159.8" font-size="10.5" fill="#111111" text-anchor="start">STOP ALL; again: cancel</text>
+<text x="720.0" y="175.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Panic, keep playing</text>
+<text x="920.0" y="174.8" font-size="10.5" fill="#111111" text-anchor="start">SHIFT + STOP ALL</text>
+<text x="720.0" y="190.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Panic, stop</text>
+<text x="920.0" y="189.8" font-size="10.5" fill="#111111" text-anchor="start">STOP twice, or SHIFT + STOP</text>
+<text x="720.0" y="205.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Scene morph</text>
+<text x="920.0" y="204.8" font-size="10.5" fill="#111111" text-anchor="start">crossfader; LAUNCH 4 / 5: snap to A / B at the line</text>
+<text x="720.0" y="220.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Crossfade tracks</text>
+<text x="920.0" y="219.8" font-size="10.5" fill="#111111" text-anchor="start">hold ASSIGN A / B + a track button: the track on side A / B; the fader crossfades them</text>
+<text x="720.0" y="235.0" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Cue a track</text>
+<text x="920.0" y="234.8" font-size="10.5" fill="#111111" text-anchor="start">SHIFT + SOLO: SOLO sets the cue (outputs 3/4, SETTINGS: CUE OUT); the track button</text>
+<text x="920.0" y="247.6" font-size="10.5" fill="#111111" text-anchor="start">toggles</text>
+<text x="720.0" y="261.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Fill / beat repeat</text>
+<text x="920.0" y="261.4" font-size="10.5" fill="#111111" text-anchor="start">LAUNCH 3 / LAUNCH 6-8 (held)</text>
+<text x="720.0" y="276.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Effects, kills, loops</text>
+<text x="920.0" y="276.4" font-size="10.5" fill="#111111" text-anchor="start">CLIP columns 3-8, the same pads on MASTER</text>
+<text x="720.0" y="291.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Throw into the delay</text>
+<text x="920.0" y="291.4" font-size="10.5" fill="#111111" text-anchor="start">CLIP / MASTER row 1 pad 6, held (the selected track)</text>
+<text x="720.0" y="306.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Reset all perform overlays</text>
+<text x="920.0" y="306.4" font-size="10.5" fill="#111111" text-anchor="start">hold DELETE + MASTER (SHIFT too: now)</text>
+<text x="720.0" y="321.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Tempo</text>
+<text x="920.0" y="321.4" font-size="10.5" fill="#111111" text-anchor="start">hold TAP TEMPO + jog</text>
+<text x="720.0" y="336.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Launch quantize</text>
+<text x="920.0" y="336.4" font-size="10.5" fill="#111111" text-anchor="start">SHIFT + track button (printed value)</text>
+<text x="720.0" y="351.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Next song (set list)</text>
+<text x="920.0" y="351.4" font-size="10.5" fill="#111111" text-anchor="start">SHIFT + MENU</text>
+<text x="720.0" y="366.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Record the set</text>
+<text x="920.0" y="366.4" font-size="10.5" fill="#111111" text-anchor="start">MASTER pad 1 (JAM REC); SHIFT + pad 1: stop</text>
+<text x="720.0" y="381.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Loop the input</text>
+<text x="920.0" y="381.4" font-size="10.5" fill="#111111" text-anchor="start">MASTER pad 27: record, play, overdub; pad 28: undo; pad 29: mute</text>
+<text x="720.0" y="396.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Visualizer</text>
+<text x="920.0" y="396.4" font-size="10.5" fill="#111111" text-anchor="start">MASTER pad 57 (row 8, column 1); jog: kind; any pad: back</text>
+<text x="720.0" y="411.6" font-size="10.5" font-weight="700" fill="#111111" text-anchor="start">Generate a song</text>
+<text x="920.0" y="411.4" font-size="10.5" fill="#111111" text-anchor="start">MASTER pad 58 (GEN SONG): any pad generates, LAUNCH 8 again; jog push keeps, UNDO</text>
+<text x="920.0" y="424.2" font-size="10.5" fill="#111111" text-anchor="start">reverts</text>
+<text x="720.0" y="447.2" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Preset browser (SHIFT + LOAD)</text>
+<text x="720.0" y="466.7" font-size="11" fill="#111111" text-anchor="start">jog: load each preset it lands on (SHIFT: category); while the track is heard: cursor only, PUSH loads</text>
+<text x="720.0" y="480.1" font-size="11" fill="#111111" text-anchor="start">LOAD: load the cursor&#x27;s preset and close; SAVE: save the sound as a user preset</text>
+<text x="720.0" y="493.5" font-size="11" fill="#111111" text-anchor="start">a mode button: cancel, the sound as it was. - / + outside it: previous / next preset</text>
+<text x="720.0" y="506.9" font-size="11" fill="#111111" text-anchor="start">pads: the machine browser, row 1 FAV, RECENT, categories; rows 2-8 machines (SHIFT + tap: star)</text>
+<text x="720.0" y="530.9" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Effect slots (25 §5)</text>
+<text x="720.0" y="550.3" font-size="11" fill="#111111" text-anchor="start">SOUND, KNOBS past TRIG: INSERT 1, INSERT 2. Q1 TYPE (fully left: OFF), Q2-Q7 the effect, Q8 MIX</text>
+<text x="720.0" y="563.8" font-size="11" fill="#111111" text-anchor="start">MASTER, KNOBS past bank 2: RETURN A-D, MASTER FX 1-2. Q1 TYPE (A-C fully left: STOCK, the mix&#x27;s own), Q2-Q6 the</text>
+<text x="720.0" y="577.2" font-size="11" fill="#111111" text-anchor="start">effect, Q7 FEED to the next return (D, MASTER FX: the 6th), Q8 LEVEL / MIX</text>
+<text x="720.0" y="590.6" font-size="11" fill="#111111" text-anchor="start">MASTER 2&#x27;s DLY and REV knobs turn a type on return A / B where one is set</text>
+<text x="720.0" y="604.0" font-size="11" fill="#111111" text-anchor="start">Past MASTER FX 2 (25 §10): GROUPS, Q1-Q4 the faders of G1-G4, Q5-Q8 the mutes (a touch toggles); GROUP INS 1-2: the</text>
+<text x="720.0" y="617.4" font-size="11" fill="#111111" text-anchor="start">inserts of the selected track&#x27;s group</text>
+<text x="720.0" y="630.9" font-size="11"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">Q1 on a slot bank: the pads pick the type, rows 1-7 DELAY REVERB MOD DRIVE FILTER DYNAMICS SPECIAL; row</tspan></text>
+<text x="720.0" y="644.3" font-size="11" fill="#111111" text-anchor="start">8: pad 1 BYPASS, pads 2-7 presets (white: yours), pad 8 OFF</text>
+<text x="720.0" y="657.7" font-size="11"><tspan font-weight="700" fill="#1f5fbf">HOLD </tspan><tspan fill="#111111">Q1 on a slot bank: jog or - / + step the type&#x27;s presets (factory, then yours); SAVE keeps the effect as a user</tspan></text>
+<text x="720.0" y="671.1" font-size="11" fill="#111111" text-anchor="start">preset (&quot;&lt;TYPE&gt; n&quot;, to Presets/FX on the card); DELETE + a white pad moves it to the Trash</text>
+<text x="720.0" y="695.1" font-size="16" font-weight="700" fill="#111111" text-anchor="start">Desktop simulator keys</text>
+<text x="919.4" y="695.1" font-size="10.5" fill="#555555" text-anchor="start">(kern-vsurface; ` turns the letter rows into pads)</text>
+<text x="720.0" y="715.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift</text>
+<text x="802.0" y="713.3" font-size="10" fill="#111111" text-anchor="start">SHIFT</text>
+<text x="720.0" y="727.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Space</text>
+<text x="802.0" y="725.5" font-size="10" fill="#111111" text-anchor="start">PLAY</text>
+<text x="720.0" y="739.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Bksp</text>
+<text x="802.0" y="737.7" font-size="10" fill="#111111" text-anchor="start">STOP</text>
+<text x="720.0" y="751.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Tab</text>
+<text x="802.0" y="749.9" font-size="10" fill="#111111" text-anchor="start">MENU</text>
+<text x="720.0" y="763.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F1-F4</text>
+<text x="802.0" y="762.1" font-size="10" fill="#111111" text-anchor="start">STEP MATRIX NOTE CLIP</text>
+<text x="720.0" y="776.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F5-F8</text>
+<text x="802.0" y="774.3" font-size="10" fill="#111111" text-anchor="start">LAUNCH MIX MASTER NAV</text>
+<text x="720.0" y="788.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">1-8</text>
+<text x="802.0" y="786.5" font-size="10" fill="#111111" text-anchor="start">track select</text>
+<text x="720.0" y="800.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+1-8</text>
+<text x="802.0" y="798.7" font-size="10" fill="#111111" text-anchor="start">launch quantize</text>
+<text x="720.0" y="812.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Ctrl+1-8</text>
+<text x="802.0" y="810.9" font-size="10" fill="#111111" text-anchor="start">assign row (mute...)</text>
+<text x="720.0" y="824.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">9 / 0</text>
+<text x="802.0" y="823.1" font-size="10" fill="#111111" text-anchor="start">ASSIGN A / B</text>
+<text x="720.0" y="837.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">- / =</text>
+<text x="802.0" y="835.3" font-size="10" fill="#111111" text-anchor="start">- / +</text>
+<text x="720.0" y="849.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Arrows</text>
+<text x="802.0" y="847.5" font-size="10" fill="#111111" text-anchor="start">arrows</text>
+<text x="720.0" y="861.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Enter</text>
+<text x="802.0" y="859.7" font-size="10" fill="#111111" text-anchor="start">JOG PUSH</text>
+<text x="720.0" y="873.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">. ,</text>
+<text x="802.0" y="871.9" font-size="10" fill="#111111" text-anchor="start">jog turn</text>
+<text x="720.0" y="885.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">[ ]</text>
+<text x="802.0" y="884.1" font-size="10" fill="#111111" text-anchor="start">LAUNCH PAGE 1 / 2</text>
+<text x="720.0" y="898.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">wheel/drag</text>
+<text x="802.0" y="896.3" font-size="10" fill="#111111" text-anchor="start">Q-Link, jog; hover = touch</text>
+<text x="720.0" y="910.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">; &#x27; /</text>
+<text x="802.0" y="908.5" font-size="10" fill="#111111" text-anchor="start">REC / UNDO / DELETE (hold)</text>
+<text x="720.0" y="922.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">right-click</text>
+<text x="802.0" y="920.7" font-size="10" fill="#111111" text-anchor="start">latch a pad / button</text>
+<text x="720.0" y="934.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">pad click</text>
+<text x="802.0" y="932.9" font-size="10" fill="#111111" text-anchor="start">higher = louder</text>
+<text x="720.0" y="946.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+O</text>
+<text x="802.0" y="945.1" font-size="10" fill="#111111" text-anchor="start">PANIC (keeps playing)</text>
+<text x="1055.0" y="715.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Shift+Tab</text>
+<text x="1137.0" y="713.3" font-size="10" fill="#111111" text-anchor="start">set list NEXT</text>
+<text x="1055.0" y="727.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F11</text>
+<text x="1137.0" y="725.5" font-size="10" fill="#111111" text-anchor="start">full screen</text>
+<text x="1055.0" y="739.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F12</text>
+<text x="1137.0" y="737.7" font-size="10" fill="#111111" text-anchor="start">screenshot (PNG)</text>
+<text x="1055.0" y="751.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Ctrl+Esc</text>
+<text x="1137.0" y="749.9" font-size="10" fill="#111111" text-anchor="start">quit</text>
+<text x="1055.0" y="763.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">R / O</text>
+<text x="1137.0" y="762.1" font-size="10" fill="#111111" text-anchor="start">REC / STOP ALL</text>
+<text x="1055.0" y="776.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">Z</text>
+<text x="1137.0" y="774.3" font-size="10" fill="#111111" text-anchor="start">UNDO</text>
+<text x="1055.0" y="788.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">D</text>
+<text x="1137.0" y="786.5" font-size="10" fill="#111111" text-anchor="start">DELETE (hold)</text>
+<text x="1055.0" y="800.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">C</text>
+<text x="1137.0" y="798.7" font-size="10" fill="#111111" text-anchor="start">COPY (hold)</text>
+<text x="1055.0" y="812.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">V</text>
+<text x="1137.0" y="810.9" font-size="10" fill="#111111" text-anchor="start">SELECT (hold)</text>
+<text x="1055.0" y="824.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">E</text>
+<text x="1137.0" y="823.1" font-size="10" fill="#111111" text-anchor="start">EDIT (hold)</text>
+<text x="1055.0" y="837.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">T</text>
+<text x="1137.0" y="835.3" font-size="10" fill="#111111" text-anchor="start">TAP TEMPO</text>
+<text x="1055.0" y="849.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">K</text>
+<text x="1137.0" y="847.5" font-size="10" fill="#111111" text-anchor="start">KNOBS</text>
+<text x="1055.0" y="861.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">L / S</text>
+<text x="1137.0" y="859.7" font-size="10" fill="#111111" text-anchor="start">LOAD / SAVE</text>
+<text x="1055.0" y="873.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">M / N</text>
+<text x="1137.0" y="871.9" font-size="10" fill="#111111" text-anchor="start">MUTE / SOLO</text>
+<text x="1055.0" y="885.9" font-size="10" font-weight="700" fill="#111111" text-anchor="start">W / X</text>
+<text x="1137.0" y="884.1" font-size="10" fill="#111111" text-anchor="start">REC ARM / CLIP STOP</text>
+<text x="1055.0" y="898.1" font-size="10" font-weight="700" fill="#111111" text-anchor="start">P</text>
+<text x="1137.0" y="896.3" font-size="10" fill="#111111" text-anchor="start">ARP</text>
+<text x="1055.0" y="910.3" font-size="10" font-weight="700" fill="#111111" text-anchor="start">F</text>
+<text x="1137.0" y="908.5" font-size="10" fill="#111111" text-anchor="start">FILL</text>
+<text x="1055.0" y="922.5" font-size="10" font-weight="700" fill="#111111" text-anchor="start">A / B</text>
+<text x="1137.0" y="920.7" font-size="10" fill="#111111" text-anchor="start">scene A / B</text>
+<text x="1055.0" y="934.7" font-size="10" font-weight="700" fill="#111111" text-anchor="start">G H J</text>
+<text x="1137.0" y="932.9" font-size="10" fill="#111111" text-anchor="start">repeat 1/8 1/16 1/32</text>
 <text x="20.0" y="978.0" font-size="9" fill="#777777" text-anchor="start">KERN STEP. Generated by docs/tools/cheatsheet.py; Q-Link names from personalities/step/oled_pages.cpp and core/params.cpp, simulator keys from kern/vsurface/panel.cpp.</text>
 </svg>

@@ -41,7 +41,13 @@ void source_name(char* out, size_t n, int src) {
 
 void Engine::set_input(const float* stereo) {
     in_ = stereo;
-    if (stereo != nullptr) input_present_ = true;
+    if (!stereo && input_present_) {
+        input_monitor_enabled_ = false;
+        input_monitor_dirty_ = true;
+        if (il_) il_->pause_monitor();
+        rs_in_peak_ = 0.0f;
+    }
+    input_present_ = stereo != nullptr;
 }
 
 // The track whose bounce tap the mixer fills this block, or -1.
@@ -307,6 +313,18 @@ void Engine::build_view_resample(EngineView& v) {
     v.rs_dropped = g.dropped.load(std::memory_order_relaxed);
     v.rs_bars_done = rs_bar_frames_ > 0.0f ? float(double(rs_frames_) / double(rs_bar_frames_)) : 0.0f;
     v.rs_in_peak = rs_in_peak_;
+    v.rs_take_source = rs_src_;
+    v.rs_take_length = rs_take_len_;
+    v.rs_take_start = rs_take_start_;
+    v.rs_take_flags = 0;
+    if (rs_phase_ != 0) {
+        const bool armed = rs_phase_ == 1;
+        if (rs_src_ == kTakeLooper) v.rs_take_flags |= kResampleTakeLoop;
+        if (armed ? rs_take_start_ == kResampleBar : rs_grid_) v.rs_take_flags |= kResampleTakeGrid;
+        if (!armed && rs_ending_) v.rs_take_flags |= kResampleTakeEnding;
+        if (armed ? takes_samples(*live_, rs_track_) : g.track.load(std::memory_order_relaxed) != kNoTrack)
+            v.rs_take_flags |= kResampleTakeAssign;
+    }
     rs_in_peak_ = 0.0f;
 }
 

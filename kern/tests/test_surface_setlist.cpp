@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <vector>
 #include "personalities/step/step_map.hpp"
+#include "core/setlist.hpp"
 
 static int g_fail = 0, g_checks = 0;
 #define CHECK(c)                                                                         \
@@ -267,6 +268,26 @@ void test_edit() {
     CHECK(r.cmds.empty());
 }
 
+void test_edit_ending() {
+    Rig r;
+    r.tap(Control::Menu);
+    r.tap(pad(4));
+    r.jog(1);
+    r.ev(Control::Qlink1, EventKind::Turn, 2);
+    const Command* end = r.last(Cmd::SetListEnd);
+    CHECK(end && end->a == 1 && end->b == 3 && end->param == kSetEndFade && end->step == 1);
+    CHECK(r.last(Cmd::SetListGo) == nullptr);
+    r.v->setlist_end[1] = kSetEndFade;
+    r.v->setlist_end_bars[1] = 4;
+    ++r.v->setlist_gen;
+    r.sync();
+    r.ev(Control::Qlink1, EventKind::Turn, -1);
+    end = r.last(Cmd::SetListEnd);
+    CHECK(end && end->a == 1 && end->b == 4 && end->param == kSetEndFade && end->step == 2);
+    r.render();
+    CHECK(r.oled_lit(1));
+}
+
 void test_empty() {
     Rig r;
     r.v->setlist_count = 0;
@@ -292,6 +313,7 @@ int main() {
     test_waiting_pulses();
     test_jog();
     test_edit();
+    test_edit_ending();
     test_empty();
     std::printf("test_surface_setlist: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

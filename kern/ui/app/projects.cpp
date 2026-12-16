@@ -102,6 +102,7 @@ constexpr const char* kButtonLabel[kBtnCount] = {
     "LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "EARLIER SAVES", "RENAME", "DELETE"
 };
 constexpr int kHistoryClose = -2, kHistoryRetry = -3, kOutsideHistory = -4;
+constexpr int kHistoryTab = -5, kStagePrev = -6, kStageNext = -7, kStageDiscardHit = 32, kStagePage = 5;
 constexpr double kEarlierWait = 2.;
 
 }  // namespace
@@ -171,6 +172,13 @@ public:
             hw_history_[0] = 0;
             earlier_.close();
         }
+        const bool showing_stage = m.sv.peek == Mode::Menu && m.sv.project_stage_active;
+        if (showing_stage && (!stage_view_ || stage_cursor_ != int(m.sv.project_earlier_cursor))) {
+            stage_cursor_ = m.sv.project_earlier_cursor;
+            stage_page_ = stage_cursor_ / kStagePage;
+        }
+        stage_view_ = showing_stage;
+        stage_page_ = std::min(stage_page_, stage_pages(ev) - 1);
         // A load that waited for the line and went without landing (cancelled): nothing pends.
         if (q_was_ && !ev.proj_queued && pending_[0] && std::strcmp(ev.project_name, pending_) != 0 && !ev.project_busy)
             pending_[0] = 0;
@@ -244,14 +252,14 @@ public:
         if (panel_look()) {
             draw_top_panel(g, f, ev, ok);
             draw_list_panel(g, f, ev, ok);
-            if (earlier_.active()) draw_history(g, m);
+            if (history_active()) draw_history(g, m);
             else draw_detail_panel(g, f, ev, ok);
             if (sheet_.x > 0.01f) draw_sheet_panel(g, f, ev);
             return;
         }
         draw_top(g, f, ev, ok);
         draw_list(g, f, ev, ok);
-        if (earlier_.active()) draw_history(g, m);
+        if (history_active()) draw_history(g, m);
         else draw_detail(g, f, ev, ok);
         if (sheet_.x > 0.01f) draw_sheet(g, f, ev);
     }
@@ -261,9 +269,9 @@ public:
     bool press(Frame& f, Pointer& p) override {
         press_t_ = f.now;
         if (sheet_open_) { sheet_press(f, p); return true; }
-        if (earlier_.active()) {
+        if (history_active()) {
             history_down_[p.id] = history_at(f.m.ev, p.x, p.y);
-            history_pressed_gen_[p.id] = f.m.ev.project_earlier.generation;
+            history_pressed_gen_[p.id] = history_gen(f.m.ev);
             return true;
         }
         history_down_[p.id] = kOutsideHistory;
@@ -304,7 +312,7 @@ public:
     void release(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
         if (sheet_open_) { sheet_release(f, p); return; }
-        if (earlier_.active() || history_down_[p.id] != kOutsideHistory) {
+        if (history_active() || history_down_[p.id] != kOutsideHistory) {
             history_release(f, p);
             return;
         }
@@ -372,7 +380,14 @@ public:
             break;
         case kSave: f.act.cmd(Cmd::ProjectSave); break;
         case kSaveAs: open_sheet(ev, false); break;
-        case kEarlier: request_earlier(f, sel_); break;
+        case kEarlier:
+            if (sel_ >= 0 && sel_ < ev.proj_count) request_earlier(f, sel_);
+            else {
+                if (f.m.sv.peek != Mode::Menu) f.act.button(Control::Menu);
+                else if (f.m.sv.menu_page != 0) f.act.button(Control::Pad0);
+                if (!f.act.history(kHistoryStageTab, ev.project_stage.generation)) f.act.toast("History busy, try again");
+            }
+            break;
         case kRename:   // WG2: the selected project's folder under a new name
             if (sel_ >= 0 && sel_ < n && !queued(ev)) open_sheet(ev, true);
             else if (queued(ev)) f.act.toast("A load waits for its line: cancel it first");
@@ -460,7 +475,8 @@ private:
         const bool have = sel_ >= 0 && sel_ < m.ev.proj_count;
         switch (b) {
         case kLoad: return have && (cancels(m.ev) || !(sel_ == m.ev.proj_current && !m.ev.project_dirty));
-        case kDuplicate: case kEarlier: return have;
+        case kDuplicate: return have;
+        case kEarlier: return have || m.ev.version >= 75;
         case kRename: return have && !queued(m.ev);
         case kDelete: return can_delete(m);
         default: return true;
@@ -471,10 +487,37 @@ private:
     Rect history_row(int i) const { return {detail_.x + 16, detail_.y + 144 + float(i) * 68, detail_.w - 32, 68}; }
     Rect history_open(int i) const {
         const Rect row = history_row(i);
-        return {row.r() - 144, row.y + 8, 144, 52};
+        return {row.r() - (stage_view_ ? 184 : 144), row.y + 8, stage_view_ ? 88.f : 144.f, 52};
+    }
+    Rect history_tab() const { return {detail_.r() - 152, detail_.y + 68, 136, 44}; }
+    Rect stage_discard(int i) const {
+        const Rect row = history_row(i);
+        return {row.r() - 88, row.y + 8, 88, 52};
+    }
+    Rect stage_arrow(bool next) const {
+        return {next ? detail_.r() - 92 : detail_.x + 16, history_row(kStagePage - 1).b() + 8, 76, 44};
+    }
+    bool history_active() const { return stage_view_ || earlier_.active(); }
+    uint32_t history_gen(const EngineView& v) const {
+        return stage_view_ ? v.project_stage.generation : v.project_earlier.generation;
+    }
+    int stage_pages(const EngineView& v) const {
+        return std::max(1, (int(v.project_stage.count) + kStagePage - 1) / kStagePage);
     }
     int history_at(const EngineView& v, float x, float y) const {
         if (history_back().contains(x, y)) return kHistoryClose;
+        if (v.version >= 75 && (!stage_view_ || v.proj_count) && history_tab().contains(x, y)) return kHistoryTab;
+        if (stage_view_) {
+            if (stage_page_ > 0 && stage_arrow(false).contains(x, y)) return kStagePrev;
+            if (stage_page_ + 1 < stage_pages(v) && stage_arrow(true).contains(x, y)) return kStageNext;
+            for (int i = 0; i < kStagePage; ++i) {
+                const int row = stage_page_ * kStagePage + i;
+                if (row >= v.project_stage.count) break;
+                if (history_open(i).contains(x, y)) return row;
+                if (stage_discard(i).contains(x, y)) return kStageDiscardHit + row;
+            }
+            return -1;
+        }
         if (!earlier_.ready(v))
             return now_ - history_requested_ >= kEarlierWait && history_retry().contains(x, y) ? kHistoryRetry : -1;
         for (int i = 0; i < earlier_.count(v); ++i) {
@@ -484,7 +527,9 @@ private:
     }
     void request_earlier(Frame& f, int project) {
         history_requested_ = f.now;
-        f.act.send(earlier_.request(f.m.ev, project));
+        if (f.m.sv.peek != Mode::Menu) f.act.button(Control::Menu);
+        else if (f.m.sv.menu_page != 0) f.act.button(Control::Pad0);
+        if (!f.act.history(uint8_t(project), f.m.ev.proj_gen)) f.act.toast("History busy, try again");
     }
     void refresh_history(Frame& f) {
         const EngineView& v = f.m.ev;
@@ -497,24 +542,34 @@ private:
         f.act.toast("Project is no longer listed");
     }
     void close_history(Frame& f) {
-        if (hw_history_[0]) f.act.button(Control::Pad0);
+        if (hw_history_[0] || stage_view_) f.act.button(Control::Pad0);
         earlier_.close();
     }
     void history_release(Frame& f, Pointer& p) {
         const int pressed = history_down_[p.id];
         history_down_[p.id] = kOutsideHistory;
         const EngineView& v = f.m.ev;
-        if (!earlier_.active() || p.moved || p.long_fired || pressed != history_at(v, p.x, p.y)) return;
+        if (!history_active() || p.moved || p.long_fired || pressed != history_at(v, p.x, p.y)) return;
         if (pressed == kHistoryClose) {
             close_history(f);
         } else if (pressed == kHistoryRetry && !v.project_busy) {
             refresh_history(f);
+        } else if (pressed == kHistoryTab) {
+            if (!f.act.history(stage_view_ ? kHistoryEarlierTab : kHistoryStageTab,
+                               stage_view_ ? v.proj_gen : v.project_stage.generation))
+                f.act.toast("History busy, try again");
+        } else if (stage_view_ && (pressed == kStagePrev || pressed == kStageNext)) {
+            stage_page_ += pressed == kStageNext ? 1 : -1;
+        } else if (stage_view_ && pressed >= 0 && !v.project_busy && !v.proj_queued &&
+                   history_pressed_gen_[p.id] == v.project_stage.generation) {
+            const int action = pressed >= kStageDiscardHit ? kHistoryStageDiscard + pressed - kStageDiscardHit
+                                                           : kHistoryStageOpen + pressed;
+            if (!f.act.history(uint8_t(action), v.project_stage.generation)) f.act.toast("History busy, try again");
         } else {
-            Command cmd{};
-            if (earlier_.open_save(v, pressed, history_pressed_gen_[p.id], f.now, cmd)) {
-                close_history(f);
-                f.act.send(cmd);
-            }
+            if (!stage_view_ && pressed >= 0 && pressed < earlier_.count(v) && !v.project_busy && !v.proj_queued &&
+                history_pressed_gen_[p.id] == v.project_earlier.generation &&
+                !f.act.history(uint8_t(kHistoryEarlierOpen + pressed), v.project_earlier.generation))
+                f.act.toast("History busy, try again");
         }
     }
     void draw_history(Gfx& g, const Model& m) {
@@ -534,8 +589,37 @@ private:
         const Rect back = history_back();
         const float x = detail_.x + 16;
         key(back, "BACK", ink);
-        g.text_fit(x, back.cy(), back.x - x - 12, kSansBold, T.fs24, kLM, ink, "EARLIER SAVES");
-        g.text_fit(x, detail_.y + 94, detail_.w - 32, kSansBold, T.fs34, kLM, ink, earlier_.name());
+        g.text_fit(x, back.cy(), back.x - x - 12, kSansBold, T.fs24, kLM, ink, stage_view_ ? "STAGE EDITS" : "EARLIER SAVES");
+        const bool tab = v.version >= 75 && (!stage_view_ || v.proj_count);
+        if (tab) key(history_tab(), stage_view_ ? "EARLIER SAVES" : "STAGE EDITS", ink);
+        if (stage_view_) {
+            const bool blocked = v.project_busy || v.proj_queued;
+            g.legend(x, detail_.y + 123, blocked ? "CANCEL LOAD OR WAIT FOR STORAGE" : "RESTORES AN UNSAVED COPY",
+                     blocked ? hex(T.queue) : secondary);
+            if (!v.project_stage.count) g.legend(x, detail_.y + 164, "NO STAGE EDITS", secondary);
+            for (int i = 0; i < kStagePage; ++i) {
+                const int n = stage_page_ * kStagePage + i;
+                if (n >= v.project_stage.count) break;
+                const auto& save = v.project_stage.entry[n];
+                const Rect row = history_row(i), open = history_open(i);
+                char date[32];
+                earlier_date(date, sizeof date, save.modified);
+                g.hrule(row.x, row.y, row.w, hex(T.rule_faint));
+                g.text_fit(row.x, row.y + 23, open.x - row.x - 8, kSansBold, T.fs16, kLM, ink, save.name);
+                g.text_fit(row.x, row.y + 45, open.x - row.x - 8, kMono, T.fs13, kLM, secondary, date);
+                const bool selected = m.sv.project_earlier_cursor == n;
+                const bool opening = selected && m.sv.project_earlier_confirm;
+                const bool discarding = selected && m.sv.project_stage_discard_armed;
+                key(open, opening ? "CONFIRM" : "RESTORE",
+                    blocked ? quiet : opening ? hex(T.queue) : ink, opening && !blocked);
+                key(stage_discard(i), discarding ? "CONFIRM" : "DISCARD", blocked ? quiet : hex(T.rec), discarding && !blocked);
+            }
+            if (stage_page_ > 0) key(stage_arrow(false), "PREV", ink);
+            if (stage_page_ + 1 < stage_pages(v)) key(stage_arrow(true), "NEXT", ink);
+            return;
+        }
+        g.text_fit(x, detail_.y + 94, (tab ? history_tab().x - x - 8 : detail_.w - 32),
+                   kSansBold, T.fs34, kLM, ink, earlier_.name());
         const bool ready = earlier_.ready(v);
         const int n = earlier_.count(v);
         if (!ready) {
@@ -561,11 +645,18 @@ private:
             earlier_size(size, sizeof size, save.bytes);
             g.textf(row.x, row.cy(), kMono, T.fs15, kLM, quiet, "%02d", i + 1);
             g.text_fit(row.x + 34, row.y + 24, open.x - row.x - 42, kMono, T.fs16, kLM, ink, date);
-            g.text(row.x + 34, row.y + 45, kMono, T.fs13, kLM, secondary, size);
+            char summary[56], pat[8];
+            const auto& cue = v.project_earlier.cue[i];
+            if (cue.bpm > 0) {
+                pattern_label(pat, sizeof pat, cue.pattern);
+                std::snprintf(summary, sizeof summary, "%.1f BPM / %s / %s", double(cue.bpm), pat, size);
+            }
+            g.text_fit(row.x + 34, row.y + 45, open.x - row.x - 42, kMono, T.fs13, kLM, secondary,
+                       cue.bpm > 0 ? summary : size);
             const bool selected = hw_history_[0] && m.sv.project_earlier_cursor == i;
             if (selected) g.hand(row.x + 1, row.y + 1, row.w - 2, row.h - 2, 1.f, 0.f, T.hand_arm, ink);
             const bool confirming = earlier_.confirming(v, i, now_) || (selected && m.sv.project_earlier_confirm);
-            key(open, confirming ? "TAP AGAIN" : "OPEN SAVE",
+            key(open, confirming ? "CONFIRM" : "OPEN SAVE",
                 blocked ? quiet : confirming ? hex(T.queue) : ink, confirming && !blocked);
         }
     }
@@ -864,7 +955,7 @@ private:
                 const float bw = open_badge(g, x, Y(32), ev.project_dirty);
                 if (ev.project_dirty) g.label(x + bw + 10, Y(32.5f), T.fs11, kLM, hex(T.queue), "UNSAVED EDITS");
             } else {
-                g.label(x, Y(32.5f), T.fs11, kLM, hex(T.text3), "ON THE CARD");
+                g.label(x, Y(32.5f), T.fs11, kLM, hex(T.text2), "SELECTED ON CARD");
             }
             g.text_fit(x, Y(74), d.w - 48, kSansBold, T.fs34, kLM, hex(T.text), e->name);
             g.lit(x, Y(100), 64, 4, T.r2, hc);
@@ -932,7 +1023,7 @@ private:
             if (hit > 0.01f && en) g.rrect(r.x, r.y, r.w, r.h, T.r12, hex(T.light, 0.08f * hit));   // the hand
             if (en && !armed) {
                 if (b == kLoad && dirty) { sub = "UNSAVED EDITS: ASKS FIRST"; sc = hex(T.queue, 0.85f); }
-                if (b == kSave && dirty) { sub = "UNSAVED EDITS"; sc = hex(T.queue); }
+                if (b == kSave && dirty) sc = hex(T.queue);
                 if (b == kDelete) { fg = hex(T.rec); sub = "HOLD: TO TRASH"; }
                 if (b == kDemo) sub = "OPENS AS A NEW PROJECT";
             }
@@ -948,8 +1039,16 @@ private:
                 sub = nullptr;
                 fg = hk > 0.5f ? hex(T.light) : hex(T.rec);
             }
+            char target[48];
+            const bool show_target = ok && (b == kSave || b == kDuplicate);
+            if (show_target) {
+                project_target(target, sizeof target, ev, sel_, b == kDuplicate);
+                if (target[0]) sub = target;
+                if (en && !(b == kSave && dirty)) sc = hex(T.text2);
+            }
             g.label(r.cx(), r.cy() + (sub ? -7.f : .5f), T.fs15, kCM, fg, label);
-            if (sub) g.label(r.cx(), r.cy() + 15, T.fs10, kCM, sc, sub);
+            if (show_target && sub) g.text_fit(r.cx(), r.cy() + 15, r.w - 20, kSansSemi, T.fs13, kCM, sc, sub);
+            else if (sub) g.label(r.cx(), r.cy() + 15, T.fs10, kCM, sc, sub);
             nvgRestore(vg);
         }
     }
@@ -1442,7 +1541,7 @@ private:
         nvgGlobalAlpha(vg, 0.35f + 0.65f * k);
         if (e) {
             const bool open = sel_ == ev.proj_current;
-            // Legend line: OPEN (reversed tag, the amber dot and UNSAVED EDITS) or ON THE CARD.
+            // Legend line: OPEN (reversed tag, the amber dot and UNSAVED EDITS) or SELECTED ON CARD.
             const float ly = d.y + U + 2;
             if (open) {
                 const float tw = g.measure(kLegend, T.fs_legend, "OPEN") + 2 * U, th = 2 * U;
@@ -1453,7 +1552,7 @@ private:
                     g.legend(x + tw + 2.5f * U, ly, "UNSAVED EDITS", amber);
                 }
             } else {
-                g.legend(x, ly, "ON THE CARD");
+                g.legend(x, ly, "SELECTED ON CARD", hex(T.text2));
             }
             g.rect(d.r() - 3 * U, ly, U, U, track_col(project_colour(*e)));
             g.text_fit(x, d.y + 4 * U + T.fs40 * T.cap_h, d.w - 4 * U, kSansBold, T.fs40, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, ink, e->name);
@@ -1584,7 +1683,7 @@ private:
                     std::snprintf(subbuf, sizeof subbuf, "AT THE NEXT LINE \xC2\xB7 %s", launch_quantize_name(ev.launch_quantize));
                     sub = subbuf;
                 }
-                if (b == kSave && dirty) { sub = "UNSAVED EDITS"; sc = hex(T.queue); }
+                if (b == kSave && dirty) sc = hex(T.queue);
                 if (b == kDelete) { fg = hex(T.rec); sub = "HOLD: MOVES IT TO TRASH"; }
                 if (b == kDemo) sub = "OPENS AS A NEW PROJECT";
             }
@@ -1600,12 +1699,21 @@ private:
                 sub = nullptr;
                 fg = fill > 0.5f ? hex(T.ink) : hex(T.rec);
             }
+            const bool show_target = ok && (b == kSave || b == kDuplicate);
+            if (show_target) {
+                project_target(subbuf, sizeof subbuf, ev, sel_, b == kDuplicate);
+                if (subbuf[0]) sub = subbuf;
+                if (en && !(b == kSave && dirty)) sc = hex(T.text2);
+            }
             const float cap = T.fs20 * T.cap_h, sub_cap = T.fs_legend * T.cap_h;
             const float ty = sub ? r.y + (r.h - cap - U - sub_cap) * .5f : r.y + (r.h - cap) * .5f;
             g.text_cap(r.x + 2 * U, ty, font, T.fs20, NVG_ALIGN_LEFT, fg, label);
             if (b == kLoad && en && !cancel && !armed && sel_ >= 0 && sel_ < ev.proj_count)
                 g.rect(r.r() - 3 * U, r.y + 2 * U, U, U, track_col(project_colour(ev.proj[sel_])));
-            if (sub) g.legend(r.x + 2 * U, ty + cap + U, sub, sc);
+            if (show_target && sub)
+                g.text_fit(r.x + 2 * U, ty + cap + U + sub_cap, r.w - 4 * U, kSansSemi, T.fs13,
+                           NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, sc, sub);
+            else if (sub) g.legend(r.x + 2 * U, ty + cap + U, sub, sc);
         }
     }
 
@@ -1728,6 +1836,8 @@ private:
     double hold_t0_ = 0, armed_t_ = 0;
     double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10, -10, -10};
     EarlierSaves earlier_;
+    bool stage_view_ = false;
+    int stage_page_ = 0, stage_cursor_ = -1;
     char hw_history_[kProjectNameLen]{};
     uint32_t hw_history_base_ = 0;
     double history_requested_ = -10;

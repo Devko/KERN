@@ -189,13 +189,53 @@ struct LearnPrompt {
     char control[24] = {};   // "MACRO 3 LEARNS"
     char text[232] = {};
 };
+inline bool xy_learning(const EngineView& ev) {
+    return ev.version >= 74 && ev.xy_slot >= 1 && ev.xy_slot <= 3 && (ev.xy_learning == 1 || ev.xy_learning == 2);
+}
+
+inline int xy_caught(const EngineView& ev) {
+    if (!xy_learning(ev)) return 0;
+    int count = 0;
+    for (const auto& t : ev.xy_target[ev.xy_learning - 1]) count += t.on != 0;
+    return count;
+}
+
+// Occupies the wordmark even when a held control has taken over the hint strip.
+inline bool learn_badge(const EngineView& ev, char* out, std::size_t n) {
+    if (xy_learning(ev))
+        std::snprintf(out, n, "LEARN %c %d/8", 'X' + ev.xy_learning - 1, xy_caught(ev));
+    else if (perform_bank_view(ev) && ev.macro_learn >= 0 && ev.macro_learn < kMacros)
+        std::snprintf(out, n, "LEARN M%d %d/%d", ev.macro_learn + 1,
+                      std::min<int>(ev.macro_learn_count, kMacroTargets), kMacroTargets);
+    else return false;
+    return true;
+}
+
+inline bool xy_learn_prompt(const EngineView& ev, LearnPrompt& out) {
+    if (!xy_learning(ev)) return false;
+    const int count = xy_caught(ev);
+    std::snprintf(out.control, sizeof out.control, "XY %d  %c  %d/8%s", ev.xy_slot, 'X' + ev.xy_learning - 1,
+                  count, count == 8 ? " FULL" : "");
+    std::size_t used = 0;
+    if (ev.version >= 77) for (const auto& prior : ev.xy_replaced) {
+        if (!prior[0]) continue;
+        std::snprintf(out.text + used, sizeof out.text - used, "%s%.23s", used ? ", " : "NEW PASS REPLACES  ", prior);
+        used = std::strlen(out.text);
+    }
+    if (!used) std::snprintf(out.text, sizeof out.text, "%s", count == 8 ? "AXIS FULL  /  DONE OR CANCEL IN LAYOUT" :
+                             "TURN KNOBS  /  DONE OR CANCEL IN LAYOUT");
+    return true;
+}
+
 inline bool macro_learn_prompt(const EngineView& ev, LearnPrompt& out) {
     if (!perform_bank_view(ev) || ev.macro_learn < 0 || ev.macro_learn >= kMacros) return false;
     const int got = std::min<int>(ev.macro_learn_count, kMacroTargets);
     std::snprintf(out.control, sizeof out.control, "MACRO %d LEARNS", ev.macro_learn + 1);
     char list[160];
     const bool named = learn_target_list(ev, list, sizeof list) > 0;
-    if (got == 0)
+    if (!got && macro_targets(ev, ev.macro_learn) && macro_target_list(ev, ev.macro_learn, list, sizeof list))
+        std::snprintf(out.text, sizeof out.text, "NEW PASS REPLACES  %s  /  SHIFT + KNOBS TO END", list);
+    else if (got == 0)
         std::snprintf(out.text, sizeof out.text, "TURN UP TO %d KNOBS, THEN SHIFT + KNOBS", kMacroTargets);
     else if (got >= kMacroTargets)
         std::snprintf(out.text, sizeof out.text, "%s  \xC2\xB7  %d/%d FULL  \xC2\xB7  SHIFT + KNOBS", named ? list : "KNOBS", got,

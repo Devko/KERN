@@ -104,6 +104,27 @@ int main() {
                                        "RESAMPLE page+", "hold effect+", "hold Q1 on FX+", "visualizer+",
                                        "SAMPLE EDIT page+", "GEN panel+"};
     static_assert(sizeof mods / sizeof mods[0] == size_t(Mod::kCount), "one name per Mod");
+    // Expand every range and pad column in every advertised mode. A printable
+    // first button alone cannot establish that the rest of the gesture works.
+    int expanded = 0;
+    for (int i = 0; i < n; ++i) {
+        const auto& row = b[i];
+        const int before = expanded;
+        for (Mode mode : {Mode::StepSeq, Mode::Matrix, Mode::Note, Mode::Clip, Mode::XyFx,
+                          Mode::Mixer, Mode::Master, Mode::Menu, Mode::Navigate}) {
+            if (!(row.modes & mode_bit(mode))) continue;
+            for (int j = int(row.first); j <= int(row.last); ++j) {
+                const auto ctl = Control(j);
+                if (!covers(row, ctl)) continue;
+                CHECK(lookup(ctl, row.trig, mode, &row.mod, 1) == &row);
+                CHECK(force_reachable(ctl) || ctl == Control::ScreenStep);
+                ++expanded;
+            }
+        }
+        CHECK(expanded > before);
+    }
+    std::printf("expanded %d control, mode and modifier assignments across %d rows\n", expanded, n);
+    if (g_fail) return 1;
     int unreachable = 0;
     for (int i = 0; i < n; ++i) {
         const bool reach = force_reachable(b[i].first);

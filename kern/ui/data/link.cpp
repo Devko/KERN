@@ -246,6 +246,10 @@ bool Link::control(Control c, EventKind k, int16_t value) {
     e.control = c;
     e.kind = k;
     e.value = value;
+    return control(e);
+}
+
+bool Link::control(ControlEvent e) {
     e.time_ns = sys::now_ns();
     if (!shm_ || !shm_->ui_controls.push(e)) { ++dropped_; return false; }
     return true;

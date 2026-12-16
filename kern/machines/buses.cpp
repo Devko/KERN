@@ -1000,7 +1000,7 @@ void Mixer::add_any(int track, float *mono, float *right, float *tap, float *tap
 // The first half (any thread): the track's chain into `o`, then what acts on the chain's output
 // alone: the project change's fade, the crossfader's gain, the stem copy, the finite check.
 void Mixer::process_track(int track, float *mono, float *right, float *tap, float *tap_r, bool tail,
-                          TrackOut &o, MixLane &lane, bool pre_bounced) {
+                          TrackOut &o, MixLane &lane, bool pre_bounced, const ChainBounceBlend* blend) {
     InsertChain &insert = chains_[track];
     const int n = frames_;
     ChainOut out;
@@ -1028,9 +1028,10 @@ void Mixer::process_track(int track, float *mono, float *right, float *tap, floa
     out.duck = duck_active_ ? duck_curve_ : nullptr;
     out.tap = tap;
     out.tap_r = tap_r;
+    out.bounce_blend = blend;
     // An insert is stereo (25-effects.md §2): a mono track's block goes through as a pair while one
     // runs, the right side a copy of the left.
-    if (right == nullptr && !tail && !pre_bounced && insert.inserts_running()) {
+    if (right == nullptr && !tail && !pre_bounced && (insert.inserts_running() || (blend && blend->right))) {
         std::memcpy(lane.pair_r, mono, sizeof(float) * std::size_t(n));
         right = lane.pair_r;
     }

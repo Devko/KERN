@@ -7,6 +7,7 @@
 #include "../core/presets.hpp"
 #include "../core/project_samples.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -23,6 +24,7 @@
 #include "resample.hpp"
 #include "perfmix.hpp"
 #include "../core/macros.hpp"
+#include "../core/xy_layout.hpp"
 #include "../core/fx_budget.hpp"
 
 namespace kern {
@@ -123,6 +125,7 @@ void Engine::midi_kill_all() {
 Engine::Engine() = default;
 
 Engine::~Engine() {
+    delete stage_project_;
     delete[] tr_;
     delete[] pend_;
     delete mixer_;
@@ -161,6 +164,7 @@ Engine::~Engine() {
 }
 
 bool Engine::init(float rate) {
+    stage_project_ = new Project;
     rate_ = rate > 1.0f ? rate : 44100.0f;
     live_ = new Project;
     storage_ = new Project;
@@ -230,6 +234,7 @@ bool Engine::init(float rate) {
 }
 
 void Engine::set_project(const Project& p) {
+    stage_reset();
     preset_preview_clear();
     ++preset_sample_token_;
     preview_gain_ = preview_target_ = 1.f;
@@ -433,6 +438,8 @@ void Engine::undo_toast(bool undo, const UndoInfo& i) {
 // --- commands ---------------------------------------------------------------------------------
 
 void Engine::command(const Command& c) {
+    // Once the updater can write a boot request, no new project edits may miss the checkpoint.
+    if (upd_committing_ && c.type != Cmd::NoteOff && c.type != Cmd::Panic && c.type != Cmd::Stop) return;
     // A NaN or inf from the UI (or a bug) would stay in a glide, filter or the tempo for good, and
     // the master would be silent until a restart. The name commands carry bytes in f, not a value.
     if (!std::isfinite(c.f) && c.type != Cmd::SetPatternName && c.type != Cmd::ProjectName && c.type != Cmd::SetTrackName) return;
@@ -803,6 +810,8 @@ void Engine::fade_cut(int t, float* l, float* rr, int frames, float* sl, float* 
 }
 
 void Engine::handle(const Command& c) {
+    if (c.type == Cmd::XyLayout) { xy_edit(c); return; }
+    if (xy_learning_ && xy_learn_turn(c)) return;
     Project& p = *live_;
     // MUTATE and GEN (vary.cpp): UNDO while a candidate plays is REVERT; an edit of steps, REC, a
     // save keep it first, so the undo ring holds the steps in the order they were heard.
@@ -891,10 +900,12 @@ void Engine::handle(const Command& c) {
         case Cmd::ProjectName: case Cmd::ProjectSave: case Cmd::ProjectSaveAs: case Cmd::ProjectLoad:
         case Cmd::ProjectNew: case Cmd::ProjectDuplicate: case Cmd::ProjectDelete: case Cmd::ProjectRename: case Cmd::ProjectRecover:
         case Cmd::ProjectEarlier: case Cmd::ProjectEarlierOpen:
+        case Cmd::ProjectStageList: case Cmd::ProjectStageOpen: case Cmd::ProjectStageDiscard:
         case Cmd::ProjectRescan: case Cmd::ProjectCancel:   // (ProjectCancel reached no one before LV23)
             project_command(c); return;   // projects (storage_engine.cpp)
         case Cmd::SetListNext: case Cmd::SetListGo: case Cmd::SetListAppend: case Cmd::SetListRemove:
-        case Cmd::SetListMove: case Cmd::SetListClear: setlist_command(c); return;   // the set list (LV23)
+        case Cmd::SetListMove: case Cmd::SetListClear: case Cmd::SetListEnd:
+            setlist_command(c); return;
         case Cmd::Panic: panic_play(); return;   // SHIFT + STOP ALL: playing on (panic.cpp); not an edit
         case Cmd::PresetPreview: preset_preview_command(c); return;
         case Cmd::PresetBrowse: case Cmd::PresetLoad: case Cmd::PresetStep: case Cmd::PresetName:
@@ -1587,6 +1598,8 @@ void Engine::handle(const Command& c) {
             break;
         }
         case Cmd::XyFx:
+            if (xy_learning_) break;
+            if (!c.a && xy_custom_layout(p) && xy_custom_layout(p)->release == kXyStay) break;
             xy_on_ = c.a != 0;
             xy_x_ = clamp01(c.f);
             xy_y_ = clamp01(float(c.b) * 0.001f);
@@ -1763,19 +1776,18 @@ void Engine::snapshot_step() {
         snap_stage_ = 0;
         snap_seq_ = edit_seq_;
     }
-    for (int bytes = 0; snap_stage_ < kSnapStages && bytes < kSnapBytes;) bytes += snapshot_stage(snap_stage_++);
+    for (int bytes = 0; snap_stage_ < kSnapStages && bytes < kSnapBytes;) bytes += snapshot_stage(snap_stage_++, *storage_);
     if (snap_stage_ < kSnapStages) return;
     StorageRequest& r = snap_req_;
-    if (r.op == StorageOp::Autosave) r.dirty = project_dirty();
+    if (r.op == StorageOp::Autosave || r.op == StorageOp::ProjRename) r.dirty = project_dirty();
     if (!storage_push(r, snap_kind_)) return;   // the ring is full: again next block
     snap_stage_ = -1;
     if (r.op == StorageOp::ProjSave) save_seq_ = snap_seq_;
     if (r.op == StorageOp::Autosave) autosave_seq_ = snap_seq_;
 }
 
-int Engine::snapshot_stage(int stage) {
+int Engine::snapshot_stage(int stage, Project& s) {
     const Project& p = *live_;
-    Project& s = *storage_;
     const int n = p.track_count;
     if (stage == 3 + kSnapPoolStages + 1) {   // SQ10: the kits a bank plays, but the live one (tracks)
         int bytes = 64;
@@ -2101,12 +2113,14 @@ void Engine::sequence(int frames) {
         const double tn = boundary ? double(L) * 24.0 : grid(next_step_);
         if (tn >= t1) break;
         if (boundary) {
+            const int transition = std::clamp(int((tn - t0) / tpf), 0, frames - 1);
             t0 -= double(L) * 24.0;
             t1 -= double(L) * 24.0;
             next_step_ = 0;
             for (int t = 0; t < kMaxTracks; t++) tr_[t].clip_stopped = clip_ref_[t] == kClipRefStopped;   // LV37
             chain_stop_ = false;
             boundary_switch();
+            freeze_check_scope(transition);
             // END STOP: the song is over; PLAY starts it again from slot 1. Following MIDI clock,
             // the transport is the clock's, so the song loops.
             if (chain_stop_ && !((clk_mode_ & kClockFollow) != 0 && clock_arriving())) {
@@ -2178,6 +2192,9 @@ void Engine::resolve_base(int t) {
         v[i] = ((r.lock_mask >> i) & 1u) ? r.lock_val[i] : scene_morph(p, t, i, xfade_);
     }
     macro_apply_track(p, t, v, r.lock_mask, learn_macro_, macro_heard_);   // the PERFORM bank (core/macros.hpp)
+    c.xy_send_d = float(tr.send_d) / 127.f;
+    if (xy_learning_) xy_apply_track(xy_preview_, xy_full_, t, v, r.lock_mask, c.xy_send_d);
+    else if (const auto* xy = xy_custom_layout(p)) xy_apply_track(*xy, xy_pos_, t, v, r.lock_mask, c.xy_send_d);
     if (nmotion_ > 0) rec_override(t, v);   // a Q-Link recording motion is heard over the locks
     // The LFO's destination and rate (resolve_track runs it).
     const int dest = param_index(param_def(m, kPLfoDest), v[kPLfoDest]);
@@ -2330,7 +2347,7 @@ void Engine::resolve_track(int t) {
     r.mix.level = audible || cued(t) ? 2.0f * vol * vol : 0.0f;
     r.mix.duck = v[kPDuck];
     r.mix.chorus = v[kPChorus];
-    r.mix.send_d = float(tr.send_d > 127 ? 127 : tr.send_d) * (1.0f / 127.0f);   // FX1
+    r.mix.send_d = (xy_learning_ || xy_custom_layout(p)) ? c.xy_send_d : float(tr.send_d > 127 ? 127 : tr.send_d) * (1.0f / 127.0f);   // FX1
     r.mix.width = machine_is_drum(m) ? v[13] : 0.0f;
     perf_->apply_track(t, r.bytes, r.mix);   // the mute bus, the risers' sends, the throw (perfmix.hpp)
 }
@@ -2347,6 +2364,8 @@ void Engine::master_prepare() {
             else mst2[lane - kLaneMaster2] = lane_heard(lane, mst2[lane - kLaneMaster2]);
         }
     macro_apply_master(p, mst, mst2, learn_macro_, macro_heard_);
+    if (xy_learning_) xy_apply_master(xy_preview_, xy_full_, mst, mst2);
+    else if (const auto* xy = xy_custom_layout(p)) xy_apply_master(*xy, xy_pos_, mst, mst2);
     const float beat_s = 60.0f / tempo();   // TEMPO GLIDE moves the divisions too (LV29)
     mach::SendSettings s;
     s.delay_seconds = delay_div_beats(int(clamp01(mst[kMDelayTime]) * kDelayDivs * 0.9999f)) * beat_s;
@@ -2390,7 +2409,7 @@ void Engine::master_prepare() {
                                               : sc_release_ms_s(p.sidechain[kScByteRelease]));
     m.warmth = mst2[kM2Warmth];   // WRM, the master page's second bank (0.3 by default)
     float throw_amount = 0.0f;
-    if (xy_on_) {
+    if (xy_on_ && !xy_custom_layout(p)) {
         // XY: X sweeps the master filter (left low-pass, right high-pass), Y throws the mix into
         // the delay and pushes its feedback towards a wash.
         m.dj = (xy_x_ - 0.5f) * 2.0f;
@@ -2529,13 +2548,7 @@ void Engine::trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flag
     } else {
         r.m->trigger(tg);
     }
-    // (a muted track on the cue plays there only: it does not duck the main mix, AU9)
-    const bool heard = any_solo_ ? live_->tracks[t].solo != 0 : live_->tracks[t].mute == 0;
-    {   // SN11: the duck fires from every ducking machine (KICKS) or from the one track chosen as the source
-        const int src = live_->sidechain[kScByteSource];
-        const bool fires = src == 0 ? machine_has(r.machine, kMachDucks) : t == src - 1;
-        if (fires && r.mix.level > 0.0f && heard) mixer_->trigger_duck(frame);   // (a muted track on the cue plays there only: it does not duck the main mix, AU9)
-    }
+    if (track_triggers_duck(t)) mixer_->trigger_duck(frame);
     if (const uint8_t cg = live_->choke_group[t]; cg != 0) {   // SN11: the others of the choke group are cut
         for (int o = 0; o < live_->track_count; o++)
             if (o != t && live_->choke_group[o] == cg && tr_[o].m != nullptr) cut(o, tr_[o].m);
@@ -2548,9 +2561,12 @@ void Engine::trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flag
 }
 
 void Engine::dispatch_events() {
+    if (ringing_) { nevents_ = 0; return; }
+    const int capturing = freeze_tap_track();
     for (int i = 0; i < nevents_; i++) {
         const Event& e = events_[i];
-        if (freeze_active(e.track)) continue;
+        if (freeze_suppresses_event(e.track, e.frame)) continue;
+        if (e.track == capturing && e.frame < kBlock) freeze_block_trigs_ |= uint64_t(1) << e.frame;
         if (export_sink_ != nullptr && block_ticks_ >= 0.0 && tr_[e.track].mix.level > 0.0f) {   // EXPORT's MIDI file
             const double tf = double(tick_frames());
             export_sink_->note(export_sink_->user, e.track, int(tr_[e.track].machine), e.note, e.velocity,
@@ -2569,6 +2585,12 @@ void Engine::render(float* out, int frames) {
     flush_denormals();
     if (pool_on_) pool_->wake();   // AU6: sleeping helpers start spinning while the serial part below runs
     poll_storage();
+    if (upd_committing_ && upd_failed_.exchange(false, std::memory_order_acq_rel)) {
+        upd_committing_ = false;
+        toast("UPDATE FAILED: CHECK CARD AND RETRY");
+    }
+    stage_checkpoint_step();      // LV45: preserve the last dirty revision before switching
+    xy_tick(frames);
     project_queue_tick(frames);   // D1: a project waiting for the launch line may swap in here
     swing_sync();                 // SQ11: the SWING knob and the playing pattern's swing
     kit_sync();                   // SQ10: the playing pattern's bank's kit (an undo, a load)
@@ -2663,6 +2685,7 @@ void Engine::render(float* out, int frames) {
     }
     freeze_check_scope();
     dispatch_events();
+    freeze_replay_duck(frames);
 
     switch_tracks(frames);   // a project switch: the tracks out, swap at silence, in (LV29)
     mixer_->begin_block(frames);
@@ -2788,14 +2811,24 @@ void Engine::render_track(int t, int lane) {
         if (o.peak > r.meter) r.meter = o.peak;
         return;
     }
+    auto mix_track = [&](float* left, float* right) {
+        if (t != freeze_thaw_track_) {
+            mixer_->process_track(t, left, right, tap_l, tap_r, false, o, ln.mix);
+            return;
+        }
+        freeze_output(ln.c, ln.d, frames);
+        const int start = freeze_thaw_at_ >= frame_ ? int(freeze_thaw_at_ - frame_) : -int(frame_ - freeze_thaw_at_);
+        const mach::ChainBounceBlend blend{ln.c, freeze_pair_ ? ln.d : nullptr, start, kFreezeThawFrames};
+        mixer_->process_track(t, left, right, tap_l, tap_r, false, o, ln.mix, false, &blend);
+    };
     if ((job_flags_[t] & kJobIdle) != 0) {   // the machine is silent, the chain still rings: the filter's ring out, not cut
         std::memset(ln.a, 0, sizeof(float) * size_t(frames));
         if (chain.paired()) {
             if (capturing) freeze_pair_ = true;
             std::memset(ln.b, 0, sizeof(float) * size_t(frames));
-            mixer_->process_track(t, ln.a, ln.b, tap_l, tap_r, false, o, ln.mix);
+            mix_track(ln.a, ln.b);
         } else {
-            mixer_->process_track(t, ln.a, nullptr, tap_l, tap_r, false, o, ln.mix);
+            mix_track(ln.a, nullptr);
         }
         return;
     }
@@ -2824,7 +2857,7 @@ void Engine::render_track(int t, int lane) {
             const float a = absf(l[i]) > absf(rr[i]) ? absf(l[i]) : absf(rr[i]);
             peak = a > peak ? a : peak;
         }
-        mixer_->process_track(t, l, rr, tap_l, tap_r, false, o, ln.mix);
+        mix_track(l, rr);
     } else {
         if (capturing && chain.inserts_running()) freeze_pair_ = true;
         float* mono = ln.a;
@@ -2835,7 +2868,7 @@ void Engine::render_track(int t, int lane) {
         if (test_nan_blocks_ > 0 && t == test_nan_track_) mono[frames / 2] = std::nanf("");
         if (mixer_->diagnosing()) voices_ok(t, mono, nullptr, frames);   // AU-1b
         for (int i = 0; i < frames; i++) peak = absf(mono[i]) > peak ? absf(mono[i]) : peak;
-        mixer_->process_track(t, mono, nullptr, tap_l, tap_r, false, o, ln.mix);
+        mix_track(mono, nullptr);
     }
     peak *= r.mix.level;
     if (peak > r.meter) r.meter = peak;
@@ -2881,7 +2914,7 @@ void Engine::render_tracks(int frames) {
         }
         if (!r.m->active() && r.fading == nullptr) {
             r.rise_gain = 1.0f;
-            if (!mx.chain(t).ringing()) {
+            if (t != freeze_thaw_track_ && !mx.chain(t).ringing()) {
                 mx.chain(t).idle();
                 continue;
             }
@@ -3140,6 +3173,7 @@ void Engine::build_view(EngineView& v) {
         }
     }
     v.xy_on = xy_on_;
+    xy_view(v);
     v.pattern = p.pattern;
     v.queued_pattern = uint8_t(queued_);
     if (used_dirty_) {
@@ -3261,11 +3295,13 @@ void Engine::build_view(EngineView& v) {
         else mst2[lane - kLaneMaster2] = lane_heard(lane, mst2[lane - kLaneMaster2]);
     }
     macro_apply_master(p, mst, mst2, learn_macro_, macro_heard_);
+    if (xy_learning_) xy_apply_master(xy_preview_, xy_full_, mst, mst2);
+    else if (const auto* xy = xy_custom_layout(p)) xy_apply_master(*xy, xy_pos_, mst, mst2);
     for (int i = 0; i < kMasterParams; i++) {
         ParamView& pv = v.master[i];
         std::snprintf(pv.name, sizeof pv.name, "%s", master_def(i).name);
         float value = mst[i];
-        if (xy_on_ && i == kMFilter) value = xy_x_;
+        if (xy_on_ && !xy_custom_layout(p) && i == kMFilter) value = xy_x_;
         master_text(i, value, pv.text, sizeof pv.text);
         pv.value = value;
         pv.base = p.master[i];

@@ -414,11 +414,11 @@ int main() {
         UCHECK(std::strstr(h.context, "REC REPLACE 03 CLAP"));
         e.playing = 1;
         UCHECK(next_action(s, e, -1, 0, -1, h));
-        UCHECK(!std::strcmp(h.control, "REC REPLACE") && std::strstr(h.text, "03 CLAP"));
+        UCHECK(h.tone == HintTone::Queue && !std::strcmp(h.control, "NEXT REC REPLACE") && std::strstr(h.text, "03 CLAP"));
         s.rec_overdub = 1;
-        UCHECK(next_action(s, e, -1, 0, -1, h) && !std::strcmp(h.control, "REC OVERDUB"));
+        UCHECK(next_action(s, e, -1, 0, -1, h) && h.tone == HintTone::Hand && !std::strcmp(h.control, "NEXT REC OVERDUB"));
         s.modifier = 1;
-        UCHECK(next_action(s, e, -1, 0, -1, h) && std::strcmp(h.control, "REC OVERDUB"));
+        UCHECK(next_action(s, e, -1, 0, -1, h) && std::strcmp(h.control, "NEXT REC OVERDUB"));
     }
     {
         EngineView e = view();

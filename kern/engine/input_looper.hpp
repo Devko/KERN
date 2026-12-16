@@ -62,7 +62,10 @@ public:
     // --- the settings (any time; the rig's) ---
     void set_start(Start s) { start_ = s; }
     void set_bars(int bars) { want_bars_ = bars < 0 ? 0 : bars; }   // 0: free (ended by a press)
-    void set_monitor(Monitor m) { monitor_ = m; }
+    void set_monitor(Monitor m) { monitor_ = m; monitor_paused_ = false; }
+    void pause_monitor() { monitor_paused_ = true; }
+    bool monitor_paused() const { return monitor_paused_; }
+    bool monitoring() const;
     void set_level(float g) { level_ = g < 0.0f ? 0.0f : g; }
     void set_muted(bool m) { muted_ = m; }
     bool muted() const { return muted_; }
@@ -119,7 +122,6 @@ private:
     void end_layer_now();
     void punch_in();
     uint32_t want_pos(int32_t bar) const;
-    bool monitoring() const;
 
     float* pool_ = nullptr;
     uint32_t pool_frames_ = 0, cap_ = 0, rate_ = 44100;
@@ -137,6 +139,7 @@ private:
     // settings
     Start start_ = Start::Bar;
     Monitor monitor_ = Monitor::Off;
+    bool monitor_paused_ = false;
     int want_bars_ = 0;
     float level_ = 1.0f;
     bool muted_ = false;

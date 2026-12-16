@@ -18,7 +18,7 @@ A sample over 120 s is refused (`kEditMaxSeconds`): the edit copies it whole.
 
 | EDIT | AMOUNT (Q2) | Does | Suffix |
 |---|---|---|---|
-| TRIM | none | Cuts the sample to the track's START and LENGTH knobs, then sets both knobs back (START 0, LENGTH 1) in the same undo step. SAMPLER, MODE ONE, one zone only; SLICE mode and multi-zone maps are refused (the knobs mean a slice or a zone there) | ` trim` |
+| TRIM | none | Cuts the sample to the track's START and LENGTH knobs, then sets both knobs back (START 0, LENGTH 1) in the same undo step. SAMPLER supports this in ONE or MULTI with a single loaded zone. The screen shows handles and enables APPLY for that setup. | ` trim` |
 | NORMALISE | LEVEL: 0, -0.3, -1, -3, -6 dBFS peak (default -0.3) | Gain so the highest sample peak reaches LEVEL; silence stays silence | ` norm` |
 | REVERSE | none | Plays the sample backwards; cue markers are mirrored | ` rev` |
 | FADE IN / FADE OUT | FADE: 2, 5, 10, 20, 50, 100, 250, 500 ms, 1 s (default 10 ms) | Raised-cosine ramp from the start or into the end | ` fadein` / ` fadeout` |
@@ -73,7 +73,7 @@ per EDIT and CHOP BY (`ed_amt_`), so going from FADE OUT to NORMALISE and back f
 choices are rig state like RESAMPLE's: `Cmd::SampleEditSet`, in `EngineView.ed_op`, `ed_chop`, `ed_amount`, not in the project.
 
 Refusals are toasts, none changes anything: a machine without samples (`T3 takes no samples`), a track with
-no sample, the storage thread still busy, TRIM's three cases (SAMPLER only, one zone and MODE ONE, nothing to
+no sample, the storage thread still busy, TRIM's three cases (SAMPLER only, one zone in ONE or MULTI, nothing to
 trim while START and LENGTH are at their ends).
 
 The cheat sheet and FIND carry the page (`docs/cheatsheet/`, `personalities/step/find.hpp`).

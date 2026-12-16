@@ -45,6 +45,7 @@ enum class Control : uint16_t {
     // screen and Release at its lift, whatever it hits, so the control map counts a screen touch as
     // input (it wakes the saver, restarts the idle time) and never acts on it.
     ScreenTouch,
+    ScreenHistory,   // Position: a project/archive action, tagged with the displayed generation
     kControlCount   // also, on ui_controls: kern-ui (re)attached; what the screen held is released
 };
 
@@ -74,6 +75,11 @@ struct ControlEvent {
     uint16_t pad2_;
     uint64_t time_ns;   // CLOCK_MONOTONIC when the backend read it
 };
+inline ControlEvent history_event(uint8_t row, uint32_t generation) {
+    return {Control::ScreenHistory, EventKind::Position, row, int16_t(generation), uint16_t(generation >> 16), 0};
+}
+constexpr uint8_t kHistoryStageTab = 64, kHistoryEarlierTab = 65;
+constexpr uint8_t kHistoryEarlierOpen = 128, kHistoryStageOpen = 160, kHistoryStageDiscard = 192;
 static_assert(sizeof(ControlEvent) == 16);
 
 }  // namespace kern

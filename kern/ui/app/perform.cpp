@@ -2089,8 +2089,22 @@ private:
 class XyField : public Widget {
 public:
     bool hittable() const override { return true; }
+    enum ControlId : int { None = -1, Pad, Options, Slot0, LearnX = Slot0 + 4, LearnY, Release,
+                           AxisX, AxisY, Target0, Endpoint = Target0 + 8, Curve, Range, Remove };
+
     void update(Frame& f) override {
         const Model& m = f.m;
+        if (m.ev.xy_slot != slot_seen_) {
+            slot_seen_ = m.ev.xy_slot;
+            target_ = -1;
+            for (auto& point : trail_) point = {};
+        }
+        if (m.ev.xy_learning && m.ev.xy_learning != learning_seen_) {
+            axis_ = m.ev.xy_learning == 2 ? 1 : 0;
+            target_ = -1;
+        }
+        learning_seen_ = m.ev.xy_learning;
+        if (target_ >= 0 && !m.ev.xy_target[axis_][target_].on) target_ = -1;
         if (m.ev.xy_on) {
             trail_[head_] = {m.ev.xy_x, m.ev.xy_y};
             head_ = (head_ + 1) % kTrail;
@@ -2101,6 +2115,98 @@ public:
         if (panel_look()) return {rect.x + 2 * pn::U(), rect.y + 5 * pn::U(), rect.w - 4 * pn::U(), rect.h - 7 * pn::U()};
         return {rect.x + 12, rect.y + 40, rect.w - 24, rect.h - 52};
     }
+    bool can_edit(const EngineView& v) const { return v.version >= 74; }
+    bool custom(const EngineView& v) const { return can_edit(v) && v.xy_slot > 0 && v.xy_slot < 4; }
+    const char* name(const EngineView& v) const {
+        static constexpr const char* names[] = {"FILTER + DELAY", "CUSTOM 1", "CUSTOM 2", "CUSTOM 3"};
+        return custom(v) ? (v.xy_name[0] ? v.xy_name : names[v.xy_slot]) : names[0];
+    }
+    Rect options() const { return {rect.r() - 112, rect.y + 2, 96, 36}; }
+    Rect editor_row(float top, float height) const { return {rect.x + 16, rect.y + top, rect.w - 32, height}; }
+    Rect slots() const { return editor_row(42, 36); }
+    Rect learn() const { return editor_row(82, 36); }
+    Rect axes() const { return editor_row(122, 36); }
+    Rect grid() const { return editor_row(164, rect.h - 180); }
+    Rect endpoint() const { return editor_row(198, 48); }
+    Rect details() const { return editor_row(rect.h - 52, 36); }
+    Rect cell(int index) const { return grid().row(index / 2, 4, 4).col(index % 2, 2, 4); }
+
+    void chip(Gfx& g, Rect r, const char* label, bool active = false, bool enabled = true) const {
+        const NVGcolor ink = enabled ? hex(T.text) : hex(T.text3);
+        if (active) g.reversed(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+        else g.frame(r.x, r.y, r.w, r.h, T.rule_w, hex(T.rule));
+        g.text_fit(r.cx(), r.cy(), r.w - 12, kSansBold, T.fs15, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
+                   active ? hex(T.ink) : ink, label);
+    }
+
+    void draw_editor(Frame& f) {
+        Gfx& g = f.g;
+        const EngineView& v = f.m.ev;
+        const bool available = custom(v), learning = v.xy_learning != 0;
+        g.rect(rect.x, rect.y, rect.w, rect.h, hex(T.bg));
+        g.text_fit(rect.x + 16, rect.y + 20, options().x - rect.x - 24, kSansBold, T.fs18,
+                   NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text), name(v));
+        chip(g, options(), "CLOSE");
+        static constexpr const char* slot_labels[] = {"BUILT-IN", "CUSTOM 1", "CUSTOM 2", "CUSTOM 3"};
+        for (int i = 0; i < 4; ++i) chip(g, slots().col(i, 4, 4), slot_labels[i], v.xy_slot == i);
+        chip(g, learn().col(0, 3, 4), v.xy_learning == 1 ? "DONE X" : "LEARN X", v.xy_learning == 1, available);
+        chip(g, learn().col(1, 3, 4), v.xy_learning == 2 ? "DONE Y" : "LEARN Y", v.xy_learning == 2, available);
+        chip(g, learn().col(2, 3, 4), learning ? "CANCEL" : v.xy_release ? "RELEASE: STAY" : "RELEASE: BACK",
+             false, available);
+        if (!available) {
+            g.legend(slots().x, grid().y, "X  MASTER FILTER   \xC2\xB7   Y  DELAY THROW", hex(T.text));
+            g.legend(slots().x, grid().y + 24, "PICK A CUSTOM LAYOUT TO LEARN TARGETS", hex(T.text2));
+            return;
+        }
+        for (int axis = 0; axis < 2; ++axis) {
+            int count = 0;
+            for (const XyTargetView& target : v.xy_target[axis]) count += target.on != 0;
+            char label[22];
+            std::snprintf(label, sizeof label, "%c TARGETS  %d/8", 'X' + axis, count);
+            chip(g, axes().col(axis, 2, 4), label, axis == axis_);
+        }
+        if (learning) {
+            bool prior = false;
+            if (v.version >= 77) for (const auto& label : v.xy_replaced) prior |= label[0] != 0;
+            if (prior) {
+                const Rect area = grid();
+                g.legend(area.x, area.y, "NEW PASS REPLACES THESE TARGETS", hex(T.queue));
+                for (int i = 0; i < 8; ++i) {
+                    const Rect r = editor_row(186, area.h - 22).row(i / 2, 4, 4).col(i % 2, 2, 4);
+                    if (v.xy_replaced[i][0]) {
+                        char prior_label[24];
+                        std::snprintf(prior_label, sizeof prior_label, "%.23s", v.xy_replaced[i]);
+                        live_text(g, r.x, r.cy() - 5, r.w - 6, kSansSemi, T.fs15, T.fs12, NVG_ALIGN_LEFT, hex(T.text), prior_label);
+                    }
+                }
+                return;
+            }
+            g.legend(slots().x, grid().y + 12, xy_caught(v) == 8 ? "AXIS FULL" : "TURN THE CONTROLS TO LEARN", hex(T.text));
+            g.legend(slots().x, grid().y + 35, "SOUND, MIXER, INSERTS OR MASTER", hex(T.text2));
+            return;
+        }
+        if (target_ < 0) {
+            for (int i = 0; i < 8; ++i) {
+                const XyTargetView& target = v.xy_target[axis_][i];
+                chip(g, cell(i), target.on ? target.label : "EMPTY", false, target.on != 0);
+            }
+            return;
+        }
+        const XyTargetView& target = v.xy_target[axis_][target_];
+        const Rect label = editor_row(164, 32);
+        g.text_fit(label.x, label.cy(), label.w, kSansBold, T.fs17, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+                   hex(T.text), target.label);
+        const Rect range = endpoint();
+        char amount[32];
+        std::snprintf(amount, sizeof amount, target.mode ? "OFFSET  %+d%%" : "END  %d%%", int(std::lround(100.f * target.high)));
+        g.legend(range.x, range.y, amount, hex(T.text2));
+        const float u = std::clamp(target.mode ? (target.high + 1.f) * .5f : target.high, 0.f, 1.f);
+        g.hrule(range.x, range.cy() + 8, range.w, hex(T.rule));
+        g.rect(range.x + u * (range.w - 4), range.cy() + 2, 4, 13, hex(T.text));
+        chip(g, details().col(0, 3, 4), target.curve ? "CURVE: EXP" : "CURVE: LIN");
+        chip(g, details().col(1, 3, 4), target.mode ? "MODE: ADD" : "MODE: SET");
+        chip(g, details().col(2, 3, 4), "REMOVE");
+    }
 
     // ---- the panel: a printed field ruled in eighths; the point a flat ink square (hollow while
     // no finger is on it) on hairline cross-wires, the trail of the last frames as fading ink dots.
@@ -2109,7 +2215,9 @@ public:
         const Model& m = f.m;
         const float U = pn::U();
         g.legend(rect.x + 2 * U, rect.y + 2 * U, "XYFX");
-        g.legend(rect.r() - 2 * U, rect.y + 2 * U, "X FILTER  \xC2\xB7  Y DELAY", pn::ink3(), NVG_ALIGN_RIGHT);
+        g.legend(can_edit(m.ev) ? options().x - U : rect.r() - 2 * U, rect.y + 2 * U,
+                 custom(m.ev) ? name(m.ev) : "X FILTER  \xC2\xB7  Y DELAY", pn::ink3(), NVG_ALIGN_RIGHT);
+        if (can_edit(m.ev)) chip(g, options(), m.ev.xy_learning ? "LEARNING" : "LAYOUT");
         const Rect r = field();
         g.rect(r.x, r.y, r.w, r.h, hex(T.field));
         for (int i = 1; i < 8; ++i) {
@@ -2134,13 +2242,16 @@ public:
     }
 
     void draw(Frame& f) override {
+        if (editor_ && can_edit(f.m.ev)) { draw_editor(f); return; }
         if (panel_look()) { draw_panel(f); return; }
         Gfx& g = f.g;
         const Model& m = f.m;
         g.slab(rect.x, rect.y, rect.w, rect.h, T.r16);
         g.label(rect.x + 20, rect.y + 21, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text3), "XYFX");
-        g.label(rect.r() - 20, rect.y + 21, T.fs11, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.text2),
-                "X FILTER  \xC2\xB7  Y DELAY");
+        g.label(can_edit(m.ev) ? options().x - 8 : rect.r() - 20, rect.y + 21,
+                T.fs11, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, hex(T.text2),
+                custom(m.ev) ? name(m.ev) : "X FILTER  \xC2\xB7  Y DELAY");
+        if (can_edit(m.ev)) chip(g, options(), m.ev.xy_learning ? "LEARNING" : "LAYOUT");
         const Rect r = field();
         g.recess(r.x, r.y, r.w, r.h, T.r10);
         for (int i = 1; i < 8; ++i) {
@@ -2166,15 +2277,93 @@ public:
         g.circle(px, py, 14, m.ev.xy_on ? c : hex(T.faint));
         g.circle(px, py, 5, hex(T.ink));
     }
-    bool press(Frame& f, Pointer& p) override { drag(f, p); return true; }
+    int item(const EngineView& v, float x, float y) const {
+        if (can_edit(v) && options().contains(x, y)) return Options;
+        if (!editor_ || !can_edit(v)) return field().contains(x, y) ? Pad : None;
+        for (int i = 0; i < 4; ++i) if (slots().col(i, 4, 4).contains(x, y)) return Slot0 + i;
+        if (!custom(v)) return None;
+        for (int i = 0; i < 3; ++i) if (learn().col(i, 3, 4).contains(x, y)) return LearnX + i;
+        for (int i = 0; i < 2; ++i) if (axes().col(i, 2, 4).contains(x, y)) return AxisX + i;
+        if (v.xy_learning) return None;
+        if (target_ >= 0) {
+            if (endpoint().contains(x, y)) return Endpoint;
+            for (int i = 0; i < 3; ++i) if (details().col(i, 3, 4).contains(x, y)) return Curve + i;
+        } else {
+            for (int i = 0; i < 8; ++i) if (v.xy_target[axis_][i].on && cell(i).contains(x, y)) return Target0 + i;
+        }
+        return None;
+    }
+
+    bool press(Frame& f, Pointer& p) override {
+        if (f.m.sv.peek != Mode::XyFx) return false;
+        const EngineView& v = f.m.ev;
+        const int id = item(v, p.x, p.y);
+        if (id == None || (id == Pad && pad_pointer_ != -1)) return false;
+        const XyTargetView* target = target_ >= 0 ? &v.xy_target[axis_][target_] : nullptr;
+        touch_[p.id] = {id, v.xy_slot, axis_, target_, target ? target->track : -1, target ? target->param : -1};
+        if (id == Pad) { pad_pointer_ = p.id; drag(f, p); }
+        if (id == Endpoint) drag(f, p);
+        return true;
+    }
     void drag(Frame& f, Pointer& p) override {
+        const Touch& touch = touch_[p.id];
+        const EngineView& v = f.m.ev;
+        if (touch.id == Endpoint && same_target(v, touch)) {
+            const Rect r = endpoint();
+            const float u = std::clamp((p.x - r.x) / r.w, 0.f, 1.f);
+            const float value = v.xy_target[touch.axis][touch.target].mode ? 2.f * u - 1.f : u;
+            f.act.cmd(Cmd::XyLayout, touch.axis, touch.target, 5, 0, touch.slot, value);
+        }
+        if (touch.id != Pad || p.id != pad_pointer_ || f.m.sv.peek != Mode::XyFx) return;
         const Rect r = field();
         const float x = std::clamp((p.x - r.x) / r.w, 0.f, 1.f), y = std::clamp(1.f - (p.y - r.y) / r.h, 0.f, 1.f);
         f.act.cmd(Cmd::XyFx, 0, 0, 0, 1, int(y * 1000), x);
     }
-    void release(Frame& f, Pointer&) override { f.act.cmd(Cmd::XyFx, 0, 0, 0, 0, 0, 0); }
+    void release(Frame& f, Pointer& p) override {
+        const Touch touch = touch_[p.id];
+        touch_[p.id] = {};
+        if (touch.id == Pad && p.id == pad_pointer_) {
+            pad_pointer_ = -1;
+            f.act.cmd(Cmd::XyFx);
+            return;
+        }
+        const EngineView& v = f.m.ev;
+        const int id = touch.id;
+        if (f.m.sv.peek != Mode::XyFx || p.moved || p.long_fired || item(v, p.x, p.y) != id ||
+            touch.slot != v.xy_slot || id == None || id == Endpoint) return;
+        if (id == Options) { editor_ = !editor_; target_ = -1; }
+        else if (id >= Slot0 && id < LearnX) {
+            target_ = -1;
+            f.act.cmd(Cmd::XyLayout, 0, 0, 0, id - Slot0);
+        } else if (id == LearnX || id == LearnY) {
+            const int axis = id == LearnX ? 1 : 2;
+            axis_ = axis - 1;
+            target_ = -1;
+            f.act.cmd(Cmd::XyLayout, 0, 0, 1, v.xy_learning == axis ? 0 : axis);
+        } else if (id == Release) {
+            if (v.xy_learning) f.act.cmd(Cmd::XyLayout, 0, 0, 1, 3);
+            else f.act.cmd(Cmd::XyLayout, 0, 0, 2, v.xy_release ? 0 : 1);
+        } else if (id == AxisX || id == AxisY) { axis_ = id - AxisX; target_ = -1; }
+        else if (id >= Target0 && id < Endpoint && touch.axis == axis_) { target_ = id - Target0; }
+        else if (same_target(v, touch)) {
+            const int param = id == Curve ? 3 : id == Range ? 4 : 6;
+            f.act.cmd(Cmd::XyLayout, touch.axis, touch.target, param, 0, touch.slot);
+            if (id == Remove) target_ = -1;
+        }
+        f.keep_alive();
+    }
 
 private:
+    struct Touch { int id = None, slot = 0, axis = 0, target = -1, track = -1, param = -1; };
+    bool same_target(const EngineView& v, const Touch& touch) const {
+        if (!editor_ || !custom(v) || touch.slot != v.xy_slot || v.xy_learning || touch.target < 0 ||
+            touch.axis != axis_ || touch.target != target_) return false;
+        const XyTargetView& target = v.xy_target[touch.axis][touch.target];
+        return target.on && target.track == touch.track && target.param == touch.param;
+    }
+    PerPointer<Touch> touch_;
+    bool editor_ = false;
+    int axis_ = 0, target_ = -1, slot_seen_ = -1, learning_seen_ = 0, pad_pointer_ = -1;
     static constexpr int kTrail = 24;
     struct Pt { float x = -1, y = -1; } trail_[kTrail];
     int head_ = 0;

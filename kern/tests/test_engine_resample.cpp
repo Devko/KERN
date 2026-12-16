@@ -112,6 +112,65 @@ void take_path(char* out, size_t n, const char* dir, const char* name) {
     std::snprintf(out, n, "%s/Samples/Resample/%s", dir, name);
 }
 
+void test_take_view_and_grid_stop() {
+    char dir[] = "/tmp/kern-rs-view-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    Storage st;
+    st.init(dir);
+    Engine* e = make_engine(false);
+    static EngineView v;
+    e->command(cmd(Cmd::SetMachine, 7, 0, 0, int(MachineId::Loop)));
+    e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 240.f));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleLength, 0));
+    e->command(cmd(Cmd::Resample, 7, 0, 0, 1));
+    e->command(cmd(Cmd::SelectTrack, 2));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleSource, kResampleTrack0));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleLength, 2));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleNow));
+    const auto check_active = [&] {
+        CHECK(v.selected_track == 2 && v.rs_track == 7);
+        CHECK(v.rs_source == kResampleTrack0 && v.rs_length == 2 && v.rs_start == kResampleNow);
+        CHECK(v.rs_take_source == kResampleMaster && v.rs_take_length == 0 && v.rs_take_start == kResampleBar);
+        CHECK(v.rs_take_flags & kResampleTakeAssign);
+    };
+    e->build_view(v);
+    CHECK(v.rs_state == 1);
+    check_active();
+    e->command(cmd(Cmd::PlayFromTop));
+    play(*e, st, 100, nullptr);
+    e->command(cmd(Cmd::Resample, 7, 0, 0, 1));
+    e->build_view(v);
+    CHECK(v.rs_state == 2 && (v.rs_take_flags & (kResampleTakeGrid | kResampleTakeEnding)) ==
+                             (kResampleTakeGrid | kResampleTakeEnding));
+    check_active();
+    run_blocks(*e, 600);
+    e->build_view(v);
+    CHECK(v.rs_state == 3);
+    check_active();
+    settle(*e, st, v);
+    char path[600];
+    take_path(path, sizeof path, dir, "rs-001.wav");   // FREE has no fixed bar count when the writer opens
+    const Wav w = read_take(path);
+    CHECK(w.ok && std::abs(int(w.frames) - 44100) <= 1);
+    CHECK(e->project().tracks[7].smap.nzones == 1);
+    CHECK(e->project().tracks[2].smap.nzones == 0);
+
+    // A second normal press while waiting for the bar stops immediately.
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleBar));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleLength, 0));
+    e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+    e->command(cmd(Cmd::PlayFromTop));
+    play(*e, st, 100, nullptr);
+    e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+    e->build_view(v);
+    CHECK((v.rs_take_flags & kResampleTakeEnding) && !(v.rs_take_flags & kResampleTakeAssign));
+    e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+    e->build_view(v);
+    CHECK(v.rs_state == 3 && v.rs_frames == 100 * Engine::kBlock);
+    settle(*e, st, v);
+    delete e;
+}
+
 // MASTER, 1 bar, START BAR, armed while stopped: the take starts with PLAY and is exactly the bar
 // the DAC played; it lands on the LOOP track as one zone; UNDO takes it off.
 void test_master_bar() {
@@ -406,12 +465,27 @@ void test_input_monitor() {
     CHECK(!v.input_monitor_enabled && v.input_monitor_send[0] == 1.f);
     CHECK(v.input_monitor_level == .8f && v.input_monitor_pan == 1.f);
 
+    CHECK(!v.rs_input && v.rs_in_peak == 0.f);
+    set(kInputMonitorEnabled, 1.f);
+    e->build_view(v);
+    CHECK(!v.input_monitor_enabled && std::strstr(v.toast, "unavailable"));
+    render(input, 16);
+    e->build_view(v);
+    CHECK(v.rs_input && !v.input_monitor_enabled);
+
     set(kInputMonitorEnabled, 1.f);
     e->command(cmd(Cmd::Stop));
     e->command(cmd(Cmd::Panic)); // SHIFT + STOP ALL keeps the monitor live
     render(input, 64);
     e->build_view(v);
     CHECK(v.input_monitor_enabled && peak(1) > .1f);
+    render(nullptr, 1);
+    e->build_view(v);
+    CHECK(!v.rs_input && !v.input_monitor_enabled);
+    render(input, 64);
+    e->build_view(v);
+    CHECK(v.rs_input && !v.input_monitor_enabled);
+    set(kInputMonitorEnabled, 1.f);
     e->command(cmd(Cmd::Stop, 0, 0, 0, 1)); // STOP twice
     render(input, 64);
     e->build_view(v);
@@ -423,6 +497,7 @@ void test_input_monitor() {
 }  // namespace
 
 int main() {
+    test_take_view_and_grid_stop();
     test_master_bar();
     test_track_tap();
     test_input_level_and_drop();

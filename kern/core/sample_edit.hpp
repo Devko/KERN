@@ -12,6 +12,13 @@
 
 namespace kern {
 
+enum class MachineId : uint8_t;
+enum SampleTrimStatus : uint8_t {
+    kSampleTrimNoSample, kSampleTrimReady, kSampleTrimMachine, kSampleTrimZones, kSampleTrimSlice,
+};
+constexpr int kSampleTrimModeParam = 2;  // SAMPLER's MODE knob
+SampleTrimStatus sample_trim_status(MachineId machine, int zones, float mode, bool loaded);
+
 // What the page's Q1 chooses. The operations apply to zone 1 of the selected track's sample.
 enum class SampleEditOp : uint8_t {
     Trim = 0,     // keeps what START and LENGTH leave of the file (SAMPLER)
