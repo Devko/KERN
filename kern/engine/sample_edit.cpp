@@ -2,6 +2,8 @@
 // page state (operation, chop mode, AMOUNT), the request to the storage thread (which reads the
 // sample from the bank, edits it and writes a new file: storage_sample_edit.cpp) and its answer,
 // put on the track as one undo step. Nothing here allocates or touches a file.
+#include <cmath>
+#include "../machines/loop.hpp"
 #include <cstdio>
 #include <cstring>
 
@@ -43,6 +45,11 @@ int Engine::ed_amount_now() const {
 void Engine::sample_edit_command(const Command& c) {
     Project& p = *live_;
     if (c.type == Cmd::SampleEditSet) {
+        if (ed_preview_.token) {
+            ed_text_[0] = 0;
+            if (aud_state_ == 2 && aud_entry_ == -1) bank_->audition_stop();
+        }
+        ed_preview_ = {};
         const bool turn = c.b == 1;
         switch (c.param) {
             case kEdOp: ed_op_ = uint8_t(clampi((turn ? int(ed_op_) + c.a : c.a), 0, kSampleEditOps - 1)); break;
@@ -83,17 +90,61 @@ void Engine::sample_edit_command(const Command& c) {
         return;
     }
     const SampleEditOp op = SampleEditOp(ed_op_);
+    auto& q = ed_preview_;
+    const bool valid = q.token && q.token == c.b && q.track == t && p.selected == t &&
+                       q.slot == m.zones[z].slot && q.serial == d->serial && z == 0;
+    if (c.param == kEdListen || c.param == kEdUseBpm || c.param == kEdUseLoop) {
+        if (!valid) { toast("Preview changed, try again"); return; }
+        if (c.param == kEdListen) {
+            uint32_t first = q.start, end = q.end;
+            if (q.points && std::isfinite(c.f) && c.f >= 0 && c.f <= 1) {
+                const uint32_t frame = uint32_t(c.f * float(d->frames));
+                int i = 0;
+                while (i < q.points && frame >= q.marks[i]) ++i;
+                first = i ? q.marks[i - 1] : 0;
+                end = i < q.points ? q.marks[i] : d->frames;
+                toast("SLICE %d / %d", i + 1, q.points + 1);
+            }
+            if (end > first && end <= d->frames) {
+                ++aud_seq_;
+                bank_->audition_stop();
+                bank_->audition_play(q.slot, q.serial, first, end);
+                aud_state_ = 2;
+                aud_entry_ = -1;
+            }
+            return;
+        }
+        if (c.param == kEdUseBpm) {
+            if (op != SampleEditOp::Bpm || MachineId(p.tracks[t].machine) != MachineId::Loop || !q.beat_index) return;
+            if (edit_slot(t, 3) != &p.tracks[t].params[3]) {
+                toast("Scene controls BEATS");
+                return;
+            }
+            undo_->begin_group(UndoLabel::Param);
+            edit_param(t, 3, (float(q.beat_index) + .5f) / mach::kLoopBeatChoices, true);
+            edited_ = true;
+            ++edit_seq_;
+            resolve_dirty();
+            toast("LOOP: %d BEATS", int(mach::kLoopBeats[q.beat_index]));
+            return;
+        }
+        if (op != SampleEditOp::Trim || q.start >= q.end || q.end > d->frames) return;
+    } else if (c.param == kEdPreview) {
+        if ((op != SampleEditOp::Trim && op != SampleEditOp::Chop) || z != 0) return;
+    } else if (c.param != 0) return;
     StorageRequest r{};
     r.op = StorageOp::SampleEdit;
     r.slot = uint8_t(t);
     r.flag = uint8_t(z);
+    r.edit.preview = c.param == kEdPreview;
     r.edit.op = ed_op_;
     r.edit.chop = ed_chop_;
     r.edit.amount = uint8_t(ed_amount_now());
     r.edit.root = p.tracks[t].smap.zones[z].root;
     r.edit.bank_slot = m.zones[z].slot;
     r.edit.serial = d->serial;
-    r.edit.bpm = tempo();
+    r.edit.bpm = op == SampleEditOp::Chop && q.points && q.slot == r.edit.bank_slot &&
+                 q.track == t && q.serial == d->serial && q.chop_bpm > 0 && !r.edit.preview ? q.chop_bpm : tempo();
     if (op == SampleEditOp::Trim) {
         // What the SAMPLER plays in ONE and MULTI (machines/sampler.cpp setup): START into the file,
         // then LENGTH of the rest. One zone only: START and LENGTH are the track's, not a zone's.
@@ -114,8 +165,10 @@ void Engine::sample_edit_command(const Command& c) {
         uint32_t en = st + uint32_t(length * float(d->frames - st) + 0.5f);
         if (en <= st) en = st + 1;
         if (en > d->frames) en = d->frames;
-        if (st == 0 && en == d->frames) {
-            toast("TRIM: set START or LENGTH first");
+        if (r.edit.preview) r.edit.amount = uint8_t(bar16());
+        if (c.param == kEdUseLoop) { st = q.start; en = q.end; }
+        if (!r.edit.preview && st == 0 && en == d->frames) {
+            toast(c.param == kEdUseLoop ? "Loop already fills the file" : "TRIM: set START or LENGTH first");
             return;
         }
         r.edit.start = st;
@@ -124,6 +177,13 @@ void Engine::sample_edit_command(const Command& c) {
     if (!to_samples.push(r)) {
         toast("Storage busy, try again");
         return;
+    }
+    q = {};
+    ed_analysis_ = r.edit.preview || op == SampleEditOp::Bpm;
+    if (ed_analysis_) {
+        q.slot = r.edit.bank_slot;
+        q.serial = d->serial;
+        q.track = uint8_t(t);
     }
     sample_busy_ = true;
     ed_trim_ = op == SampleEditOp::Trim;
@@ -135,6 +195,14 @@ void Engine::sample_edit_result(const SampleResult& r) {
     sample_busy_ = false;
     const bool trim = ed_trim_;
     ed_trim_ = false;
+    const bool analysis = ed_analysis_;
+    ed_analysis_ = false;
+    auto& q = ed_preview_;
+    if (analysis && q.serial == 0) {
+        ed_text_[0] = 0;
+        preset_samples_send();
+        return;
+    }
     if (!r.ok) {
         const char* why = "";
         switch (r.err) {
@@ -150,7 +218,37 @@ void Engine::sample_edit_result(const SampleResult& r) {
         preset_samples_send();
         return;
     }
-    if (r.n == 0) {   // FIND BPM: nothing written
+    if (analysis) {
+        const auto* src = bank_->samples().table().get(q.slot);
+        if (!src || src->serial != q.serial) {
+            ed_text_[0] = 0;
+            preset_samples_send();
+            return;
+        }
+        ed_generation_ = ed_generation_ >= INT32_MAX ? 1 : ed_generation_ + 1;
+        q.token = ed_generation_;
+        if (r.op == uint8_t(SampleEditOp::Chop)) {
+            q.chop_bpm = r.bpm;
+            q.points = r.ncues;
+            std::memcpy(q.marks, r.marks, sizeof q.marks);
+            std::snprintf(ed_text_, sizeof ed_text_, "%d SLICES", int(q.points) + 1);
+            toast("Tap waveform to audition");
+        } else if (r.op == uint8_t(SampleEditOp::Trim)) {
+            q.start = r.start;
+            q.end = r.end;
+            std::snprintf(ed_text_, sizeof ed_text_, "%.2f S", double(q.end - q.start) / src->rate);
+            toast("Tap waveform to hear loop");
+        } else {
+            // LOOP stores a beat count, never an arbitrary BPM. Decline an
+            // ambiguous fit instead of silently shifting project tempo.
+            const double beats = double(src->frames) * r.bpm / (60.0 * src->rate);
+            for (int i = 1; i < mach::kLoopBeatChoices; ++i)
+                if (std::fabs(beats - mach::kLoopBeats[i]) <= mach::kLoopBeats[i] * .03) q.beat_index = uint8_t(i);
+        }
+        if (r.op != uint8_t(SampleEditOp::Bpm)) {
+            preset_samples_send();
+            return;
+        }
         std::snprintf(ed_text_, sizeof ed_text_, "%.1f BPM", double(r.bpm));
         toast("%.24s: %.1f BPM (%d%% sure)", r.what, double(r.bpm), int(r.conf * 100.0f + 0.5f));
         preset_samples_send();
@@ -185,10 +283,20 @@ void Engine::sample_edit_result(const SampleResult& r) {
 }
 
 void Engine::build_view_edit(EngineView& v) const {
+    const auto& q = ed_preview_;
+    const bool visible = q.token && q.track == v.sample_track && wave_slot_ == q.slot &&
+                         wave_serial_ == q.serial && v.smp_frames;
+    v.ed_token = visible ? q.token : 0;
+    v.ed_points = visible ? q.points : 0;
+    v.ed_beats = visible ? uint8_t(mach::kLoopBeats[q.beat_index]) : 0;
+    v.ed_loop_start = visible ? q.start : 0;
+    v.ed_loop_end = visible ? q.end : 0;
+    if (v.ed_points) std::memcpy(v.ed_marks, q.marks, sizeof q.marks);
     v.ed_op = ed_op_;
     v.ed_chop = ed_chop_;
     v.ed_amount = uint8_t(ed_amount_now());
     std::memcpy(v.ed_text, ed_text_, sizeof v.ed_text);
+    if (q.token && !visible) v.ed_text[0] = 0;
 }
 
 }  // namespace kern

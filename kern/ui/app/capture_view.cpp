@@ -42,7 +42,7 @@ enum Hit : int {
     kRsSource = 0,    // + 0..2: MASTER, INPUT, TRACK (3: the track's - and 4: +)
     kRsLength = 10,   // + index into kResampleBars
     kRsStart = 20,    // + 0..2
-    kRsTake = 30, kRsDrop = 31, kRsFreeze = 32,
+    kRsTake = 30, kRsDrop = 31, kRsFreeze = 32, kRsDest = 33,
     kLpPress = 40, kLpUndo, kLpRedo, kLpClear, kLpMute, kLpExport,
     kLpLength = 50,   // + index
     kLpMonitor = 60,  // + 0..2
@@ -73,6 +73,10 @@ public:
     Rect rs_meter(const Rect& p) const { return {p.x + legend_w(), rs_row_y(p, 3) + 2 * U(), p.w - legend_w() - 3 * U(), 3 * U()}; }
     Rect rs_take(const Rect& p) const { return {p.x + 2 * U(), rs_row_y(p, 4) + 3 * U(), (p.w - 6 * U()) * .66f, 8 * U()}; }
     Rect rs_drop(const Rect& p) const { const Rect t = rs_take(p); return {t.r() + 2 * U(), t.y, p.r() - 2 * U() - t.r() - 2 * U(), t.h}; }
+    Rect rs_dest(const Rect& p) const {
+        const auto t = rs_take(p);
+        return {t.x, t.b() + U(), .36f * p.w, 7 * U()};
+    }
     Rect rs_freeze(const Rect& p) const { const Rect t = rs_take(p); return {t.x, t.b() + 9 * U(), p.w * .34f, t.h}; }
 
     // The looper's rows.
@@ -245,14 +249,18 @@ public:
             const int tr = active ? v.rs_track : v.selected_track;
             const bool valid_track = tr < v.track_count && tr < kMaxTracks;
             const MachineId machine = valid_track ? MachineId(v.tracks[tr].machine) : MachineId::Count;
-            const bool assign = snapshot ? (v.rs_take_flags & kResampleTakeAssign) != 0 :
-                                valid_track && machine_has(machine, kMachSampleMap);
+            const auto target = rs_dest(p);
+            const bool assign = v.rs_destination == kTakeAssign;
+            seg(g, target, v.rs_file_only ? "FILE ONLY" : "AUTO ASSIGN", v.rs_file_only, active);
             char dest[64];
-            std::snprintf(dest, sizeof dest, "%s  \xC2\xB7  T%02d %s", assign ? "ASSIGN TO" : "SAVE FILE ONLY",
-                          tr + 1, valid_track ? v.tracks[tr].name : "");
-            g.legend(p.x + 2 * u, t.b() + 2 * u, dest, ink3());
-            if (assign) g.legend(p.x + 2 * u, t.b() + 5 * u, machine == MachineId::Rack ?
-                                 "FIRST EMPTY PAD" : "ASSIGNS AS ONE ZONE", ink4());
+            if (assign) std::snprintf(dest, sizeof dest, "TO T%02d %.14s", tr + 1, valid_track ? v.tracks[tr].name : "");
+            else std::snprintf(dest, sizeof dest, "%s", v.rs_destination == kTakeMulti ? "MULTI SAFE / FILE ONLY" :
+                v.rs_destination == kTakeRackFull ? "RACK FULL / FILE ONLY" :
+                v.rs_destination == kTakeChanged ? "CHANGED / FILE ONLY" :
+                v.rs_destination == kTakeNoSamples ? "NO SAMPLE SLOT / FILE ONLY" : "WAV ONLY");
+            g.legend(target.r() + u, target.y + u, dest, assign ? ink2() : amber());
+            g.legend(target.r() + u, target.y + 4 * u, assign ?
+                (machine == MachineId::Rack ? "FIRST EMPTY PAD" : "ONE ZONE + WAV") : "SAMPLES / RESAMPLE", ink3());
         }
         if (down_ == kRsTake) { const Rect t = rs_take(p); g.hand(t.x, t.y, t.w, t.h, 1.f, -2, T.hand_arm, hex(T.light)); }
         const Rect bz = rs_freeze(p);
@@ -401,6 +409,7 @@ public:
         for (int i = 0; i < kResampleStarts; ++i) if (cell(l, rs_row_y(l, 2), i, kResampleStarts).contains(x, y)) return kRsStart + i;
         if (rs_take(l).contains(x, y)) return kRsTake;
         if (rs_drop(l).contains(x, y)) return kRsDrop;
+        if (rs_dest(l).contains(x, y)) return kRsDest;
         if (rs_freeze(l).contains(x, y)) return kRsFreeze;
         for (int k = 0; k < 6; ++k) if (lp_ctl(r, k).contains(x, y)) return kLpPress + k;
         for (int i = 0; i < kInLoopMonitors; ++i) if (cell(r, lp_row_y(r, 1), i, kInLoopMonitors).contains(x, y)) return kLpMonitor + i;
@@ -441,6 +450,7 @@ public:
         else if (h >= kRsStart && h < kRsStart + kResampleStarts) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleStart, int16_t(h - kRsStart), 0);
         else if (h == kRsTake && v.rs_state != 3) f.act.cmd(Cmd::Resample, v.rs_state ? v.rs_track : sel, 0, 0, 1);
         else if (h == kRsDrop && (v.rs_state == 1 || v.rs_state == 2)) f.act.cmd(Cmd::Resample, v.rs_track, 0, 0, 2);
+        else if (h == kRsDest && !v.rs_state) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleDestination, !v.rs_file_only, 0);
         else if (h == kRsFreeze) f.act.cmd(Cmd::TrackFreeze, sel, 0, 0, v.freeze_state == kFreezeIdle ? 1 : 0, 0);
         else if (h >= kLpPress && h <= kLpExport) {
             static const int kAct[6] = {kInLoopPress, kInLoopUndo, kInLoopRedo, kInLoopClear, kInLoopMute, kInLoopExport};

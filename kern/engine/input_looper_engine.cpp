@@ -105,12 +105,13 @@ void Engine::il_command(const Command& c) {
             }
             const Project& p = *live_;
             const int t = c.track < p.track_count ? c.track : (p.selected < p.track_count ? p.selected : 0);
-            rs_track_ = uint8_t(t);
+            rs_arm_target(t);
             rs_src_ = kTakeLooper;
             rs_take_start_ = kStartLoop;
             rs_take_len_ = 0;
             rs_phase_ = 1;
-            toast("LOOPER: one cycle into T%d at the loop's start", t + 1);
+            if (rs_destination_ == kTakeAssign) toast("LOOPER: one cycle into T%d at the loop's start", t + 1);
+            else toast("LOOPER: one cycle to file only");
             return;
         }
         default: return;

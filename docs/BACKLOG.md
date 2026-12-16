@@ -475,6 +475,10 @@ Ordinary tasks with no way to do them on the unit, or only a hidden one: [docs/r
 | WG6 | Named set lists, CLEAR ALL on the unit | **Idea** | review |
 | WG7 | TRANSPOSE and NUDGE a whole track or pattern in place (today only COPY RANGE onto itself) | **Idea** | review |
 | WG8 | Undo for fader, pan and send moves, or RESTORE ALL on MIXER | **Idea** | review |
+| WG9 | Groove transfer, protected variations, take comparison, bass and phrase creation | **Host-tested** (27bda99). Pad feel pending. | [Write](concept/music-workflows.md#write-a-part) |
+| WG10 | Held ghost fills, snapshots, mix preparation and arrangement gesture recording | **Host-tested** (1ffac84). Force timing pending. | [Perform](concept/music-workflows.md#perform-and-arrange) |
+| WG11 | Audition slices, find loop boundaries and use detected BPM | **Host-tested** (6db01eb). Check splices on hardware. | [Sample](concept/32-sample-edit.md#previewing-an-edit) |
+| WG12 | Protect mapped instruments on capture and compare effects with temporary level compensation | **Host-tested** (2267d35). Check hardware monitoring and headroom. | [Compare](concept/music-workflows.md#sample-and-compare) |
 
 ### 2.9 Personalities (dropped 2026-12-14; CLIP and GEN stay as STEP features)
 
@@ -503,7 +507,7 @@ One binary pair per personality, chosen at boot (ADR-0008), is superseded: KERN 
 | SM18 | The rear panel's connections from a photo, and which output jack is which (Q11) | §2.7a, AU9, SM18 |
 | SM30 | Keyboard patches: up to 8 zones (key and velocity range, track), layers on the same keys, switched by tile or program change; held notes are not cut | **Idea** (2026-12-15, [MPFree review](reviews/2026-12-15-mpfree-review.md)) | SM14, SM22 |
 | SM31 | Loops: reverse, half and double speed, downbeat snapping on the input looper and the LOOP machine | **Idea** (2026-12-15, [MPFree review](reviews/2026-12-15-mpfree-review.md)); low | SM7, SM19 |
-| SM32 | Import the owner's own Akai material from the device he owns: kits, samples and, as the focus, the **expansions** he has installed; later perhaps projects. Scope (owner, 2026-12-15): reading plain files on his own Force, nothing shipped or redistributed, KERN's rules unchanged: no work on signed packages, encryption or DRM, so a protected expansion is out. First step is a read-only look at what an installed expansion is on disk, then Q10 | **Owner**: wanted by the owner (2026-12-15, [MPFree review](reviews/2026-12-15-mpfree-review.md)); not started; a project import reads Akai's project format, his call after the samples | Q10 |
+| SM32 | Import the owner's own Akai material from the device he owns: kits, samples and, as the focus, the **expansions** he has installed; later perhaps projects. Scope (owner, 2026-12-15): reading plain files on his own Force, nothing shipped or redistributed, KERN's rules unchanged: no work on signed packages, encryption or DRM, so a protected expansion is out. First step is a read-only look at what an installed expansion is on disk, then Q10 | **Owner**: [read-only probe](../spikes/sm32/README.md) and synthetic tests ready. Awaiting redacted folder and field summary before browser and SAMPLER integration. No .xpj import. [MPFree review](reviews/2026-12-15-mpfree-review.md) | Q10 |
 | UI7, UI8 | Record quantize name; NAVIGATE page | *design* |
 | SE6 | SETTINGS on the Force: BRIGHTNESS turns the panel's light, NETWORK shows the joined network in KERN mode [A87] [A89] | SE6's status |
 | SE11 | SETTINGS > SAVE REPORT writes a redacted plain-text report to `KERN-DATA/reports/` (versions, firmware build, xruns, per-track cost, last log lines; no addresses, serials or names) for bug reports from outside owners | **Idea** (2026-12-15, [MPFree review](reviews/2026-12-15-mpfree-review.md)) | |

@@ -158,7 +158,58 @@ void Engine::fx_slot_command(const Command& c, mach::FxSlot& slot, uint8_t where
     slot = orig;
 }
 
+void Engine::fx_listen_clear() {
+    if (fx_listen_slot_ >= 0) mixer_->clear_listen();
+    fx_listen_slot_ = -1;
+}
+
+void Engine::fx_listen_command(const Command& c) {
+    // Closing a sheet or a lost pointer must never strand the mix in audition.
+    if (!c.a) {
+        if (fx_listen_slot_ == c.param) {
+            mixer_->listen_meter().release();
+            fx_listen_frames_ = 0;
+        }
+        return;
+    }
+    const int slot = c.param, t = c.track;
+    if (slot < 0 || slot >= kFxPanelAll || t >= live_->track_count || live_->selected != t) return;
+    if (c.a == 2) {
+        if (slot == fx_listen_slot_ && fx_listen_frames_ > 0) fx_listen_frames_ = int(rate_);
+        return;
+    }
+    const int group = live_->track_group[t];
+    if (fx_panel_is_group(slot) && (group < 1 || group > kGroups)) return;
+    const auto& fx = slot < 2 ? live_->tracks[t].fx[slot] :
+                     slot < 6 ? live_->fx_return[slot - 2] :
+                     slot < 8 ? live_->fx_master[slot - 6] : live_->group[group - 1].fx[slot - 8];
+    if (fx.bypass || (!fx.type && !fx_panel_has_stock(slot))) {
+        toast("FX: enable this slot to compare");
+        return;
+    }
+    fx_listen_slot_ = slot;
+    fx_listen_track_ = t;
+    fx_listen_group_ = group;
+    fx_listen_frames_ = int(rate_);
+    mixer_->listen_to(slot, t, group, rate_);
+}
+
+void Engine::fx_listen_tick(int frames) {
+    fx_listen_frames_ -= frames;
+    if (live_->selected != fx_listen_track_ ||
+        (fx_panel_is_group(fx_listen_slot_) && live_->track_group[fx_listen_track_] != fx_listen_group_))
+        fx_listen_frames_ = std::min(fx_listen_frames_, 0);
+    if (fx_listen_frames_ <= 0) {
+        mixer_->listen_meter().release();
+        // An idle or muted track may skip its insert entirely.
+        if (!mixer_->listen_meter().active() || fx_listen_frames_ < -int(.1f * rate_)) fx_listen_clear();
+    }
+}
+
 void Engine::build_view_fx(EngineView& v) {
+    v.fx_listen = uint8_t(fx_listen_slot_ + 1);
+    v.fx_listen_ready = fx_listen_slot_ >= 0 && mixer_->listen_meter().ready();
+    v.fx_listen_db = v.fx_listen_ready ? mixer_->listen_meter().db() : 0.f;
     const Project& p = *live_;
     const int sel = p.selected < p.track_count ? p.selected : 0;
     const float beat_s = 60.0f / tempo();

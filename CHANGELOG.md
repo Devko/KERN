@@ -8,6 +8,22 @@ KERN is in beta. Every build the update server offers on the DEV line has a sect
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and
 signatures are on <https://kern.einblick.dev/>, not in the GitHub releases.
 
+## v0.08
+2026-12-16, DEV. The UI, the surface and the engine move together: shared view 78 and layout 83, so update all of it at once (an update replaces the whole card folder anyway).
+- STEP > QUANT > CREATE: groove transfer, protected variations, take comparison, harmony-based bass and a 16-bar section arc.
+- NAVIGATE > STAGE: momentary ghost fills, four session snapshots that recall their XY layout, same-kit preparation and optional
+  editable arrangement moves. Stage edits are protected: earlier saves, rename and recovery, stale queued rows rejected, up to 20
+  outgoing stage copies kept. A failed stage write warns and lets the switch go ahead.
+- Set endings: edit the outgoing CUT, RING or a 1, 2 or 4 bar fade with Q1 or by touch. RING waits up to four seconds for the decay and
+  then launches at a bar boundary.
+- XY layouts: learn separate X and Y assignments with up to eight targets each, mixer baselines stay intact during the preview.
+- Sampling: slice preview, loop proposals and beat-count assignment. CAPTURE protects existing mappings and can record to a file only.
+  Hold the FX comparison to hear a temporarily level-matched dry path.
+- Fixes: Freeze trigger timing and thaw, monitor panic, hidden fader recall, CAPTURE and sample trim; NEXT REC is told apart from
+  recording and the reviewed overdub default is back.
+- Install: the starter can be installed from the SD card through Developer mode's autorun (an `autorun.sh` in the starter zip, a
+  `KERN-INSTALL-LOG.txt` for the result). It has been tried once on one Force and is marked beta; the ssh route stays.
+
 ## v0.07
 2026-12-15, DEV.
 - Song chain editing on the pads: hold a slot (empty or filled) and press a pattern to put it there, COPY inserts before the slot, an

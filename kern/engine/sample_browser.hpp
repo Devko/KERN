@@ -45,6 +45,7 @@ struct SampleResult {
     uint8_t op;                      // SampleEditOp
     uint8_t ncues;                   // Chop: slice points written
     uint8_t pad2_[2];
+    uint32_t start, end, marks[kSampleMaxCues];   // storage-side SAMPLE EDIT analysis, no file written
     float bpm;                       // FIND BPM, and CHOP BY BEATS: the tempo used
     float conf;                      // FIND BPM: how clear the pulse was, 0..1
     float peak_db;                   // NORMALISE: the peak it found, dBFS

@@ -101,6 +101,10 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
         semis = float(int(t.note) - root);
     }
     uint32_t st = rs + uint32_t(start * float(re - rs));
+    if (preview_end_ && preview_end_ <= re && preview_first_ < preview_end_) {
+        st = preview_first_;
+        re = preview_end_;
+    }
     if (st >= re) st = re - 1;
     uint32_t en = st + uint32_t(length_ * float(re - st) + 0.5f);
     if (en <= st) en = st + 1;
@@ -173,6 +177,13 @@ int Sampler::pick_slot(int avoid) {
         }
     }
     return pick;
+}
+
+void Sampler::audition_region(const Trig& t, uint32_t first, uint32_t end) {
+    preview_first_ = first;
+    preview_end_ = end;
+    trigger(t);
+    preview_first_ = preview_end_ = 0;
 }
 
 void Sampler::trigger(const Trig& t) {

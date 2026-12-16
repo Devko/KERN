@@ -95,6 +95,5 @@ the layout 61 (the PRs that landed first took views 50-55 and layouts 53-58; mai
 - Group faders by two fingers, solo.
 - CL4: ANOTHER, chance, section actions on the matrix.
 - SA1c: AUTO REC's OLED card.
-- ED3b: the chop's points previewed on the waveform before APPLY (they appear in the new file's cues), a loop
-  region and an audition from the waveform, zooming.
+- ED3b: waveform zoom. [Chop preview, waveform audition and suggested loop regions](32-sample-edit.md) still need the physical touch panel.
 - Every screen is checked on stills only (`kern-ui --demo`); none has run on the Force's touch panel.

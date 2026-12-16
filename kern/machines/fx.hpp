@@ -26,6 +26,7 @@
 
 #include "ambient.hpp"
 #include "fx_slot.hpp"
+#include "fx_listen.hpp"
 
 namespace kern::mach {
 
@@ -134,6 +135,7 @@ public:
     // An insert, in place on the pair: dry and wet by MIX, both ramped across the block. Feeds the
     // engine silence while bypassed or fading to another type.
     void process_insert(float *left, float *right, int n);
+    void listen(FxListen* meter) { listen_ = meter; }
     // A return or master slot: `in_l` / `in_r` in (not changed), level x the wet added into out.
     // True when it rendered: wet_l() / wet_r() then hold this block's wet before LEVEL (FEED's).
     bool process_add(const float *in_l, const float *in_r, float *out_l, float *out_r, int n);
@@ -176,6 +178,7 @@ public:
     void release(FxPool &pool);
 
 private:
+    FxListen* listen_ = nullptr;
     void ramp_gains(int n, float &dry_from, float &dry_step, float &wet_from, float &wet_step);
     // What the engine hears: the input, faded in as a new engine starts and out as it is let go (the
     // glide of ramp_gains), into in_a_ / in_b_ while the fade runs; else the input itself.

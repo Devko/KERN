@@ -242,6 +242,9 @@ void Engine::set_project(const Project& p) {
     preset_browsing_ = false;
     browse_track_ = -1;
     psample_track_ = audition_wait_ = -1;
+    if (rs_phase_) rs_destination_ = kTakeChanged;
+    fx_listen_clear();
+    stage_clear();
     mix_reference_clear();
     freeze_clear();
     resolve_dirty();
@@ -451,6 +454,13 @@ void Engine::command(const Command& c) {
         midi_learn_command(c);
         return;
     }
+    if (c.type == Cmd::FxListen) { fx_listen_command(c); return; }
+    // Editing an isolated stage slot must not thaw a frozen instrument.
+    if (c.type == Cmd::Stage && c.param != kStageLaunch && c.param != kStageRecall) {
+        stage_command(c);
+        return;
+    }
+    if (c.type == Cmd::MusicCreate && c.param == kMusicCopyGroove) { music_create(c); return; }
     if (clock_refuses(c)) return;        // following a MIDI clock: its transport and tempo
     const bool preserve_freeze = freeze_state_ != kFreezeIdle &&
         freeze_edit_seq_ == edit_seq_ && freeze_command_keeps_cache(c);
@@ -850,6 +860,8 @@ void Engine::handle(const Command& c) {
         case Cmd::NoteOff: case Cmd::Fill: case Cmd::BeatRepeat: case Cmd::XyFx: case Cmd::Crossfader:
         case Cmd::Save: case Cmd::Load: case Cmd::RecordArm: case Cmd::ClipStop: case Cmd::SceneRecall:
         case Cmd::SetRecordTo: break;   // a session setting, not saved
+        case Cmd::Stage: stage_command(c); return;
+        case Cmd::MusicCreate: music_create(c); return;
         case Cmd::MixReference: mix_reference_command(c); return;
         case Cmd::TrackFreeze: freeze_command(c); return;
         case Cmd::InputMonitor: input_monitor_command(c); return;
@@ -904,9 +916,13 @@ void Engine::handle(const Command& c) {
         case Cmd::ProjectRescan: case Cmd::ProjectCancel:   // (ProjectCancel reached no one before LV23)
             project_command(c); return;   // projects (storage_engine.cpp)
         case Cmd::SetListNext: case Cmd::SetListGo: case Cmd::SetListAppend: case Cmd::SetListRemove:
-        case Cmd::SetListMove: case Cmd::SetListClear: case Cmd::SetListEnd:
-            setlist_command(c); return;
-        case Cmd::Panic: panic_play(); return;   // SHIFT + STOP ALL: playing on (panic.cpp); not an edit
+        case Cmd::SetListMove: case Cmd::SetListClear: case Cmd::SetListEnd: setlist_command(c); return;   // the set list (LV23)
+        case Cmd::Panic:
+            if (stage_.pending >= 0 && queued_ == stage_.pattern && chain_jump_ < 0) queued_ = 255;
+            stage_.pending = -1;
+            stage_.left = 0;
+            stage_.touch_fill = false;
+            panic_play(); return;   // SHIFT + STOP ALL: playing on (panic.cpp); not an edit
         case Cmd::PresetPreview: preset_preview_command(c); return;
         case Cmd::PresetBrowse: case Cmd::PresetLoad: case Cmd::PresetStep: case Cmd::PresetName:
         case Cmd::PresetSave: case Cmd::PresetRename: case Cmd::PresetDelete: case Cmd::PresetRescan:
@@ -977,6 +993,10 @@ void Engine::handle(const Command& c) {
             break;
         }
         case Cmd::Stop:
+            if (stage_.pending >= 0 && queued_ == stage_.pattern && chain_jump_ < 0) queued_ = 255;
+            stage_.pending = -1;
+            stage_.left = 0;
+            stage_.touch_fill = false;
             countin_on_ = false;
             if (recording_) rec_arm(false, 0);   // STOP ends the pass (one undo step) and disarms
             apply_pending(true);   // a quantized mute waiting for a bar that will not come
@@ -2000,6 +2020,7 @@ void Engine::fire_step(int k, int frame, double abs_frame, double next_abs) {
         repeat_->hold(true);
         repeat_pending_ = 0;
     }
+    if (stage_.pending >= 0 && launch_due(song_step_)) stage_land();
     clips_step();   // LV37: queued clip launches and follow actions land on this line
     rec_check_replace();
     const double tf = double(tick_frames());
@@ -2051,7 +2072,7 @@ void Engine::fire_step(int k, int frame, double abs_frame, double next_abs) {
                     double at = line + (micro > 0 ? double(micro) * tf : 0.0);
                     if (h > 0 && micro < 0) at = line + double(micro) * tf < tline ? tline : line + double(micro) * tf;   // decided here
                     eval_trig(t, s, loop, at, ts, pat);
-                } else if (energy_ > 0 && !s.trig() && s.nlocks == 0 && !skip) {   // ENERGY up: a ghost (moves.cpp)
+                } else if ((energy_ > 0 || stage_fill()) && !s.trig() && s.nlocks == 0 && !skip) {   // ENERGY up: a ghost (moves.cpp)
                     const uint32_t loop = track_play_loop(len, slot.mode, g, g0);
                     energy_fill(t, len, ts, pat, loop, line);
                 } else if (!s.trig() && s.nlocks > 0) {
@@ -2594,6 +2615,7 @@ void Engine::render(float* out, int frames) {
     project_queue_tick(frames);   // D1: a project waiting for the launch line may swap in here
     swing_sync();                 // SQ11: the SWING knob and the playing pattern's swing
     kit_sync();                   // SQ10: the playing pattern's bank's kit (an undo, a load)
+    stage_tick(frames);
     mix_reference_tick(frames);
     setlist_tick();               // LV23: the set list's copy, a NEXT deferred, the preload
     Project& p = *live_;
@@ -2658,6 +2680,7 @@ void Engine::render(float* out, int frames) {
         if (bus < 0.05f) midi_bus_closed_ = true;
         else if (bus >= 0.1f) midi_bus_closed_ = false;
     }
+    if (fx_listen_slot_ >= 0) fx_listen_tick(frames);
     master_prepare();
     any_solo_ = false;
     for (int t = 0; t < p.track_count; t++) any_solo_ = any_solo_ || p.tracks[t].solo;
@@ -3054,6 +3077,7 @@ void Engine::report_reset(const char* what) {
 // --- the view ---------------------------------------------------------------------------------------
 
 void Engine::build_view(EngineView& v) {
+    stage_view(v);
     mix_reference_view(v);
     const Project& p = *live_;
     v.version = kViewVersion;
@@ -3063,7 +3087,7 @@ void Engine::build_view(EngineView& v) {
     v.playing = playing_;
     v.recording = recording_;
     v.metronome = p.metronome;
-    v.fill = fill_;
+    v.fill = fill_ || stage_.touch_fill;
     v.repeat = uint8_t(repeat_div_);
     v.repeat_pitch = repeat_pitch_ ? 1 : 0;
     v.roll_rate = roll_rate_;

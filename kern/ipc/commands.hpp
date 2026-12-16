@@ -655,7 +655,13 @@ enum class Cmd : uint16_t {
     ProjectStageList,
     ProjectStageOpen,    // a = stage row, b = stage list generation
     ProjectStageDiscard,
+    Stage,              // StageOp in param, slot in a, track in track, delta or destination in b
+    FxListen,           // panel slot in param, a=1 hold for matched dry signal, 0 release
+    MusicCreate, // param MusicOp. Groove/bass: a source track, step strength. Vary: step level, a/b/f protected steps.
 };
+enum MusicOp : int16_t { kMusicGroove, kMusicVary, kMusicBass, kMusicPhrase, kMusicBefore, kMusicAfter, kMusicCopyGroove };
+enum StageOp { kStageStore, kStageRecall, kStageLaunch, kStageCancel, kStageLevel, kStageDelay,
+               kStageReverb, kStageEnergy, kStageVariation, kStageGestures, kStageTouchFill };
 enum InputMonitorField : int16_t {
     kInputMonitorLevel, kInputMonitorPan, kInputMonitorSendA, kInputMonitorSendB,
     kInputMonitorSendC, kInputMonitorSendD, kInputMonitorEnabled
@@ -703,6 +709,8 @@ constexpr int32_t note_edit_b(int length_index, int velocity) {
     return (length_index < 0 ? 0xFF : length_index & 0xFF) | ((velocity < 1 ? 0 : velocity > 127 ? 127 : velocity) << 8);
 }
 constexpr int kEdOp = 0, kEdAmount = 1, kEdChop = 2;
+// SampleEdit param (0 runs the operation). b carries the preview token. f is a position in the waveform.
+constexpr int kEdPreview = 1, kEdListen = 2, kEdUseBpm = 3, kEdUseLoop = 4;
 constexpr int kSongHold = 0, kSongNext = 1, kSongBack = 2, kSongArrRec = 3;
 constexpr int kSongAutoRec = 4, kSongAutoPoint = 5, kSongAutoRemove = 6, kSongAutoClear = 7;   // SQ14
 constexpr int kSongAutoMove = 8;   // SQ14a: a point moved: track = target, step = old slot, a = old position, b = new key, f = value (one undo step)
@@ -712,7 +720,8 @@ enum : int16_t {
     kFxTgtGroup1, kFxTgtGroup2,                    // FX11: INSERT 1 / 2 of the command's track's group
 };
 // RESAMPLE's settings (Cmd::ResampleSet, EngineView.rs_*): the rig's, kept for the session.
-constexpr int kResampleSource = 0, kResampleLength = 1, kResampleStart = 2;
+constexpr int kResampleSource = 0, kResampleLength = 1, kResampleStart = 2, kResampleDestination = 3;
+enum CaptureDestination : uint8_t { kTakeAssign, kTakeFile, kTakeNoSamples, kTakeMulti, kTakeRackFull, kTakeChanged };
 constexpr int kResampleMaster = 0, kResampleInput = 1, kResampleTrack0 = 2;
 constexpr int kResampleLengths = 6;
 constexpr uint8_t kResampleBars[kResampleLengths] = {0, 1, 2, 4, 8, 16};   // 0: FREE

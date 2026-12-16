@@ -1070,12 +1070,14 @@ void FxUnit::process_insert(float *left, float *right, int n) {
     }
     float dg, ds, wg, ws;
     ramp_gains(n, dg, ds, wg, ws);
+    if (listen_) listen_->before(left, right, n);
     for (int i = 0; i < n; i++) {
         dg += ds;
         wg += ws;
         left[i] = dg * left[i] + wg * wet_l_[i];
         right[i] = dg * right[i] + wg * wet_r_[i];
     }
+    if (listen_) listen_->after(left, right, n);
 }
 
 bool FxUnit::process_add(const float *in_l, const float *in_r, float *out_l, float *out_r, int n) {

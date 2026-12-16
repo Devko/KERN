@@ -144,6 +144,14 @@ public:
         if (hw && (!open_ || slot_ != m.sv.fx_bank)) open(m.sv.fx_bank, true);
         if (!hw && open_ && held_) close();
         if (open_ && !fx_view_ok(m.ev)) close();
+        if (finger_ >= 0) {
+            if (!open_ || slot_ != listening_ || m.ev.selected_track != track_) end_compare(f);
+            else if (f.now >= refresh_) {
+                f.act.cmd(Cmd::FxListen, track_, 0, listening_, 2);
+                refresh_ = f.now + .25;
+            }
+            f.keep_alive();
+        }
         if (k_.step(f.dt)) f.keep_alive();
         if (open_ && fx_slot_refused(m.ev, slot_)) f.keep_alive();   // the blink
         if (!open_ && k_.x < 0.01f) visible = false;
@@ -187,6 +195,17 @@ public:
             const Rect c = close_rect();
             g.ruled_cell(c.x, c.y, c.w, c.h);
             g.legend(c.cx(), c.cy() - T.fs_legend * T.cap_h * .5f, "CLOSE", hex(T.text2), NVG_ALIGN_CENTER);
+        }
+        if ((!byp && !full && (cur || stock)) || finger_ >= 0) {
+            const Rect a = compare_rect();
+            char label[32];
+            if (finger_ < 0) std::snprintf(label, sizeof label, "HOLD DRY / MATCH");
+            else if (v.fx_listen == slot_ + 1 && v.fx_listen_ready)
+                std::snprintf(label, sizeof label, "DRY %+.1f dB", double(v.fx_listen_db));
+            else std::snprintf(label, sizeof label, "MEASURING");
+            g.ruled_cell(a.x, a.y, a.w, a.h);
+            g.text_fit(a.x + U, a.cy(), a.w - 2 * U, kSansBold, T.fs17,
+                       NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(finger_ < 0 ? T.text : T.queue), label);
         }
         // The grid: the category's name and hue down the left, the types in the pads' places.
         for (int row = 0; row < kRows; ++row) {
@@ -240,12 +259,29 @@ public:
 
     bool press(Frame& f, Pointer& p) override {
         if (!open_) return false;
+        if (finger_ >= 0) return true;
+        if (compare_rect().contains(p.x, p.y)) {
+            const auto& v = f.m.ev;
+            down_ = -1;
+            if (fx_slot_bypassed(v, slot_) || fx_slot_refused(v, slot_) ||
+                (!fx_type_at(v, slot_) && !fx_panel_has_stock(slot_))) return true;
+            track_ = v.selected_track;
+            listening_ = slot_;
+            finger_ = p.id;
+            refresh_ = f.now + .25;
+            f.act.cmd(Cmd::FxListen, track_, 0, slot_, 1);
+            return true;
+        }
         if (!held_ && close_rect().contains(p.x, p.y)) { close(); return true; }
         down_ = pad_at(p.x, p.y);
         (void)f;
         return true;   // the sheet swallows touches
     }
     void release(Frame& f, Pointer& p) override {
+        if (finger_ >= 0) {
+            if (p.id == finger_) end_compare(f);
+            return;
+        }
         const int pad = down_;
         down_ = -1;
         if (!open_ || pad < 0 || pad_at(p.x, p.y) != pad) return;
@@ -267,6 +303,16 @@ public:
     }
 
 private:
+    int finger_ = -1, listening_ = -1, track_ = 0;
+    double refresh_ = 0;
+    void end_compare(Frame& f) {
+        f.act.cmd(Cmd::FxListen, track_, 0, listening_, 0);
+        finger_ = -1;
+    }
+    Rect compare_rect() const {
+        const auto r = close_rect();
+        return {r.x - 3 * T.grid_module, r.y, 3 * T.grid_module - T.grid_unit, r.h};
+    }
     void close() { open_ = false; k_.set(0); down_ = -1; }
     static float top() { return th::kMainY; }
     Rect close_rect() const { return {th::W - T.ovp_margin - 2 * T.grid_module, top() + T.grid_unit, 2 * T.grid_module, T.touch_min}; }

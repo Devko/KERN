@@ -32,6 +32,8 @@ public:
     float ph() const { return 56.f + 4 * 72.f + 40.f; }
     Rect panel() const { return {rect.x + (rect.w - pw()) * .5f, rect.y + (rect.h - ph()) * .5f, pw(), ph()}; }
     Rect close_cell() const { const Rect p = panel(); return {p.r() - 144.f, p.y, 144.f, 56.f}; }
+    Rect create_tab() const { const Rect p = panel(); return {p.r() - 288.f, p.y, 144.f, 56.f}; }
+    Rect action(int i) const { return {panel().x + 12.f + 232.f * float(i % 3), row_y(i / 3) + 8.f, 232.f, 56.f}; }
     float row_y(int r) const { return panel().y + 56.f + 72.f * float(r); }
     Rect grid_cell(int i) const { return {panel().x + 168.f + 120.f * float(i), row_y(0) + 8.f, 120.f, 56.f}; }
     Rect slider(int s) const { return {panel().x + 168.f, row_y(s + 1) + 8.f, 360.f, 56.f}; }
@@ -58,12 +60,37 @@ public:
         // Title
         const int t = m.ev.selected_track;
         char title[48];
-        std::snprintf(title, sizeof title, "QUANTIZE  \xC2\xB7  %s", t < m.ev.track_count ? m.ev.tracks[t].name : "");
-        g.text_cap(p.x + 4 * u, p.y + 3 * u, kSansBold, T.fs22, NVG_ALIGN_LEFT, hex(T.text), title);
+        std::snprintf(title, sizeof title, "%s  T%d  %s", create_ ? "CREATE" : "QUANTIZE", t + 1, t < m.ev.track_count ? m.ev.tracks[t].name : "");
+        g.text_fit(p.x + 4 * u, p.y + 28, 380, kSansBold, T.fs22, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text), title);
+        const Rect tab = create_tab();
+        g.ruled_cell(tab.x, tab.y, tab.w, tab.h);
+        g.text_cap(tab.cx(), tab.cy() - T.fs14 * T.cap_h * .5f, kSansBold, T.fs14, NVG_ALIGN_CENTER,
+                   hex(T.queue), create_ ? "QUANTIZE" : "CREATE");
         const Rect cl = close_cell();
         g.ruled_cell(cl.x, cl.y, cl.w, cl.h);
         g.text_cap(cl.cx(), cl.cy() - T.fs14 * T.cap_h * .5f, kSansBold, T.fs14, NVG_ALIGN_CENTER, hex(T.text2), "CLOSE");
         g.hrule(p.x, p.y + 56.f, p.w, hex(T.rule));
+        if (create_) {
+            char source[48], amount[32];
+            const int src = source_ < m.ev.track_count ? source_ : 0;
+            if (source_ == 255) std::snprintf(source, sizeof source, "CLIPBOARD");
+            else std::snprintf(source, sizeof source, "T%d  %.24s", src + 1, m.ev.tracks[src].name);
+            std::snprintf(amount, sizeof amount, "GROOVE  %d%%", amount_);
+            const char* labels[] = {"SOURCE -", "SOURCE +", amount, "APPLY GROOVE", "WRITE BASS", "+ 16 BARS",
+                                    "VARY SUBTLE", "VARY MEDIUM", "VARY DRAMATIC", "A  BEFORE", "B  WITH TAKE", "COPY GROOVE"};
+            const char* notes[] = {source, source, "TAP FOR 25 / 50 / 75 / 100", "TIMING AND VELOCITY",
+                                   "FOLLOW SOURCE CHORDS", "APPEND 4 SONG SECTIONS", "TOUCH AND TIMING", "ADD ROLLS",
+                                   "DEEPER SHIFTS AND ROLLS", "LAST RECORDING", "RESTORE RECORDING", "FROM CURRENT TRACK"};
+            for (int i = 0; i < 12; ++i) {
+                const Rect c = action(i);
+                g.ruled_cell(c.x, c.y, c.w, c.h);
+                if (i == last_ && flash_ > 0) g.reversed(c.x + 1, c.y + 1, c.w - 1, c.h - 1, flash_);
+                g.text_fit(c.cx(), c.cy() - 9, c.w - 16, kSansBold, T.fs17, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, hex(T.text), labels[i]);
+                g.text_fit(c.cx(), c.cy() + 12, c.w - 16, kSans, T.fs13, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, hex(T.text2), notes[i]);
+            }
+            g.legend(p.x + 4 * u, p.b() - 28, "VARY PROTECTS DOWNBEATS AND HELD STEPS  /  A AND B CHANGE THE CURRENT EDIT", hex(T.text2));
+            return;
+        }
         // QUANTIZE: the grid and the strength
         g.legend(p.x + 4 * u, row_y(0) + 8.f + 22.f, "GRID", hex(T.text2));
         for (int i = 0; i < kQuantGrids; ++i) {
@@ -81,10 +108,20 @@ public:
         g.legend(p.x + 4 * u, p.b() - 28.f, "UNDO TAKES IT BACK  \xC2\xB7  SELECT + REC AND EDIT + REC RUN THE FIXED VALUES", hex(T.text3));
     }
 
-    bool press(Frame&, Pointer& p) override {
+    bool press(Frame& f, Pointer& p) override {
         const int id = p.id < 0 ? 0 : p.id % kPtr;
         down_[id] = Hit{};
         if (close_cell().contains(p.x, p.y)) { down_[id].kind = Hit::Close; return true; }
+        if (create_tab().contains(p.x, p.y)) { down_[id].kind = Hit::Tab; return true; }
+        if (create_) {
+            for (int i = 0; i < 12; ++i) if (action(i).contains(p.x, p.y)) {
+                const int t = f.m.ev.selected_track;
+                down_[id] = {Hit::Action, i, t, f.m.ev.pattern, f.act.app().held_mask(t)};
+                return true;
+            }
+            if (!panel().contains(p.x, p.y)) down_[id].kind = Hit::Outside;
+            return true;
+        }
         if (go(false).contains(p.x, p.y)) { down_[id].kind = Hit::Quantize; return true; }
         if (go(true).contains(p.x, p.y)) { down_[id].kind = Hit::Humanize; return true; }
         for (int i = 0; i < kQuantGrids; ++i)
@@ -113,7 +150,35 @@ public:
         if (p.moved) return;
         App& app = f.act.app();
         const int t = f.m.ev.selected_track;
+        if (k.kind == Hit::Tab && create_tab().contains(p.x, p.y)) {
+            create_ = !create_;
+            if (create_ && source_ != 255 && (source_ == t || source_ >= f.m.ev.track_count)) source_ = t == 0 ? 1 : 0;
+            for (Hit& other : down_) other = {};
+            drag_ = -1;
+            flash_ = 0;
+            return;
+        }
         switch (k.kind) {
+        case Hit::Action: {
+            const int n = f.m.ev.track_count;
+            if (!create_ || k.track != t || t >= n || k.pat != f.m.ev.pattern || !action(k.i).contains(p.x, p.y)) break;
+            last_ = k.i;
+            flash_ = 1.f;
+            const int src = source_ == 255 || source_ < n ? source_ : 0;
+            if (k.i < 2) {
+                const int next = ((src == 255 ? n : src) + (k.i == 0 ? n : 1)) % (n + 1);
+                source_ = next == n ? 255 : next;
+            }
+            else if (k.i == 2) amount_ = amount_ % 100 + 25;
+            else if (k.i == 3) f.act.cmd(Cmd::MusicCreate, t, amount_, kMusicGroove, src);
+            else if (k.i == 4) f.act.cmd(Cmd::MusicCreate, t, 0, kMusicBass, src);
+            else if (k.i == 5) f.act.cmd(Cmd::MusicCreate, t, 0, kMusicPhrase);
+            else if (k.i <= 8) f.act.cmd(Cmd::MusicCreate, t, k.i - 5, kMusicVary, int16_t(k.held),
+                                        int32_t(k.held >> 16), float(k.held >> 48));
+            else if (k.i <= 10) f.act.cmd(Cmd::MusicCreate, t, 0, k.i == 9 ? kMusicBefore : kMusicAfter);
+            else { f.act.cmd(Cmd::MusicCreate, t, 0, kMusicCopyGroove); source_ = 255; }
+            break;
+        }
         case Hit::Close: case Hit::Outside: app.set_quant_up(false); break;
         case Hit::Grid: if (grid_cell(k.i).contains(p.x, p.y)) grid_ = k.i; break;
         case Hit::Quantize:
@@ -129,9 +194,12 @@ public:
 private:
     static constexpr int kPtr = 18;
     struct Hit {
-        enum Kind : uint8_t { None, Close, Outside, Grid, Slide, Quantize, Humanize } kind = None;
-        int i = 0;
+        enum Kind : uint8_t { None, Close, Outside, Grid, Slide, Quantize, Humanize, Tab, Action } kind = None;
+        int i = 0, track = 0, pat = 0;
+        uint64_t held = 0;
     };
+    bool create_ = false;
+    int amount_ = 100, source_ = 0, last_ = -1;
 
     int* value(int s) { return s == kStrength ? &strength_ : s == kTiming ? &timing_ : &vel_; }
     static int max_of(int s) { return s == kStrength ? 100 : s == kTiming ? 23 : 63; }

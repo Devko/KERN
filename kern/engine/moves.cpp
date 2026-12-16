@@ -91,7 +91,7 @@ bool Engine::energy_drops(int t, const Step& s, int step, int pat) const {
 
 void Engine::energy_fill(int t, int len, int step, int pat, uint32_t loop, double at_abs) {
     uint8_t velocity = 0;
-    if (!energy_ghost(energy_, energy_tier(tr_[t].machine), energy_seed(pat), t, step, velocity)) return;
+    if (!energy_ghost(stage_fill() ? kEnergyRange : energy_, energy_tier(tr_[t].machine), energy_seed(pat), t, step, velocity)) return;
     const int src = energy_source_step(*live_, pat, t, len, step);
     if (src < 0) return;   // a track that plays nothing every pass gets no ghost
     Step g = step_get(*live_, pat, t, src);

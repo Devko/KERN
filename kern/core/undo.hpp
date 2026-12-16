@@ -260,6 +260,12 @@ public:
     // In edits (groups), not records: what the user can undo or redo.
     int depth() const;
     int redo_depth() const;
+    // A/B is restricted to the very last take. Repeated A cannot undo an older pass.
+    bool take_available(bool after) const {
+        if (after ? redo_depth() != 1 : (redo_ != 0 || !depth_)) return false;
+        const auto label = recs_[after ? head_ : (head_ + kSize - 1) % kSize].label;
+        return label == UndoLabel::Record || label == UndoLabel::Capture;
+    }
 
 private:
     UndoRec& push(UndoKind kind);

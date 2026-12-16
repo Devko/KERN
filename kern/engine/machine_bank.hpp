@@ -95,7 +95,7 @@ public:
 
     // The audition (15 SP6): one SAMPLER voice of its own, at the knobs' defaults (ONE, ONE SHOT,
     // the whole file at its own pitch), heard before a file is assigned. The audio thread.
-    void audition_play(uint8_t slot, uint32_t serial);
+    void audition_play(uint8_t slot, uint32_t serial, uint32_t first = 0, uint32_t end = 0);
     void audition_stop();                      // a 2 ms fade
     bool audition_active() const;
     // Adds the audition into interleaved L R `out` at `gain`; frames <= kAuditionFrames.

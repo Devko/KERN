@@ -138,7 +138,7 @@ void MachineBank::publish_sample_use(int tracks) {
     samples_->publish_use(use);
 }
 
-void MachineBank::audition_play(uint8_t slot, uint32_t serial) {
+void MachineBank::audition_play(uint8_t slot, uint32_t serial, uint32_t first, uint32_t end) {
     SampleMap m{};
     m.nzones = 1;
     m.zones[0] = kZoneDefault;   // over every key, root C3: note 60 plays the file at its pitch
@@ -148,7 +148,7 @@ void MachineBank::audition_play(uint8_t slot, uint32_t serial) {
     mach::Trig t;
     t.note = 60;
     t.velocity = 127;
-    audition_->trigger(t);
+    audition_->audition_region(t, first, end);
 }
 
 void MachineBank::audition_stop() {

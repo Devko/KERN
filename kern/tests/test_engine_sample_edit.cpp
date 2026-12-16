@@ -25,8 +25,7 @@ namespace {
 constexpr int kRate = 44100;
 
 // 8 kicks at 120 BPM (a 4 s loop), 16-bit mono.
-std::vector<uint8_t> loop_wav() {
-    const int frames = 4 * kRate;
+std::vector<uint8_t> loop_wav(int frames = 4 * kRate) {
     std::vector<uint8_t> b;
     auto u16 = [&](uint32_t v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
     auto u32 = [&](uint32_t v) { u16(v & 0xFFFF); u16(v >> 16); };
@@ -77,6 +76,8 @@ int main() {
     char p[700];
     std::snprintf(p, sizeof p, "%s/Samples/loop.wav", dir);
     write_file(p, loop_wav());
+    std::snprintf(p, sizeof p, "%s/Samples/extra.wav", dir);
+    write_file(p, loop_wav(4 * kRate + kRate / 4));
     Engine* e = make_engine(false);
     static EngineView v;
     auto serve = [&]() {
@@ -149,6 +150,28 @@ int main() {
     }
     const float orig_peak = zone_peak(0);
     CHECK(orig_peak > 0.3f && orig_peak < 0.5f);
+    // CHOP preview is a read. Audition stops at the next proposed cue without loading a new slot.
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, int(SampleEditOp::Chop)));
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdChop, int(ChopMode::Equal)));
+    const auto original_cues = v.smp_ncue;
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdAmount, 2));
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdPreview));
+    serve();
+    CHECK(v.ed_points == 7 && v.ed_marks[0] == kRate / 2 && v.smp_ncue == original_cues);
+    CHECK(!std::strcmp(v.sample_zone_name[0], "loop.wav"));
+    const int32_t token = v.ed_token;
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdListen, 0, token, .99f));
+    CHECK(e->machine_bank().audition_active());
+    run_blocks(*e, kRate / Engine::kBlock);
+    CHECK(!e->machine_bank().audition_active());
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdAmount, 1));
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdListen, 0, token, .99f));
+    CHECK(!e->machine_bank().audition_active());
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, int(SampleEditOp::Trim)));
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdPreview));
+    serve();
+    CHECK(v.ed_loop_end > v.ed_loop_start + kRate && v.ed_loop_end <= v.smp_frames);
+    CHECK(!std::strcmp(v.sample_zone_name[0], "loop.wav"));
     // The page's state: operation, chop mode and AMOUNT, a turn clamps.
     e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, 99, 1));
     run_blocks(*e, 1);
@@ -280,6 +303,37 @@ int main() {
     run_blocks(*e, 2);
     edit(int(SampleEditOp::Trim));
     CHECK(std::strstr(v.toast, "SLICE") != nullptr && v.sample_trim_status == kSampleTrimSlice);
+
+    // A take with an extra half beat previews a two-bar crop, then undoes as one edit.
+    e->command(cmd(Cmd::SetParam, 0, 0, 2, 0, 0, 0.f));
+    e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "extra.wav"), -1, int32_t(v.sample_gen)));
+    serve();
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, int(SampleEditOp::Trim)));
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdPreview));
+    serve();
+    const auto crop = v.ed_loop_end - v.ed_loop_start;
+    CHECK(std::abs(int(crop) - 4 * kRate) < kRate / 20);
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdUseLoop, 0, v.ed_token));
+    serve();
+    CHECK(v.smp_frames == crop);
+    e->command(cmd(Cmd::Undo));
+    serve();
+    CHECK(v.smp_frames == uint32_t(4 * kRate + kRate / 4));
+
+    // Detected tempo sets only LOOP's BEATS. At 120 BPM a four-second file is eight beats.
+    e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Loop)));
+    serve();
+    e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "loop.wav"), -1, int32_t(v.sample_gen)));
+    serve();
+    const float original_tempo = e->project().bpm;
+    const float previous_beats = e->project().tracks[0].params[3];
+    edit(int(SampleEditOp::Bpm));
+    CHECK(v.ed_beats == 8);
+    e->command(cmd(Cmd::SampleEdit, 0, 0, kEdUseBpm, 0, v.ed_token));
+    CHECK(e->project().bpm == original_tempo);
+    CHECK(param_byte(param_def(MachineId::Loop, 3), e->project().tracks[0].params[3]) == 6);
+    e->command(cmd(Cmd::Undo));
+    CHECK(e->project().tracks[0].params[3] == previous_beats);
 
     // The original file is untouched.
     std::snprintf(p, sizeof p, "%s/Samples/loop.wav", dir);

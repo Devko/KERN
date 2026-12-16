@@ -50,6 +50,7 @@ public:
 
     void prepare(const TrackParams& params) override;
     void trigger(const Trig& trig) override;
+    void audition_region(const Trig& trig, uint32_t first, uint32_t end);
     void release(uint8_t note) override;
     void release_all() override;
     void kill_all() override;
@@ -113,6 +114,7 @@ private:
         bool busy() const { return pending || stage != idle; }
     };
 
+    uint32_t preview_first_ = 0, preview_end_ = 0;
     bool setup(Voice& v, const Trig& t, int zone, float zone_gain);
     void note_off(Voice& v);
     void render_voice(Voice& v, float* l, float* r, int frames, bool stereo);

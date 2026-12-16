@@ -13,6 +13,7 @@ reliably a held modifier can be released with the other hand busy.
 
 - [Every binding, grouped by function](../cheatsheet/bindings.md) and [printable panel, pads and Q-Links](../cheatsheet/kern-cheatsheet.pdf)
 - [Projects, recovery, set list and updates](review-storage.md)
+- [Creation, stage and sampling checklist](music-workflows.md)
 - [Machines, samples, effects and mixing](review-sound.md)
 - [Rehearsal, playing live and returning to the song](review-performance.md)
 

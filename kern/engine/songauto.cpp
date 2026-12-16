@@ -20,6 +20,7 @@
 // song lane takes the move.
 //
 // Editing without playing: Cmd::Song kSongAutoPoint / Remove / Clear.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -93,6 +94,32 @@ void Engine::hand_lane(int lane) {
 // AUTO REC: a knob move becomes the lane's. False: not recording, a plain move.
 bool Engine::auto_turn(int lane, float v, bool absolute) {
     uint32_t key;
+    if (stage_.gestures && arr_state_ == 2 && live_->chain_len && lane >= 0 && lane < kAutoTargets) {
+        // Keep playing through the normal live path. Retain at most one position
+        // per sixteenth, anchoring each new move so gaps play at the held value.
+        auto& take = stage_.take;
+        if (auto_find(live_->song_auto, lane)) {
+            toast("ARR REC: existing automation protected");
+            return false;
+        }
+        if (!auto_find(take, lane) && __builtin_popcount(auto_targets(take) | auto_targets(live_->song_auto)) >= kAutoLanes) {
+            toast("ARR REC: automation lanes full");
+            return false;
+        }
+        if (auto* l = auto_take(take, lane)) {
+            const int len = std::max(1, master_length());
+            const int step = std::clamp(int(retro_now16() - double(stage_.start)), 0, len - 1);
+            const uint32_t at = auto_key(live_->chain_len - 1, step * kAutoPos / len);
+            const float was = *knob_of(*live_, lane);
+            const auto value = lock_byte(clamp01(absolute ? v : was + v));
+            if (!l->n) auto_put(*l, 0, lock_byte(was));
+            const uint32_t prev = auto_key(l->pt[l->n - 1]);
+            if (at > prev + unsigned(kAutoPos / len) && l->n + 1 < kAutoPoints)
+                auto_put(*l, at - 1, lock_byte(was));
+            if (!auto_put(*l, at, value)) toast("ARR REC: automation points full");
+        }
+        return false;
+    }
     if (!auto_armed_ || lane < 0 || lane >= kAutoTargets || !auto_where(&key)) return false;
     int i = -1;
     for (int k = 0; k < nauto_rec_; k++)

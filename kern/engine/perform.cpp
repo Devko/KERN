@@ -63,11 +63,11 @@ void Engine::eval_trig(int t, const Step& s, uint32_t loop, double at_abs, int s
     TrackRt& r = tr_[t];
     if (r.clip_stopped || all_stopped_ || (!audible(p, t) && !cued(t))) return;   // a cued track plays on the cue (AU9)
     const Track& tr = p.tracks[t];
-    const bool pass = trig_cond_passes(s.cond, loop, fill_, r.pre);
+    const bool pass = trig_cond_passes(s.cond, loop, fill_ || stage_.touch_fill, r.pre);
     if (trig_cond_sets_pre(s.cond)) r.pre = pass;
     if (!pass) return;
     const uint8_t prob = energy_prob(s.prob);   // ENERGY up lifts it (moves.cpp)
-    if (!fill_ && prob < 100) {
+    if (!fill_ && !stage_.touch_fill && prob < 100) {
         const bool roll = int(rand() % 100u) < prob;
         r.pre = roll;
         if (!roll) return;

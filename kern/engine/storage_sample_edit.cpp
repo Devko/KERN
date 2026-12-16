@@ -2,6 +2,7 @@
 // sample the engine named from the bank, runs the operation (core/sample_edit.hpp), writes the
 // result to KERN-DATA/Samples/Edited/ as a new float WAV, loads it and answers with a SampleResult
 // (audition 3). The original file and its bank slot are never touched.
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -40,6 +41,45 @@ void push_answer(Engine& e, const SampleResult& r) {
         const timespec ts{0, 1000000};
         nanosleep(&ts, nullptr);
     }
+}
+
+// Prefer a file's own loop. Otherwise find the first attack and a whole number
+// of bars at the detected pulse (or session tempo). Search ±3 ms for a quiet
+// splice across both channels. All scanning stays on the storage thread.
+bool propose_loop(const SampleData& d, float fallback, int bar16, SampleResult& r) {
+    if (d.has_loop && d.loop_start < d.loop_end && d.loop_end < d.frames) {
+        r.start = d.loop_start;
+        r.end = d.loop_end + 1;
+        return true;
+    }
+    const float peak = sample_peak(d.data, 0, d.frames, d.channels);
+    if (peak < .0001f) return false;
+    auto level = [&](uint32_t i) {
+        const float* p = d.data + i * d.channels;
+        return std::max(std::fabs(p[0]), std::fabs(p[d.channels - 1]));
+    };
+    uint32_t attack = 0;
+    while (attack < d.frames && level(attack) < peak * .03f) ++attack;
+    const uint32_t reach = uint32_t(d.rate) * 3 / 1000;
+    r.start = attack;
+    for (uint32_t i = attack; i > 0 && attack - i < reach; --i)
+        if (level(i - 1) < level(r.start)) r.start = i - 1;
+    if (!sample_detect_bpm(d, r.bpm, r.conf)) r.bpm = fallback;
+    if (!(r.bpm > 0)) return false;
+    const double beat = 60.0 * d.rate / r.bpm;
+    const double available = (d.frames - r.start) * 1.01;
+    double span = beat * std::max(1, bar16) * .25;
+    if (span > available) span = beat;
+    if (span > available) return false;
+    while (2 * span <= available) span *= 2;
+    const uint32_t line = std::min(d.frames, r.start + uint32_t(span + .5));
+    const uint32_t lo = std::max(r.start + 1, line > reach ? line - reach : 0u);
+    float best = 1e10f;
+    for (uint32_t i = lo; i <= std::min(d.frames, line + reach); ++i) {
+        const float cost = level(i - 1) + peak * .05f * std::fabs(float(i) - float(line)) / float(reach);
+        if (cost < best) { best = cost; r.end = i; }
+    }
+    return r.end > r.start;
 }
 
 // "Edited/<stem><suffix>[ n].wav" below Samples/, a name no file has; false if none is free.
@@ -97,6 +137,11 @@ void Storage::sample_edit(Engine& e, const char* root, const StorageRequest& req
             res->ok = 1;
             break;
         }
+        if (req.edit.preview && op == SampleEditOp::Trim) {
+            res->ok = propose_loop(*d, req.edit.bpm, req.edit.amount, *res);
+            if (!res->ok) res->err = kEditErrNoPoints;
+            break;
+        }
         SampleEditSpec spec;
         spec.op = op;
         spec.amount = req.edit.amount;
@@ -116,6 +161,12 @@ void Storage::sample_edit(Engine& e, const char* root, const StorageRequest& req
             ncues = sample_chop(*d, ChopMode(req.edit.chop), req.edit.amount, bpm, cues, kSampleMaxCues);
             if (ncues == 0) {
                 res->err = kEditErrNoPoints;
+                break;
+            }
+            if (req.edit.preview) {
+                res->ncues = uint8_t(ncues);
+                std::copy_n(cues, ncues, res->marks);
+                res->ok = 1;
                 break;
             }
         } else {

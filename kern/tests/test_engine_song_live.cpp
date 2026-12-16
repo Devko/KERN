@@ -18,6 +18,7 @@
 
 #include "core/projfile.hpp"
 #include "core/song.hpp"
+#include "core/params.hpp"
 #include "engine_check.hpp"
 
 namespace {
@@ -326,7 +327,123 @@ void test_chain_end() {
     delete e;
 }
 
+void test_stage() {
+    Engine& e = *make_engine(false);
+    auto stage = [&](int op, int a = 0, int b = 0) { e.command(cmd(Cmd::Stage, 0, 0, op, a, b)); };
+    const float original = e.project().tracks[0].params[kPVolume];
+    auto xy = [&](int op, int a) { e.command(cmd(Cmd::XyLayout, 0, 0, op, a, 1)); };
+    xy(0, 1);
+    xy(1, 1);
+    stage(kStageStore);
+    CHECK(view(e).stage_mask == 0 && view(e).xy_learning == 1);
+    xy(1, 3);
+    stage(kStageStore);
+    CHECK(view(e).stage_mask == 1);
+    xy(0, 2);
+    xy(1, 2);
+    stage(kStageRecall);
+    CHECK(view(e).xy_learning == 2 && view(e).xy_slot == 2 && !view(e).stage_ramping);
+    xy(1, 3);
+    stage(kStageLevel, 0, -20);
+    stage(kStageEnergy, 0, 16);
+    CHECK(e.project().tracks[0].params[kPVolume] == original && view(e).energy == 0);
+    e.command(cmd(Cmd::Play));
+    run_blocks(e, 8);
+    stage(kStageLaunch, 0, 1);
+    CHECK(e.pattern() == 0 && view(e).stage_pending == 1);
+    CHECK(next_bar(e) == 1);
+    run_blocks(e, 300);
+    CHECK(view(e).xy_slot == 1);
+    CHECK(view(e).stage_ramping && view(e).energy > 0 && view(e).energy < 16);
+    e.command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, .12f));
+    e.command(cmd(Cmd::SetPan, 0, 0, 0, 0, 0, .36f));
+    e.command(cmd(Cmd::MasterNudge, 0, 0, kMFilter, 0, 1, .79f));
+    run_blocks(e, 1400);
+    CHECK(std::fabs(e.project().tracks[0].params[kPVolume] - .12f) < .001f);
+    CHECK(std::fabs(e.project().tracks[0].params[kPPan] - .36f) < .001f);
+    CHECK(std::fabs(e.project().master[kMFilter] - .79f) < .001f);
+    CHECK(!view(e).stage_ramping);
+    CHECK(e.project().tracks[0].params[kPVolume] < original && view(e).energy == 16);
+    stage(kStageVariation);
+    e.command(cmd(Cmd::Fill, 0, 0, 0, 1));
+    CHECK(view(e).stage_fill && view(e).fill);
+    e.command(cmd(Cmd::Fill));
+    CHECK(!view(e).stage_fill && !view(e).fill && view(e).energy == 16);
+    stage(kStageTouchFill, 1);
+    CHECK(view(e).stage_fill && view(e).fill);
+    e.command(cmd(Cmd::Fill, 0, 0, 0, 1));
+    stage(kStageTouchFill, 0);
+    CHECK(view(e).fill);   // a hardware hold outlives the screen finger
+    e.command(cmd(Cmd::Fill));
+    stage(kStageLaunch, 0, 2);
+    stage(kStageCancel);
+    CHECK(!view(e).stage_pending && next_bar(e) == 1);
+    stage(kStageLaunch, 0, 2);
+    stage(kStageTouchFill, 1);
+    e.command(cmd(Cmd::Stop));
+    CHECK(!view(e).stage_fill);
+    CHECK(!view(e).stage_pending && view(e).queued_pattern == 255);
+    auto* reload = new Project(e.project());
+    e.set_project(*reload);
+    CHECK(!view(e).stage_mask && !view(e).stage_variation);
+    delete reload;
+    delete &e;
+}
+
+void test_stage_variation() {
+    Engine* a = make_engine();
+    Engine* b = make_engine();
+    a->command(cmd(Cmd::Stage, 0, 0, kStageVariation));
+    for (auto* engine : {a, b}) {
+        engine->command(cmd(Cmd::Fill, 0, 0, 0, 1));
+        engine->command(cmd(Cmd::PlayFromTop));
+    }
+    bool different = false;
+    float x[2 * Engine::kBlock], y[2 * Engine::kBlock];
+    for (int i = 0; i < 1600; i++) {
+        a->render(x, Engine::kBlock);
+        b->render(y, Engine::kBlock);
+        different |= std::memcmp(x, y, sizeof x) != 0;
+    }
+    CHECK(different);
+    a->command(cmd(Cmd::Fill));
+    CHECK(!view(*a).stage_fill && !view(*a).energy);
+    static uint8_t one[kProjectFileMax], two[kProjectFileMax];
+    const auto n = project_write(a->project(), one, sizeof one);
+    CHECK(n && n == project_write(b->project(), two, sizeof two) && !std::memcmp(one, two, n));
+    delete a;
+    delete b;
+}
+
+void test_arr_gesture() {
+    Engine& e = *make_engine(false);
+    e.command(cmd(Cmd::Stage, 0, 0, kStageGestures));
+    song(e, kSongArrRec, 2);
+    e.command(cmd(Cmd::Play));
+    run_blocks(e, 80);
+    e.command(cmd(Cmd::MasterNudge, 0, 0, kMFilter, 0, 1, .3f));
+    run_blocks(e, 160);
+    e.command(cmd(Cmd::MasterNudge, 0, 0, kMFilter, 0, 1, .7f));
+    e.command(cmd(Cmd::Stop));
+    const auto* lane = auto_find(e.project().song_auto, lane_of_master(kMFilter));
+    CHECK(lane && lane->n >= 3 && lane->pt[0].pos == 0);
+    const auto old = e.project().song_auto;
+    song(e, kSongArrRec, 2);
+    e.command(cmd(Cmd::PlayFromTop));
+    run_blocks(e, 180);
+    e.command(cmd(Cmd::MasterNudge, 0, 0, kMFilter, 0, 1, .9f));
+    e.command(cmd(Cmd::Stop));
+    CHECK(!std::memcmp(&old, &e.project().song_auto, sizeof old));
+    e.command(cmd(Cmd::Undo));
+    e.command(cmd(Cmd::Undo));
+    CHECK(!auto_find(e.project().song_auto, lane_of_master(kMFilter)));
+    delete &e;
+}
+
 int main() {
+    test_stage();
+    test_stage_variation();
+    test_arr_gesture();
     test_hand_mutes_win();
     test_hand_morph_energy_tempo();
     test_ramp();

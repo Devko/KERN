@@ -80,12 +80,45 @@ void Engine::rs_end(bool drop) {
     else toast("RESAMPLE: saving");
 }
 
+uint8_t Engine::rs_destination(int t) const {
+    if (rs_file_only_) return kTakeFile;
+    if (!takes_samples(*live_, t)) return kTakeNoSamples;
+    const auto& tr = live_->tracks[t];
+    if (MachineId(tr.machine) == MachineId::Rack) {
+        for (int pad = 0; pad < kRackPads; ++pad)
+            if (sample_zone_pad(tr.smap, kRackFirstNote + pad) < 0) return kTakeAssign;
+        return kTakeRackFull;
+    }
+    return tr.smap.nzones > 1 ? kTakeMulti : kTakeAssign;
+}
+
+void Engine::rs_arm_target(int t) {
+    rs_track_ = uint8_t(t);
+    rs_destination_ = rs_destination(t);
+    rs_machine_ = uint8_t(live_->tracks[t].machine);
+    rs_map_ = live_->tracks[t].smap;
+}
+
+// An edit made between arming and the storage reply must survive the recording.
+uint8_t Engine::rs_current_target() const {
+    if (rs_destination_ != kTakeAssign) return rs_destination_;
+    if (rs_track_ >= live_->track_count) return kTakeChanged;
+    const auto& tr = live_->tracks[rs_track_];
+    return uint8_t(tr.machine) == rs_machine_ && !std::memcmp(&tr.smap, &rs_map_, sizeof rs_map_)
+        ? kTakeAssign : kTakeChanged;
+}
+
 void Engine::resample_command(const Command& c) {
     const Project& p = *live_;
     if (c.type == Cmd::ResampleSet) {
         int v = c.b == 1 ? (c.param == kResampleSource ? rs_source_ : c.param == kResampleLength ? rs_len_ : rs_start_) + c.a : c.a;
         char name[16];
         switch (c.param) {
+            case kResampleDestination:
+                if (rs_phase_) { toast("CAPTURE: destination locked"); return; }
+                rs_file_only_ = c.a != 0;
+                toast(rs_file_only_ ? "CAPTURE: file only" : "CAPTURE: assign when safe");
+                return;
             case kResampleSource: {
                 const int hi = kResampleTrack0 + p.track_count - 1;
                 v = v < 0 ? 0 : (v > hi ? hi : v);
@@ -127,7 +160,7 @@ void Engine::resample_command(const Command& c) {
                 return;
             }
             const int t = c.track < p.track_count ? c.track : (p.selected < p.track_count ? p.selected : 0);
-            rs_track_ = uint8_t(t);
+            rs_arm_target(t);
             rs_src_ = rs_source_;
             rs_take_start_ = rs_start_;
             rs_take_len_ = rs_len_;
@@ -137,7 +170,8 @@ void Engine::resample_command(const Command& c) {
             const char* when = rs_start_ == kResampleNow ? "now"
                              : rs_start_ == kResampleLevelStart ? "at the level"
                              : (playing_ ? "at the bar" : "with PLAY");
-            toast("RESAMPLE %s into T%d %s%s", name, t + 1, when, takes_samples(p, t) ? "" : " (file only)");
+            if (rs_destination_ == kTakeAssign) toast("RESAMPLE %s into T%d %s", name, t + 1, when);
+            else toast("RESAMPLE %s %s (file only)", name, when);
             return;
         }
         case 1:   // armed: any press lets it go
@@ -243,7 +277,7 @@ void Engine::resample_block(const float* out, int frames, double st0) {
         g.dropped.store(0, std::memory_order_relaxed);
         g.why.store(JamRing::None, std::memory_order_relaxed);
         g.abort.store(0, std::memory_order_relaxed);
-        g.track.store(takes_samples(*live_, rs_track_) ? rs_track_ : kNoTrack, std::memory_order_relaxed);
+        g.track.store(rs_current_target() == kTakeAssign ? rs_track_ : kNoTrack, std::memory_order_relaxed);
         g.bars.store((rs_grid_ || (loop_take && il_->grid())) ? uint8_t(bars) : 0, std::memory_order_relaxed);
         g.bpm_x10.store(uint16_t((loop_take ? il_->bpm() : tempo()) * 10.0f + 0.5f), std::memory_order_relaxed);
         g.state.store(JamRing::Recording, std::memory_order_release);
@@ -287,8 +321,9 @@ void Engine::resample_result(const SampleResult& r) {
         else toast("RESAMPLE %.24s: %s", r.what, sample_load_text(SampleLoad(r.err)));
         return;
     }
-    if (r.n == 0) {
-        toast("Saved %.24s (T%d: no samples)", r.what, int(rs_track_) + 1);
+    if (r.n == 0 || rs_current_target() != kTakeAssign || r.track != rs_track_) {
+        if (rs_destination_ == kTakeNoSamples) toast("Saved %.24s (T%d: no samples)", r.what, int(rs_track_) + 1);
+        else toast("Saved %.24s (file only)", r.what);
         return;
     }
     const int placed = sample_place(r);
@@ -307,6 +342,8 @@ void Engine::build_view_resample(EngineView& v) {
     v.rs_length = rs_len_;
     v.rs_start = rs_start_;
     v.rs_track = rs_track_;
+    v.rs_file_only = rs_file_only_;
+    v.rs_destination = rs_phase_ ? rs_current_target() : rs_destination(live_->selected);
     v.rs_input = input_present_ ? 1 : 0;
     v.rs_number = uint16_t(g.number.load(std::memory_order_relaxed));
     v.rs_frames = uint32_t(rs_frames_);
@@ -322,7 +359,7 @@ void Engine::build_view_resample(EngineView& v) {
         if (rs_src_ == kTakeLooper) v.rs_take_flags |= kResampleTakeLoop;
         if (armed ? rs_take_start_ == kResampleBar : rs_grid_) v.rs_take_flags |= kResampleTakeGrid;
         if (!armed && rs_ending_) v.rs_take_flags |= kResampleTakeEnding;
-        if (armed ? takes_samples(*live_, rs_track_) : g.track.load(std::memory_order_relaxed) != kNoTrack)
+        if (rs_current_target() == kTakeAssign && (armed || g.track.load(std::memory_order_relaxed) != kNoTrack))
             v.rs_take_flags |= kResampleTakeAssign;
     }
     rs_in_peak_ = 0.0f;

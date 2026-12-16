@@ -98,8 +98,29 @@ the file names of an assigned folder.
 |---|---|---|
 | ED1 | The edits and chop, one file each, one undo step | Done 2026-12-14 (engine and panel; not tried on the Force) |
 | ED2 | FIND BPM | Done 2026-12-14; accuracy on real material open [A100] |
-| ED3 | Screen sheet: waveform with draggable START / END and chop markers, EDIT and CHOP BY pickers, APPLY | Done 2026-12-14 on stills ([45 §6](45-touch-screens.md#6-sample-edit-ed3)); the engine publishes the waveform (`smp_*`, view 52); chop points are not previewed before APPLY |
-| ED4 | Use the found tempo: set LOOP's BEATS, or the project tempo, from FIND BPM | Open, owner's pick |
+| ED3 | Screen sheet: waveform with draggable START / END and chop markers, EDIT and CHOP BY pickers, APPLY | Done 2026-12-14 on stills ([45 §6](45-touch-screens.md#6-sample-edit-ed3)); the engine publishes the waveform (`smp_*`, view 52); CHOP preview and waveform audition added in the host build |
+| ED4 | Apply FIND BPM to the selected LOOP track's BEATS | Host tested. Project tempo stays unchanged. |
 | ED5 | Edit a zone other than zone 1, and TRIM in SLICE mode on a slice | Open |
 | ED6 | A crossfade width knob, a second round-robin mode (random) | Open; the SAMPLER's 32 parameter slots are full (15 §2a) |
 | ED7 | Run on the Force: write time of an edit on the card, an undo of a long sample (one blocked storage thread) | Open, needs the next card |
+
+## Previewing an edit
+
+Use SHIFT + EDIT on the panel theme. Analysis runs on the storage thread and requires a loaded source.
+
+- Select CHOP, choose a mode and amount, then tap PREVIEW. Amber marks show the proposed slices.
+  Tap inside any slice to play it once through the audition path. Tap STOP PREVIEW to stop early.
+  Changing the settings clears the proposal. APPLY writes a new file.
+- On a single-zone SAMPLER in ONE or MULTI, choose TRIM and tap FIND LOOP. An embedded loop takes
+  priority. Otherwise KERN looks for an attack, uses the detected pulse or session tempo, and
+  chooses a power-of-two number of bars, falling back to beats for short material. It searches
+  within three milliseconds of the end for a quiet splice. Tap the waveform to hear the region
+  once. TRIM TO LOOP writes that exact region as an undoable edit. Ordinary APPLY still cuts at
+  the handles. Tap TRIM again to clear the preview.
+- On a LOOP track, run FIND BPM with APPLY. USE BPM sets the displayed BEATS value on this track in
+  one undo step. The nearest supported beat count must fit the file duration and detected pulse
+  within three percent. For an incompatible length, trim the sample first or set BEATS manually.
+  The project clock stays unchanged.
+
+Rehearse with a drum break, a sustained stereo recording, close transients, and a file with a
+leading pickup. Check the audition route, splice quality and tap accuracy on the Force.

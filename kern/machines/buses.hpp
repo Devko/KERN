@@ -414,6 +414,29 @@ public:
     const FxUnit &return_d() const { return returns_[kReturns - 1]; }
     const FxUnit &master_fx(int slot) const { return master_fx_[slot]; }
     const FxPool &fx_pool() const { return fx_pool_; }
+    // Called between render blocks with all workers idle.
+    void listen_to(int slot, int track, int group, float rate) {
+        clear_listen();
+        if (slot < 0 || slot >= 10) return;
+        if (slot < 2) {
+            if (track < 0 || track >= kTracks) return;
+            listening_ = &inserts_[track][slot];
+        } else if (slot < 6) listen_return_ = slot - 2;
+        else if (slot < 8) listening_ = &master_fx_[slot - 6];
+        else {
+            if (group < 1 || group > kGroups) return;
+            listening_ = &group_fx_[group - 1][slot - 8];
+        }
+        listen_.start(rate);
+        if (listening_) listening_->listen(&listen_);
+    }
+    void clear_listen() {
+        if (listening_) listening_->listen(nullptr);
+        listening_ = nullptr;
+        listen_return_ = -1;
+        listen_.release();
+    }
+    FxListen& listen_meter() { return listen_; }
     // Once a block: the project's key, for the effects that follow it (TUNE, HARMONY).
     void set_key(uint8_t root, uint8_t scale) { fx_pool_.set_key(root, scale); }
     // Any slot whose type found its pool spent this block (a toast's cue, 25 §4).
@@ -654,6 +677,9 @@ private:
     // The effect slots (fx.hpp): the pool, two inserts a track, RETURN A-D, two master slots. While
     // the panic clears lines (Panic::clearing) none of them runs.
     FxPool fx_pool_;
+    FxUnit* listening_ = nullptr;
+    FxListen listen_{};
+    int listen_return_ = -1;
     FxUnit inserts_[kTracks][InsertChain::kInserts];
     FxUnit returns_[kReturns];             // A-C: only while a type replaces the stock effect
     bool custom_[kReturns - 1] = {};        // A-C hold a type (not STOCK)

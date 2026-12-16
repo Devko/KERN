@@ -113,6 +113,27 @@ public:
     int cur_chop(const EngineView& v) const { return std::min<int>(v.ed_chop, kChopModes - 1); }
     float x_of(float frac) const { const Rect w = wave(); return w.x + frac * w.w; }
 
+    bool loop_track(const EngineView& v) const {
+        return v.selected_track < v.track_count && v.selected_track < kMaxTracks &&
+               v.tracks[v.selected_track].machine == uint8_t(MachineId::Loop);
+    }
+    bool can_suggest(const EngineView& v) const {
+        return !edit_unavailable(v) && v.smp_frames;
+    }
+    int proposal_at(const EngineView& v, float x, float y) const {
+        if (v.sample_busy || !v.smp_frames || v.sample_track != v.selected_track) return 0;
+        if (v.sample_audition == 2 && v.sample_audition_entry == -1 && result().contains(x, y)) return -1;
+        if ((v.ed_points || v.ed_loop_end) && wave().contains(x, y)) return kEdListen;
+        if (cur_op(v) == int(SampleEditOp::Chop) && result().contains(x, y)) return kEdPreview;
+        if (cur_op(v) == int(SampleEditOp::Trim) && can_suggest(v)) {
+            if (cell(1, 0, 3).contains(x, y)) return kEdPreview;
+            if (cell(1, 1, 3).contains(x, y) && v.ed_loop_end) return kEdUseLoop;
+        }
+        if (cur_op(v) == int(SampleEditOp::Bpm) && loop_track(v) && v.ed_beats && cell(1, 0, 3).contains(x, y))
+            return kEdUseBpm;
+        return 0;
+    }
+
     void update(Frame& f) override {
         const EngineView& v = f.m.ev;
         if (v.sample_busy || v.smp_done < kSmpWaveCols || drag_ >= 0) f.keep_alive();
@@ -145,8 +166,28 @@ public:
                          : chop == int(ChopMode::Beats) ? "NOTE" : "SLICES";
         char lg[40];
         std::snprintf(lg, sizeof lg, "%s  \xC2\xB7  Q2", an);
-        g.legend(rect.x + 4 * u, row_y(1) + u, lg, steps ? ink2() : ink4());
-        if (steps == 0) {
+        const bool suggest = op == int(SampleEditOp::Trim) && can_suggest(v);
+        const bool beats = op == int(SampleEditOp::Bpm) && loop_track(v) && v.smp_frames;
+        g.legend(rect.x + 4 * u, row_y(1) + u, suggest ? "LOOP SUGGESTION" : beats ? "LOOP SOURCE TEMPO" : lg,
+                 steps || suggest || beats ? ink2() : ink4());
+        if (suggest || beats) {
+            const auto button = [&](int i, const char* text, bool available) {
+                const Rect c = cell(1, i, 3);
+                g.ruled_cell(c.x, c.y, c.w, c.h);
+                g.text_cap(c.cx(), c.cy() - T.fs17 * T.cap_h * .5f, kSansBold, T.fs17, NVG_ALIGN_CENTER,
+                           available && !busy ? amber() : ink3(), text);
+            };
+            if (suggest) {
+                button(0, "FIND LOOP", true);
+                button(1, "TRIM TO LOOP", v.ed_loop_end != 0);
+                button(2, v.ed_loop_end ? "TAP WAVE TO HEAR / TRIM TO RESET" : "APPLY USES THE HANDLES", false);
+            } else {
+                char label[48];
+                std::snprintf(label, sizeof label, "USE BPM  /  SET %d BEATS", int(v.ed_beats));
+                button(0, v.ed_beats ? label : v.ed_token ? "NO MATCHING BEAT COUNT" : "APPLY TO FIND BPM", v.ed_beats != 0);
+                button(1, "PROJECT TEMPO STAYS FIXED", false);
+            }
+        } else if (steps == 0) {
             const Rect w = wave();
             g.hrule(w.x, row_y(1) + 3 * u, w.w, hex(T.rule_faint));
             g.hrule(w.x, row_y(1) + 10 * u - 1, w.w, hex(T.rule_faint));
@@ -171,13 +212,15 @@ public:
             if (on) g.reversed(c.x + 1, c.y + 1, c.w - 1, c.h - 1);
             g.text_cap(c.cx(), c.cy() - T.fs13 * T.cap_h * .5f, kSansBold, T.fs13, NVG_ALIGN_CENTER, on ? hex(T.ink) : is_chop ? ink() : ink4(), kChopName[i]);
         }
-        g.legend(result().x + 2 * u, row_y(2) + u, "RESULT  \xC2\xB7  Q4", ink2());
+        g.legend(result().x + 2 * u, row_y(2) + u, is_chop && v.ed_points ? "TAP WAVE TO HEAR A SLICE" : "RESULT  \xC2\xB7  Q4", ink2());
         {
             const Rect r = result();
             g.ruled_cell(r.x, r.y, r.w, r.h);
             if (busy) g.pending(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-            const char* t = busy ? "WORKING" : v.ed_text[0] ? v.ed_text : "-";
-            g.text_cap(r.cx(), r.cy() - T.fs20 * T.cap_h * .5f, kSansBold, T.fs20, NVG_ALIGN_CENTER, busy ? amber() : v.ed_text[0] ? ink() : ink4(), t);
+            const bool listening = v.sample_audition == 2 && v.sample_audition_entry == -1;
+            const char* t = busy ? "WORKING" : listening ? "STOP PREVIEW" : is_chop && !v.ed_points ? "PREVIEW" :
+                            v.ed_text[0] ? v.ed_text : "-";
+            g.text_cap(r.cx(), r.cy() - T.fs20 * T.cap_h * .5f, kSansBold, T.fs20, NVG_ALIGN_CENTER, busy || is_chop ? amber() : v.ed_text[0] ? ink() : ink4(), t);
         }
         {
             const Rect a = apply();
@@ -261,7 +304,18 @@ public:
             g.rect(w.x + float(c) * 4.f, y0, 3.f, std::max(2.f, y1 - y0), kept ? ink() : ink4());
         }
         // Cues: a tick the height of the field with its number on top.
-        for (int k = 0; k < v.smp_ncue; ++k) {
+        if (v.ed_loop_end) {
+            for (const auto edge : {v.ed_loop_start, v.ed_loop_end}) {
+                const float x = x_of(float(edge) / float(v.smp_frames));
+                g.rect(x - T.rule_w, w.y, T.rule_w * 2, w.h, amber());
+            }
+        }
+        for (int k = 0; k < v.ed_points && k < kSmpViewCues; ++k) {
+            const float x = x_of(float(v.ed_marks[k]) / float(v.smp_frames));
+            g.rect(x, w.y, T.rule_w * 2, w.h, amber());
+            if (v.ed_points < 32) g.textf(x + 3, w.y + u * 2, kMono, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, amber(), "%d", k + 2);
+        }
+        for (int k = 0; !v.ed_points && k < v.smp_ncue; ++k) {
             const float x = Gfx::snap(x_of(float(v.smp_cue[k]) / 65535.f));
             g.rect(x, w.y, T.rule_w, w.h, ink3(.8f));
             if (v.smp_ncue <= 32) {
@@ -270,7 +324,7 @@ public:
                 g.text(x + 3, w.y + u * 2, kMono, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, ink2(), t);
             }
         }
-        if (v.smp_ncue > 0) g.text(w.x + 3, w.y + u * 2, kMono, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, ink2(), "1");
+        if (v.smp_ncue > 0 || v.ed_points) g.text(w.x + 3, w.y + u * 2, kMono, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, ink2(), "1");
         // START and END.
         if (has_span) {
             for (int k = 0; k < 2; ++k) {
@@ -309,7 +363,15 @@ public:
         press_ = Press::None;
         apply_down_ = false;
         press_track_ = v.selected_track;
-        if (const int h = v.sample_busy ? 0 : handle_at(v, p.x, p.y)) {
+        if (const int action = proposal_at(v, p.x, p.y)) {
+            press_ = Press::Proposal;
+            idx_ = action;
+            track_ = v.selected_track;
+            token_ = v.ed_token;
+            op_ = cur_op(v);
+            return true;
+        }
+        if (const int h = v.sample_busy || v.ed_points ? 0 : handle_at(v, p.x, p.y)) {
             press_ = Press::Handle;
             drag_ = h;
             float s = 0.f, e = 1.f;
@@ -363,6 +425,14 @@ public:
             return;
         }
         if (p.moved) return;
+        if (what == Press::Proposal) {
+            if (track_ == v.selected_track && op_ == cur_op(v) && token_ == v.ed_token && idx_ == proposal_at(v, p.x, p.y))
+            {
+                if (idx_ == -1) f.act.cmd(Cmd::SampleAudition);
+                else f.act.cmd(Cmd::SampleEdit, track_, 0, idx_, 0, token_, std::clamp((p.x - wave().x) / wave().w, 0.f, 1.f));
+            }
+            return;
+        }
         if (what == Press::Op) { if (cell(0, idx_, kSampleEditOps).contains(p.x, p.y)) f.act.cmd(Cmd::SampleEditSet, 0, 0, kEdOp, idx_); }
         else if (what == Press::Amount) {
             const int steps = sample_edit_amount_steps(SampleEditOp(cur_op(v)), ChopMode(cur_chop(v)));
@@ -375,7 +445,9 @@ public:
     }
 
 private:
-    enum class Press { None, Handle, Op, Amount, Chop, Apply };
+    enum class Press { None, Handle, Op, Amount, Chop, Apply, Proposal };
+    int track_ = 0, op_ = 0;
+    int32_t token_ = 0;
     Press press_ = Press::None;
     int idx_ = 0, drag_ = -1;
     int press_track_ = -1;

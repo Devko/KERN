@@ -129,7 +129,7 @@ struct StorageRequest {
     // the zone replaced; bank_slot and serial name the sample as the engine saw it, start and end
     // the TRIM region in frames, bpm the project's tempo (BEATS, when none is found in the audio).
     struct {
-        uint8_t op, chop, amount, root, bank_slot, pad_[3];
+        uint8_t op, chop, amount, root, bank_slot, preview, pad_[2];
         uint32_t serial, start, end;
         float bpm;
     } edit;
@@ -558,6 +558,32 @@ private:
     void mix_reference_command(const Command& c);
     void mix_reference_tick(int frames);
     void mix_reference_view(EngineView& v);
+    struct StageSnapshot {
+        Section section{};
+        int count = 0, kit = 0;
+        uint64_t solos = 0;
+        float strip[kMaxTracks][6]{};
+        float master[kMasterParams]{}, second[kMaster2Params]{}, macro[kMacros]{};
+        float x = 0, y = 0;
+        bool xy = false;
+        uint8_t xy_layout = 0;
+        int16_t fx = 0;
+        uint8_t amount = 0, kills = 0;
+    };
+    struct StageState {
+        StageSnapshot slot[4], from, to;
+        int pending = -1, pattern = -1, left = 0, span = 1;
+        bool variation = false, gestures = false, touch_fill = false;
+        SongAuto take{};
+        uint64_t start = 0;
+    } stage_;
+    void stage_command(const Command& c);
+    void stage_capture(StageSnapshot& dst);
+    void stage_land();
+    void stage_tick(int frames);
+    void stage_view(EngineView& v);
+    void stage_clear();
+    bool stage_fill() const { return stage_.touch_fill || (stage_.variation && fill_); }
     void mix_reference_clear() { mix_ref_count_ = 0; mix_ref_ramping_ = 0; }
     bool mix_reference_scope(int t);
     float mix_reference_value(int t, int field);
@@ -635,6 +661,12 @@ private:
     void resample_block(const float* out, int frames, double st0);   // after jam_block
     void resample_result(const SampleResult& r);  // the take's answer (SampleResult::audition 2)
     void build_view_resample(EngineView& v);
+    void rs_arm_target(int t);
+    uint8_t rs_destination(int t) const;
+    uint8_t rs_current_target() const;
+    bool rs_file_only_ = false;
+    uint8_t rs_destination_ = kTakeFile, rs_machine_ = 0;
+    SampleMap rs_map_{};
     // The INPUT LOOPER (engine/input_looper_engine.cpp, docs/concept/31-input-looper.md).
     void il_command(const Command& c);            // Cmd::InLooper, Cmd::InLooperSet
     void il_block(float* out, int frames, double st0);   // after the mixer: the loop into the mix
@@ -720,6 +752,8 @@ private:
     // pattern, are not saved and are not undone.
     void moves_command(const Command& c);
     void perform_reset_command(const Command& c);   // RESET PERFORM (LV30, moves.cpp)
+    TrackPattern music_groove_{};   // volatile groove clipboard, local to this engine session
+    void music_create(const Command& c);
     void quantize_command(const Command& c);        // Quantize, Humanize (SQ17, quantize_engine.cpp)
     void perform_reset_now();                       // ... lands: every overlay to neutral
     // The note a drum pad plays track t with (LV31, EngineView.pad_note): a new trig's note, its
@@ -875,6 +909,11 @@ private:
     // effects FX4 (fx_engine.cpp): the panel's slots in the view; the returns as heard (the
     // freeze and the send throw's feedback ride on a slot of return A, SPACE's FREEZE)
     void build_view_fx(EngineView& v);
+    void fx_listen_command(const Command& c);
+    void fx_listen_tick(int frames);
+    void fx_listen_clear();
+    int fx_listen_slot_ = -1, fx_listen_track_ = -1, fx_listen_group_ = 0;
+    int fx_listen_frames_ = 0;
     void fx_preset_command(const Command& c, mach::FxSlot& slot, uint8_t where);   // FX7 (fx_engine.cpp)
     const Step* view_step_ = nullptr;   // build_view: the selected track's held (or playing) step, for build_view_fx
     bool rec_motion_fx_turn(int t, int addr, int detents, float size);   // FX4b (record.cpp)
@@ -1419,6 +1458,14 @@ private:
     int wave_col_ = 0;
     float wave_min_[kSmpWaveCols] = {}, wave_max_[kSmpWaveCols] = {};
     bool ed_trim_ = false;                        // the answer awaited is a TRIM's: START and LENGTH go back
+    struct EditProposal {
+        int32_t token = 0;
+        uint32_t serial = 0, start = 0, end = 0, marks[kSampleMaxCues] = {};
+        uint8_t track = 0, slot = 0, points = 0, beat_index = 0;
+        float chop_bpm = 0;
+    } ed_preview_;
+    int32_t ed_generation_ = 0;
+    bool ed_analysis_ = false;
     char ed_text_[16] = {};                       // the last answer, for the view
     bool sample_scanned_ = false;                 // the first list was asked for
     int8_t psample_track_ = -1;                   // a preset's samples waiting for sample_busy_, -1 none

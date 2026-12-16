@@ -94,6 +94,7 @@ public:
     PerfFx fx() const { return fx_; }
     uint8_t amount() const { return amount_; }
     PerfFx target_fx() const { return target_fx_; }
+    uint8_t asked_amount() const { return asked_amount_; }
     uint8_t target_amount() const { return target_amount_; }
     PerfGlide glide() const { return glide_; }
     // Each effect's DEPTH and TIME (core/perffx.hpp), by slot 1..16; out of range: the defaults.

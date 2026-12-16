@@ -173,6 +173,37 @@ void test_take_view_and_grid_stop() {
 
 // MASTER, 1 bar, START BAR, armed while stopped: the take starts with PLAY and is exactly the bar
 // the DAC played; it lands on the LOOP track as one zone; UNDO takes it off.
+void test_destination() {
+    for (int zones : {0, 2}) {
+        char dir[] = "/tmp/kern-dest-XXXXXX";
+        CHECK(mkdtemp(dir) != nullptr);
+        Storage st;
+        st.init(dir);
+        Engine* e = make_engine();
+        auto* p = new Project(e->project());
+        p->tracks[0].machine = uint8_t(MachineId::Sampler);
+        p->tracks[0].smap.nzones = uint8_t(zones);
+        e->set_project(*p);
+        delete p;
+        static EngineView v;
+        e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleNow));
+        if (!zones) e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleDestination, 1));
+        e->command(cmd(Cmd::Resample, 0, 0, 0, 1));
+        // A setting change or track selection after arming cannot redirect this take.
+        e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleDestination, 0));
+        e->command(cmd(Cmd::SelectTrack, 2));
+        play(*e, st, 30, nullptr);
+        e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+        settle(*e, st, v);
+        char path[600];
+        take_path(path, sizeof path, dir, "rs-001.wav");
+        CHECK(read_take(path).frames == 30 * Engine::kBlock);
+        CHECK(e->project().tracks[0].smap.nzones == zones);
+        CHECK(std::strstr(v.toast, "file only") != nullptr);
+        delete e;
+    }
+}
+
 void test_master_bar() {
     char dir[] = "/tmp/kern-rs-XXXXXX";
     CHECK(mkdtemp(dir) != nullptr);
@@ -498,6 +529,7 @@ void test_input_monitor() {
 
 int main() {
     test_take_view_and_grid_stop();
+    test_destination();
     test_master_bar();
     test_track_tap();
     test_input_level_and_drop();

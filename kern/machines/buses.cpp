@@ -1368,6 +1368,7 @@ void Mixer::finish_block(float *out, int frames) {
     // from MASTER as before; any other type takes the bus instead, and the stock effect, fed
     // silence, rings out what it holds. FEED (a return's wet into the next one's bus) and the
     // slots cost nothing while unset, so a project without them renders as it did.
+    if (listen_return_ == 0) listen_.before(mix_l_, mix_r_, n);
     const bool custom_a = custom_[0], custom_b = custom_[1];
     const float feed_a = feed_[0], feed_b = feed_[1], feed_c = feed_[2];
 
@@ -1473,9 +1474,11 @@ void Mixer::finish_block(float *out, int frames) {
     if (n > 0 && !muted) slot_return(0, send_a_, send_b_, feed_a, n);
     if (diag) stage_ok("return A", &Mixer::heal_returns, returns_[0].finite());
 
+    if (listen_return_ == 0) listen_.after(mix_l_, mix_r_, n);
     // C runs before B (its "to reverb" feeds B), unless FEED B sends B into C.
     const bool b_first = feed_b > 0.0f;
     if (!b_first) return_c(n, muted, diag, feed_c);
+    if (listen_return_ == 1) listen_.before(mix_l_, mix_r_, n);
 
     // --- send B: the reverb, high-passed first ------------------------------------------------
     if (stock_cut_[1] && n > 0) enaga_clear(send_b_, n);
@@ -1552,10 +1555,13 @@ void Mixer::finish_block(float *out, int frames) {
         stage_ok(hall_mode_ ? "hall" : "reverb", &Mixer::heal_reverb, lines);
     }
 
+    if (listen_return_ == 1) listen_.after(mix_l_, mix_r_, n);
     if (b_first) return_c(n, muted, diag, feed_c);
 
     // --- RETURN D: the fourth send's slot (fx.hpp, 25-effects.md FX1), wet only, as A-C are ------
+    if (listen_return_ == 3) listen_.before(mix_l_, mix_r_, n);
     if (n > 0 && !muted) slot_return(3, send_d_, nullptr, 0.0f, n);
+    if (listen_return_ == 3) listen_.after(mix_l_, mix_r_, n);
     if (diag) stage_ok("return D", &Mixer::heal_returns, returns_[3].finite());
     // Engines given back holding sound: zeroed a share a block before any slot takes them again.
     if (!muted) fx_pool_.clear_step(kPanicClearFloats / 4);
@@ -1585,6 +1591,7 @@ void Mixer::finish_block(float *out, int frames) {
 // the most) have emptied; idle, it costs nothing. One mono feed into both lines -- they read
 // a quarter turn apart, which is the width.
 void Mixer::return_c(int n, bool muted, bool diag, float feed_c) {
+    if (listen_return_ == 2) listen_.before(mix_l_, mix_r_, n);
     if (chorus_tail_ <= 0 && (custom_[2] || stock_cut_[2])) chorus_feed_now_ = 0.0f;   // rung out unfed: closed
     if (n > 0 && chorus_tail_ > 0) {
         chorus_tail_--;
@@ -1631,6 +1638,7 @@ void Mixer::return_c(int n, bool muted, bool diag, float feed_c) {
     }
     if (diag) stage_ok("chorus", &Mixer::heal_chorus, line_finite(chorus_.state_.left) && line_finite(chorus_.state_.right));
     if (n > 0 && !muted) slot_return(2, send_c_, send_d_, feed_c, n);
+    if (listen_return_ == 2) listen_.after(mix_l_, mix_r_, n);
     if (diag) stage_ok("return C", &Mixer::heal_returns, returns_[2].finite());
 }
 

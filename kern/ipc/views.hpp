@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 77;  // earlier save cues and pre-learn XY target labels
+constexpr uint32_t kViewVersion = 78;  // music, stage, sample preview, capture destination and FX audition
                                        // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
@@ -1098,6 +1098,15 @@ struct EngineView {
     uint8_t rs_take_source, rs_take_length, rs_take_start, rs_take_flags;  // active snapshot, separate from next take
     uint8_t sample_trim_status;  // SampleTrimStatus for the selected track (core/sample_edit.hpp)
     char xy_replaced[8][24];  // labels of pre-learn targets on the active XY axis
+    uint8_t stage_mask, stage_pending, stage_variation, stage_fill, stage_gestures, stage_ramping;
+    int8_t stage_energy[4];
+    uint8_t stage_mix[4][3];   // selected track's level, delay and reverb
+    uint8_t rs_file_only, rs_destination;  // preference and effective CaptureDestination
+    uint8_t fx_listen, fx_listen_ready;     // panel slot + 1 while comparing
+    float fx_listen_db;
+    int32_t ed_token;
+    uint32_t ed_loop_start, ed_loop_end, ed_marks[kSmpViewCues];
+    uint8_t ed_beats, ed_points;
 };
 
 enum TrackFreezeState : uint8_t { kFreezeIdle, kFreezeArmed, kFreezeCapturing, kFreezePlaying };

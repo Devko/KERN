@@ -37,6 +37,7 @@
 #include "personalities/step/song_view.hpp"
 #include "ui/app/auto_lines.hpp"
 #include "ui/app/song_return_ui.hpp"
+#include "ui/app/stage_grid.hpp"
 
 namespace kern::ui {
 namespace {
@@ -81,7 +82,8 @@ public:
 
     void update(Frame& f) override {
         const Model& m = f.m;
-        lines_->visible = panel_look();
+        if (m.ev.version < 78 || !m.engine) stage_open_ = false;
+        lines_->visible = panel_look() && !stage_open_;
         auto_lines_place(lines_, row_.x, kPitch());
         if (lines_->visible) lines_->update(f);
         follow_bank(m);
@@ -269,7 +271,7 @@ public:
             return true;
         };
         fx_pattern_receipts(g, f.act.app().fx(), m.sv, tile_cell, nullptr);
-        song_return::draw(f, return_);
+        stage_draw(f);
     }
 
     // Static content (slabs, the well, the project's resting tiles) is cached in a layer and
@@ -591,7 +593,7 @@ public:
             return true;
         };
         fx_pattern_receipts(g, f.act.app().fx(), m.sv, tile_cell, nullptr);
-        song_return::draw(f, return_);
+        stage_draw(f);
         if (lines_->visible) lines_->draw(f);   // SQ14a: over the project's table, the tab in its legend row
     }
 
@@ -1082,12 +1084,123 @@ public:
         return i;
     }
 
+    bool stage_open_ = false;
+    int stage_slot_ = 0, stage_pattern_ = 0;
+    double stage_confirm_ = -1;
+    int fill_owner_ = -1;
+    Rect fill_tab() const { return {return_.x + 136, return_.y, 136, return_.h}; }
+    Rect stage_tab() const { return {return_.x, return_.y, 136, return_.h}; }
+
+    void stage_draw(Frame& f) {
+        Gfx& g = f.g;
+        const auto& v = f.m.ev;
+        if (!f.m.engine || v.version < 78) { song_return::draw(f, return_); return; }
+        Rect remaining = return_;
+        const Rect tab = remaining.take_left(stage_tab().w);
+        const Rect fill = remaining.take_left(fill_tab().w);
+        g.rect(fill.x, fill.y, fill.w, fill.h, hex(v.stage_fill ? T.queue : T.panel));
+        g.legend(fill.cx(), fill.cy() - 6, v.stage_fill ? "FILL ACTIVE" : "HOLD FILL",
+                 hex(v.stage_fill ? T.ink : T.text), NVG_ALIGN_CENTER);
+        song_return::draw(f, remaining);
+        g.rect(tab.x, tab.y, tab.w, tab.h, hex(stage_open_ ? T.text : T.panel));
+        g.legend(tab.cx(), tab.cy() - 6, stage_open_ ? "CLOSE STAGE" : "STAGE",
+                 hex(stage_open_ ? T.ink : T.text), NVG_ALIGN_CENTER);
+        if (!stage_open_) return;
+        if (!song_return::available(v))
+            g.text_fit(remaining.x + 14, remaining.cy(), remaining.w - 24, kSansSemi, T.fs16,
+                       NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text2),
+                       "SESSION ONLY     /     TRACK SELECT CHOOSES THE STRIP     /     EDIT THE SLOT SILENTLY, THEN RECALL OR LAUNCH");
+        g.rect(proj_.x, proj_.y, proj_.w, proj_.h, hex(T.bg));
+        const int n = stage_slot_;
+        char pattern[16];
+        pattern_label(pattern, sizeof pattern, stage_pattern_);
+        const bool stored = v.stage_mask & (1 << n);
+        for (int i = 0; i < 20; ++i) {
+            const Rect r = stage_cell(proj_, i).inset(2);
+            char label[80] = {};
+            bool active = i == n;
+            if (i < 4) {
+                std::snprintf(label, sizeof label, "STAGE %d   %s", i + 1,
+                    v.stage_pending == i + 1 ? "QUEUED" : v.stage_mask & (1 << i) ? "STORED" : "EMPTY");
+            } else if (i < 8) {
+                const char* labels[] = {stage_confirm_ > f.now ? "CONFIRM OVERWRITE" : "CAPTURE LIVE",
+                    "RECALL AT LINE", v.stage_variation ? "LAUNCH 3 + GHOSTS" : "LAUNCH 3 NORMAL",
+                    v.stage_gestures ? "ARR REC + MOVES" : "ARR REC SECTIONS"};
+                active = (i == 6 && v.stage_variation) || (i == 7 && v.stage_gestures);
+                std::snprintf(label, sizeof label, "%s", labels[i - 4]);
+            } else if (i < 16) {
+                const char* names[] = {"LEVEL", "DELAY", "REVERB"};
+                const int j = (i - 8) / 2;
+                if (!stored) std::snprintf(label, sizeof label, "CAPTURE FIRST");
+                else if (j < 3) std::snprintf(label, sizeof label, "T%d  %s  %d%%  %c", v.selected_track + 1,
+                                              names[j], v.stage_mix[n][j], i % 2 ? '+' : '-');
+                else std::snprintf(label, sizeof label, "ENERGY  %+d  %c", v.stage_energy[n], i % 2 ? '+' : '-');
+            } else if (i < 18) {
+                char target[16];
+                pattern_label(target, sizeof target, (stage_pattern_ + kPatternSlots + (i == 16 ? -1 : 1)) % kPatternSlots);
+                std::snprintf(label, sizeof label, "%s  %s", i == 16 ? "PREVIOUS" : "NEXT", target);
+            }
+            else if (i == 18) std::snprintf(label, sizeof label, "LAUNCH %s + STAGE %d", pattern, n + 1);
+            else std::snprintf(label, sizeof label, "%s", v.stage_ramping ? "STOP GLIDE" : "CANCEL LAUNCH");
+            g.rect(r.x, r.y, r.w, r.h, hex(active ? T.text : T.panel));
+            g.text_fit(r.x + 10, r.cy(), r.w - 20, kSansBold, T.fs16, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+                       hex(active ? T.ink : T.text), label);
+        }
+        if (stage_confirm_ > f.now) f.keep_alive();
+    }
+
+    void stage_tap(Frame& f, int i) {
+        if (i < 0 || i >= 20) return;
+        const auto& v = f.m.ev;
+        if (i == 4 && (v.stage_mask & (1 << stage_slot_)) && stage_confirm_ <= f.now) {
+            stage_confirm_ = f.now + 2.0;
+            return;
+        }
+        stage_confirm_ = -1;
+        if (i < 4) { stage_slot_ = i; return; }
+        if (i == 16 || i == 17) {
+            stage_pattern_ = (stage_pattern_ + kPatternSlots + (i == 16 ? -1 : 1)) % kPatternSlots;
+            return;
+        }
+        constexpr int op[] = {kStageStore, kStageRecall, kStageVariation, kStageGestures,
+            kStageLevel, kStageLevel, kStageDelay, kStageDelay, kStageReverb, kStageReverb,
+            kStageEnergy, kStageEnergy, 0, 0, kStageLaunch, kStageCancel};
+        const int amount = i == 18 ? stage_pattern_ : (i % 2 ? 1 : -1) * (i >= 14 ? 8 : 5);
+        f.act.cmd(Cmd::Stage, v.selected_track, 0, op[i - 4], stage_slot_, amount);
+    }
+
     bool press(Frame& f, Pointer& p) override {
+        if (f.m.engine && f.m.ev.version >= 78 && fill_tab().contains(p.x, p.y)) {
+            if (fill_owner_ >= 0) return false;
+            fill_owner_ = p.id;
+            f.act.cmd(Cmd::Stage, 0, 0, kStageTouchFill, 1);
+            return true;
+        }
+        if (f.m.engine && f.m.ev.version >= 78 && stage_tab().contains(p.x, p.y)) return true;
+        if (stage_open_ && proj_.contains(p.x, p.y)) return true;
         if (song_return::button(return_).contains(p.x, p.y)) return song_return::available(f.m.ev);
         return block_at(f.m, p.x, p.y) >= 0 || tile_at(p.x, p.y) >= 0 || bank_tab_at(p.x, p.y) >= 0;
     }
     void release(Frame& f, Pointer& p) override {
+        if (p.id == fill_owner_ && fill_owner_ >= 0) {
+            fill_owner_ = -1;
+            f.act.cmd(Cmd::Stage, 0, 0, kStageTouchFill, 0);
+            return;
+        }
         if (p.moved || p.long_fired) return;
+        if (f.m.engine && f.m.ev.version >= 78 && stage_tab().contains(p.x0, p.y0)) {
+            if (stage_tab().contains(p.x, p.y)) {
+                stage_open_ = !stage_open_;
+                stage_confirm_ = -1;
+                if (stage_open_) stage_pattern_ = (int(f.m.ev.pattern) + 1) % kPatternSlots;
+            }
+            return;
+        }
+        if (stage_open_ && (proj_.contains(p.x0, p.y0) || proj_.contains(p.x, p.y))) {
+            const int i = stage_hit(proj_, p.x0, p.y0);
+            if (i == stage_hit(proj_, p.x, p.y)) stage_tap(f, i);
+            return;
+        }
         const Rect back = song_return::button(return_);
         if (back.contains(p.x0, p.y0)) {
             if (back.contains(p.x, p.y)) song_return::tap(f);
@@ -1110,6 +1223,7 @@ public:
         if (t >= 0) f.act.cmd(Cmd::QueuePattern, 0, 0, 0, t);
     }
     void long_press(Frame& f, Pointer& p) override {
+        if (p.id == fill_owner_ || stage_tab().contains(p.x0, p.y0) || (stage_open_ && proj_.contains(p.x0, p.y0))) return;
         static char title[32];
         float ox, oy;
         origin(ox, oy);

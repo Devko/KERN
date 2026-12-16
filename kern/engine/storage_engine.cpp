@@ -339,6 +339,9 @@ void Engine::project_result(const StorageResult& r) {
 // finds it (D1) until something else needs that buffer. Voices of the old project are cut (the
 // output is silent here), queued and pending state is dropped.
 void Engine::swap_in_storage() {
+    if (rs_phase_) rs_destination_ = kTakeChanged;
+    fx_listen_clear();
+    stage_clear();
     mix_reference_clear();
     freeze_clear();
     char out_name[kProjectNameLen];

@@ -41,3 +41,35 @@ lines (a quantize onto swung lines).
 
 Looked at here and not built as a rider; built as its own work item: [48](48-time-signatures.md). QUANTIZE and
 HUMANIZE work on step lines and ticks and do not read the meter.
+
+## 5. Creating from a take
+
+On the panel theme, choose STEP on screen, then QUANT under ROLL and CREATE in the title.
+The track at the top is the destination. Existing panel shortcuts still work. Finish recording
+and any generator or preset preview before editing.
+
+- **Groove.** Choose another track with SOURCE − / +, tap GROOVE to set 25, 50, 75 or 100%,
+  then APPLY GROOVE. Only coincident hits move toward the source timing and velocity. Timing
+  stays inside a step. Different forward speeds use their actual step lengths. For a reusable
+  source tap COPY GROOVE on the played track, move to another track or pattern and apply from
+  CLIPBOARD. The clipboard lasts until another copy or an engine restart.
+- **Variation.** VARY SUBTLE shifts velocity and timing. MEDIUM and DRAMATIC can add rolls
+  on unconditional hits. The first step of each bar and held steps on that track are protected.
+  To hold step pads, use STEP SEQ with STEP pinned on screen. Use forward playback.
+- **Bass.** Choose a pitched destination and select the harmony track as SOURCE. WRITE BASS
+  replaces pitches and chords with a single bass note per hit. Existing rhythm and locks stay.
+  An empty destination takes its rhythm and speed from the source. Triad roots are preferred,
+  including inversions. Other chords use an in-key tone. The clipboard is for groove only.
+- **Phrase.** Start with a one-, two- or four-bar loop and tap + 16 BARS. Four new sections at
+  the end of the chain share this pattern. ENERGY thins the opening, restores the beat, pulls
+  back and ramps toward fills. The sound depends on the tracks and the space between notes.
+  Use NAVIGATE to edit or play these sections. Playback mode stays as it was.
+- **Compare.** After a recording pass or CAPTURE, tap A BEFORE to undo that take while playing.
+  B WITH TAKE restores it. Each choice changes the current project. Return to B before further
+  edits to keep the take, since a new edit clears redo. A second press of A cannot undo an older
+  take. Other edits use normal UNDO.
+
+Desktop checks in `test_engine_create` cover note protection, inversion-independent pitch selection,
+timing, clipboard reuse, recording and section playback through all sixteen bars and the loop.
+`test_ui_create` checks the touch commands and a destination change during a press. Rehearse pad
+holds, timing feel and fills on the Force.

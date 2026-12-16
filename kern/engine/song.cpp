@@ -334,6 +334,7 @@ void Engine::arr_cycle() {
     now.repeats = 1;
     if (arr_state_ == 1) {   // the take begins: the chain is put aside, kept for UNDO
         chain_state_get(p, arr_before_);
+        stage_.take = {};
         p.chain_on = 0;
         p.chain_len = 0;
         std::memset(p.chain, 0, sizeof p.chain);
@@ -349,7 +350,7 @@ void Engine::arr_cycle() {
         toast("ARR REC: taking");
     } else if (arr_state_ == 2 && p.chain_len > 0) {
         Section& last = p.section[p.chain_len - 1];
-        if (p.chain[p.chain_len - 1] == p.pattern && arr_same(arr_ref_, now)) {
+        if (!stage_.gestures && p.chain[p.chain_len - 1] == p.pattern && arr_same(arr_ref_, now)) {
             if (section_repeats(last) < kSectionRepeats) {   // the same again: one more play
                 last.repeats = uint8_t(section_repeats(last) + 1);
                 return;
@@ -366,6 +367,7 @@ void Engine::arr_cycle() {
     }
     p.chain[p.chain_len] = p.pattern;
     p.section[p.chain_len] = now;
+    stage_.start = song_step_;
     p.chain_len++;
     if (now.set) arr_ref_ = now;
 }
@@ -404,6 +406,14 @@ void Engine::arr_end() {
     chain_state_get(p, after);
     undo_->begin_group(UndoLabel::Chain);
     undo_->push_chain(arr_before_, after);
+    // Append only new targets. Existing hand-edited song lines are never replaced.
+    for (const auto& line : stage_.take.lane) {
+        if (!line.used() || !line.n) continue;
+        const int target = line.target1 - 1;
+        if (auto_find(p.song_auto, target)) continue;
+        if (auto_lane_put(p.song_auto, target, line))
+            undo_->push_auto(target, AutoLane{}, line);
+    }
     undo_->mark_chain(frame_);
     edited_ = true;
     ++edit_seq_;
