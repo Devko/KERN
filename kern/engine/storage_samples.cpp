@@ -35,7 +35,7 @@ void Storage::resolve_samples(Engine& e, Project& p, bool may_evict) {
         SampleLoad why = SampleLoad::Ok;
         int s = st.acquire(dir, path, why);
         const bool room = why == SampleLoad::OverBudget || why == SampleLoad::NoSlot;
-        if (s < 0 && room && !may_evict) lacked_room_ = true;
+        if (s < 0 && (room || why == SampleLoad::NoMemory) && !may_evict) lacked_room_ = true;
         if (s < 0 && !made_room && may_evict && room) {
             // Room for this project: every sample it does not name goes (voices playing one keep it
             // until they end; the project playing now loses those samples for new notes).
@@ -164,6 +164,7 @@ bool Storage::sample_poll(Engine& e) {
         res->track = req.slot;
         res->zone = -1;
         res->preset = 1;
+        res->preset_generation = req.gen;
         const char* base = std::strrchr(path, '/');
         std::snprintf(res->what, sizeof res->what, "%.*s", int(sizeof res->what - 1), base ? base + 1 : path);
         char full[640];

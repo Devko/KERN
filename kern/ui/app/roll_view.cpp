@@ -593,10 +593,22 @@ private:
         else g.rect(b.x, b.y, b.w, b.h, fill);
         if (n.prob < 100 && !muted) g.hatch(b.x, b.y, b.w, b.h, hex(T.ink, .55f));
         const NVGcolor on = play ? hex(T.ink) : hex(T.ink);
+        // The same diamond as STEP: a sound lock survives after the hand lets go.
+        // Keep it independent of the pitch label, also at the narrowest zoom.
+        if (n.locked && b.w >= 8 && b.h >= 8) {
+            const float cx = b.x + 5, cy = b.y + 5, d = 3;
+            nvgBeginPath(g.vg);
+            nvgMoveTo(g.vg, cx, cy - d); nvgLineTo(g.vg, cx + d, cy);
+            nvgLineTo(g.vg, cx, cy + d); nvgLineTo(g.vg, cx - d, cy);
+            nvgClosePath(g.vg);
+            nvgFillColor(g.vg, muted && !play ? tc : on);
+            nvgFill(g.vg);
+        }
         if (b.w >= 44 && !(muted && !play)) {
             char nm[16];
             note_name(nm, sizeof nm, n.note);
-            g.text_fit(b.x + 6, b.cy() + T.fs14 * T.cap_h * .5f, b.w - 12, kSansBold, T.fs14, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, on, nm);
+            const float inset = n.locked ? 12.f : 6.f;
+            g.text_fit(b.x + inset, b.cy() + T.fs14 * T.cap_h * .5f, b.w - inset - 6, kSansBold, T.fs14, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, on, nm);
         }
         if (sel) {
             g.hand(b.x, b.y, b.w, b.h, 1.f);

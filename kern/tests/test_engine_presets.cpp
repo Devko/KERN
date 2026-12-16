@@ -65,6 +65,7 @@ void settle(Engine& e, Storage& st, EngineView& v) {
         run_blocks(e, 1);
         g_forbid = false;
         while (st.preset_poll(e)) {}
+        acknowledge_preview(e);
     }
     g_forbid = true;
     run_blocks(e, 1);

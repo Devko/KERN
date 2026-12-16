@@ -221,7 +221,13 @@ void Engine::project_result(const StorageResult& r) {
     name[kProjectNameLen - 1] = 0;
     switch (r.op) {
     case StorageOp::Autosave:
-        if (!r.ok) toast("Autosave failed: card?");
+        if (r.ok) {
+            if (autosave_seq_ == edit_seq_) edited_ = false;
+        } else {
+            edited_ = true;
+            autosave_at_ = frame_ + kAutosaveFrames;   // retry even without another edit, never spin
+            toast("Autosave failed: card?");
+        }
         break;
     case StorageOp::ProjSave:
         if (r.ok) {
@@ -229,6 +235,7 @@ void Engine::project_result(const StorageResult& r) {
             saved_kit_follow();   // SQ10: a kit switch since the snapshot
             std::memcpy(proj_name_, name, sizeof proj_name_);
             saved_seq_ = save_seq_;
+            edited_ = edit_seq_ != save_seq_;
             dirty_forced_ = false;
             saved_time_ = r.time;
             toast("Saved %s", name);
@@ -273,6 +280,7 @@ void Engine::project_result(const StorageResult& r) {
 // finds it (D1) until something else needs that buffer. Voices of the old project are cut (the
 // output is silent here), queued and pending state is dropped.
 void Engine::swap_in_storage() {
+    mix_reference_clear();
     char out_name[kProjectNameLen];
     std::memcpy(out_name, proj_name_, sizeof out_name);
     const bool out_dirty = project_dirty();
@@ -283,6 +291,10 @@ void Engine::swap_in_storage() {
     storage_ = old;
     swing_reset();   // SQ11: the knob takes the new project's playing pattern's swing
     seq_extras_reset();   // the old project's VARISPEED, LIVE RND and tempo ramp do not go on (SQ9, LV24)
+    preset_preview_clear();
+    ++preset_sample_token_;
+    preview_gain_ = preview_target_ = 1.f;
+    preview_gain_track_ = -1;
     preset_browsing_ = false;   // another project: a preset browse ends where it was (presets)
     preset_last_track_ = -1;
     SavedSound* s = saved_;
@@ -379,6 +391,10 @@ void Engine::missing_machines_toast(int tracks, const char* key) {
     toast("MISSING %.20s: %d track%s muted", key, tracks, tracks == 1 ? "" : "s");
 }
 
+void Engine::recovery_warning() {
+    toast("Recovery: last edits may be missing");
+}
+
 // 15 SP5: samples a loaded project names that are not on the card (or did not load); their zones
 // are silent. A missing machine says more and is toasted after this.
 void Engine::missing_samples_toast(int samples, const char* name) {
@@ -393,6 +409,7 @@ void Engine::missing_samples_toast(int samples, const char* name) {
 void Engine::push_opened() {
     StorageRequest r{};
     r.op = StorageOp::Opened;
+    r.flag = switch_result_.op == StorageOp::Recover ? 1 : 0;
     r.dirty = project_dirty();
     std::memcpy(r.name, proj_name_, sizeof r.name);
     // LV23: the set list's entry when the set list brought it, so the set's position is that entry

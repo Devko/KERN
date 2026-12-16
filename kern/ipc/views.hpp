@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 71;  // 2: UI agent appended EngineView detail, SurfaceView edit
+constexpr uint32_t kViewVersion = 72;  // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
                                        //    SurfaceView mixer_page
@@ -905,7 +905,7 @@ struct EngineView {
     uint8_t ex_state;                          // kExIdle .. kExCancelled
     uint8_t ex_percent;                        // 0..100 while running
     uint8_t ex_err;                            // kExErr*, with ex_state kExFailed
-    uint8_t pad_ex_;
+    uint8_t ex_capped;                         // completed at duration limit: labeled partial output
     uint16_t ex_seq;                           // the last run's folder number (Export/<name>-NNN)
     uint16_t ex_files;                         // the last run's files
     uint32_t ex_seconds;                       // the last run's length, whole seconds
@@ -1038,6 +1038,17 @@ struct EngineView {
     uint16_t rack_have;
     uint8_t pad_rack_[6];
     char rack_name[16][8];   // each pad's name as the screen prints it (rack_pad_label: its file's name, 6 letters), "" none
+    uint64_t mix_ref_changed, mix_ref_ramping;
+    uint8_t mix_ref_valid;
+    uint8_t mix_ref_scope;   // 0 base, 1..8 scene, 255 mixed; recall refuses changed editing scope
+    uint8_t pad_mix_ref_[6];
+    uint64_t capture_tracks;   // destinations of recent input COPY+REC can retain
+    uint16_t capture_notes;
+    uint8_t capture_bars, capture_min_bars;   // max/min per-track availability; min0: partial bar/64-step cap
+    uint8_t preset_match_pending, preset_match_available, preset_match_raw;
+    uint8_t preset_match_unmeasured;
+    float preset_match_db;
+    char preset_candidate[kPresetNameLen];
 };
 
 // SQ13: the view's time signature. A writer before v63 (and a view built by hand) has meter_num 0:

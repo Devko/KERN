@@ -142,6 +142,15 @@ inline bool slot_play(const EngineView& v, int& play, int& of) {
     play = of - left;
     return true;
 }
+// Only predict the section after these repeats while the song controls the next
+// launch. A manual queue, HOLD, NEXT/BACK, arrangement take or project switch wins.
+inline bool repeat_prediction(const EngineView& v, int& play, int& of, int& next) {
+    if (!v.playing || !v.chain_on || v.queued_pattern != 255 || v.proj_queued || v.stop_all_pending ||
+        (v.song_flags & (kSongFlagHold | kSongFlagNext | kSongFlagBack | kSongFlagTaking)) ||
+        !slot_play(v, play, of)) return false;
+    next = (int(v.chain_pos) + 1) % int(v.chain_len);
+    return true;
+}
 // The slot held on the panel (NAVIGATE, a chain slot pad: its section on the Q-Links), -1 none.
 // SurfaceView.held_slot is 255 when none; before v34 the byte was padding (0), hence the version.
 inline int held_slot(const EngineView& v, const SurfaceView& sv) {

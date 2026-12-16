@@ -723,7 +723,7 @@ void StepMap::render_leds(SurfaceOut& out, uint64_t now) {
             if (v.version >= 53 && v.solo_cue) a = (v.cue_mask >> t) & 1u ? Led::On : Led::Dim;   // the cue's tracks
             break;
         }
-        case Assign::RecArm: a = t == selected_ ? (recording_ && blink(now, 125) ? Led::Dim : Led::On) : Led::Dim; break;
+        case Assign::RecArm: a = t == record_track() ? (recording_ && blink(now, 125) ? Led::Dim : Led::On) : Led::Dim; break;
         case Assign::ClipStop: a = clipstop_[t] ? Led::Off : (trig_now ? Led::On : Led::Dim); break;
         }
         set(track_assign(i), a);
@@ -776,7 +776,7 @@ void StepMap::render_leds(SurfaceOut& out, uint64_t now) {
                 break;
             }
             case Assign::RecArm:
-                as = t == selected_ ? pad_light(kArmHue, recording_ && blink(now, 125) ? 0.3f : kFull) : pad_light(kArmHue, 0.1f);
+                as = t == record_track() ? pad_light(kArmHue, recording_ && blink(now, 125) ? 0.3f : kFull) : pad_light(kArmHue, 0.1f);
                 break;
             case Assign::ClipStop:
                 as = clipstop_[t] ? Rgb{0, 0, 0} : pad_light(kWhite, trig_now ? kMid : 0.15f);

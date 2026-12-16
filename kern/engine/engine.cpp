@@ -228,6 +228,14 @@ bool Engine::init(float rate) {
 }
 
 void Engine::set_project(const Project& p) {
+    preset_preview_clear();
+    ++preset_sample_token_;
+    preview_gain_ = preview_target_ = 1.f;
+    preview_gain_track_ = -1;
+    preset_browsing_ = false;
+    browse_track_ = -1;
+    psample_track_ = audition_wait_ = -1;
+    mix_reference_clear();
     resolve_dirty();
     *live_ = p;
     swing_reset();   // SQ11: the knob takes the playing pattern's swing
@@ -466,11 +474,14 @@ float* Engine::edit_slot(int t, int param, int* scene_out) {
 
 // Mixer moves (level, pan, sends) are playing, not editing: no undo record.
 void Engine::mix_edit(int t, int param, float v, bool absolute) {
+    mix_ref_ramping_ &= ~(uint64_t(1) << t);   // a hand on this strip wins the recall
     float* slot = edit_slot(t, param);
     *slot = clamp01(absolute ? v : *slot + v);
 }
 
 void Engine::edit_param(int t, int param, float v, bool absolute) {
+    if (param == kPVolume || param == kPPan || param == kPDelay || param == kPReverb || param == kPChorus)
+        mix_ref_ramping_ &= ~(uint64_t(1) << t);
     Track& tr = live_->tracks[t];
     if (param != kPSteps) {
         int sc = -1;
@@ -822,6 +833,7 @@ void Engine::handle(const Command& c) {
         case Cmd::NoteOff: case Cmd::Fill: case Cmd::BeatRepeat: case Cmd::XyFx: case Cmd::Crossfader:
         case Cmd::Save: case Cmd::Load: case Cmd::RecordArm: case Cmd::ClipStop: case Cmd::SceneRecall:
         case Cmd::SetRecordTo: break;   // a session setting, not saved
+        case Cmd::MixReference: mix_reference_command(c); return;
         case Cmd::PerfFx: case Cmd::PerfLooper: case Cmd::KillEq: case Cmd::PerfGlide: case Cmd::PerfShape:
             if (const char* t = perf_->command(c, tempo(), float(bar_ticks()) * tick_frames())) toast("%s", t);
             if (c.type == Cmd::PerfFx) lane_perf_moved();   // a recording pass writes it (capture.cpp)
@@ -873,6 +885,7 @@ void Engine::handle(const Command& c) {
         case Cmd::SetListNext: case Cmd::SetListGo: case Cmd::SetListAppend: case Cmd::SetListRemove:
         case Cmd::SetListMove: case Cmd::SetListClear: setlist_command(c); return;   // the set list (LV23)
         case Cmd::Panic: panic_play(); return;   // SHIFT + STOP ALL: playing on (panic.cpp); not an edit
+        case Cmd::PresetPreview: preset_preview_command(c); return;
         case Cmd::PresetBrowse: case Cmd::PresetLoad: case Cmd::PresetStep: case Cmd::PresetName:
         case Cmd::PresetSave: case Cmd::PresetRename: case Cmd::PresetDelete: case Cmd::PresetRescan:
             preset_command(c); return;   // presets (storage_presets.cpp): marks its own edits
@@ -1321,6 +1334,7 @@ void Engine::handle(const Command& c) {
             const bool absolute = c.b == 0;
             const bool turn = c.b == 2;
             if (c.param == kFxTgtSendD) {
+                if (edit_track) mix_ref_ramping_ &= ~(uint64_t(1) << t);
                 if (edit_track && c.type == Cmd::FxSet) {
                     int d = turn ? (c.a < 0 ? -1 : 1) * int(std::fabs(c.f) * 127.0f + 0.5f) : int(c.a);
                     if (turn && d == 0) d = c.a < 0 ? -1 : 1;
@@ -1501,6 +1515,8 @@ void Engine::handle(const Command& c) {
             break;
         }
         case Cmd::SceneEditParam:
+            if (edit_track && (c.param == kPVolume || c.param == kPPan || c.param == kPDelay || c.param == kPReverb || c.param == kPChorus))
+                mix_ref_ramping_ &= ~(uint64_t(1) << t);
             if (edit_track && c.a >= 0 && c.a < kScenes && addr_is_fx(c.param)) {
                 // FX4b: an insert's parameter in the scene at that side. b = the detents of the turn, f the knob's
                 // travel, done on a copy of the slot as a lock's is. A scene stores bytes for the type the slot
@@ -1664,7 +1680,11 @@ void Engine::handle(const Command& c) {
             break;
         case Cmd::RestoreParam:
         case Cmd::RestoreMaster:
-        case Cmd::RestoreTempo: restore_command(c); break;   // storage_engine.cpp (D4)
+        case Cmd::RestoreTempo:
+            if (c.type == Cmd::RestoreParam && edit_track &&
+                (c.param == kPVolume || c.param == kPPan || c.param == kPDelay || c.param == kPReverb || c.param == kPChorus))
+                mix_ref_ramping_ &= ~(uint64_t(1) << t);
+            restore_command(c); break;   // storage_engine.cpp (D4)
         case Cmd::ClearMutes: clear_mutes(c.a == 1, c.b < 0 ? int(p.launch_quantize) : 0); break;
         case Cmd::SetCountIn:
             p.count_in = uint8_t(c.a >= 0 && c.a <= 2 ? c.a : 0);
@@ -1739,7 +1759,7 @@ void Engine::snapshot_step() {
     if (!storage_push(r, snap_kind_)) return;   // the ring is full: again next block
     snap_stage_ = -1;
     if (r.op == StorageOp::ProjSave) save_seq_ = snap_seq_;
-    if (r.op == StorageOp::Autosave && snap_seq_ == edit_seq_) edited_ = false;
+    if (r.op == StorageOp::Autosave) autosave_seq_ = snap_seq_;
 }
 
 int Engine::snapshot_stage(int stage) {
@@ -2536,6 +2556,7 @@ void Engine::render(float* out, int frames) {
     project_queue_tick(frames);   // D1: a project waiting for the launch line may swap in here
     swing_sync();                 // SQ11: the SWING knob and the playing pattern's swing
     kit_sync();                   // SQ10: the playing pattern's bank's kit (an undo, a load)
+    mix_reference_tick(frames);
     setlist_tick();               // LV23: the set list's copy, a NEXT deferred, the preload
     Project& p = *live_;
     if (restart_resume_) {   // LV32: the set was playing when the engine died, and RESUME says play again
@@ -2885,6 +2906,7 @@ void Engine::render_tracks(int frames) {
     } else {
         for (int i = 0; i < nexec_; i++) render_track(exec_track_[i], 0);
     }
+    preset_preview_output(frames); // jobs are joined; trim every route before the track sums
     // The sums, in track order, and what the jobs left for this thread.
     for (int k = 0; k < njobs_; k++) {
         const int t = job_track_[k];
@@ -2961,6 +2983,7 @@ void Engine::report_reset(const char* what) {
 // --- the view ---------------------------------------------------------------------------------------
 
 void Engine::build_view(EngineView& v) {
+    mix_reference_view(v);
     const Project& p = *live_;
     v.version = kViewVersion;
     v.seq_publish = ++seq_publish_;

@@ -139,6 +139,8 @@ void test_lengthen() {
     q.note(kVa, 16 * 24 + 8 * 24, 62, 100, 5);    // bar 2 step 8: 2X step 16 + 16
     q.note(kVa, 2 * 16 * 24 + 0 * 24, 64, 100, 5);   // bar 3 step 0: 2X step 64 -> 0 (64 long)
     q.at_tick(2 * 16 * 24 + 4 * 24);
+    CHECK(q.v->capture_notes == 3 && q.v->capture_tracks == ((1ull << 3) | (1ull << kVa)));
+    CHECK(q.v->capture_min_bars == 2 && q.v->capture_bars == 4);
     q.capture();
     CHECK(q.length(kVa) == 64);
     CHECK(q.length(3) == 64);   // 1X, 4 bars
@@ -246,6 +248,29 @@ void test_panel() {
 
 }  // namespace
 
+void test_capture_availability() {
+    Rig r;
+    r.play();
+    r.note(0, 24, 60, 100, 8);
+    r.note(1, 2 * 24, 62, 100, 8);
+    r.e->build_view(*r.v);
+    CHECK(r.v->capture_notes == 2 && r.v->capture_tracks == 3);
+    CHECK(r.v->capture_bars == 1 && r.v->capture_min_bars == 1);
+    r.send(cmd(Cmd::RecordArm, 0, 0, 0, 1));
+    r.e->build_view(*r.v);
+    CHECK(r.v->capture_notes == 0);
+    r.send(cmd(Cmd::RecordArm, 0, 0, 0, 0));
+    r.send(cmd(Cmd::PlayFromTop));
+    r.e->build_view(*r.v);
+    CHECK(r.v->capture_notes == 0);
+    // Eight bars follows the meter: in 3/4, input older than 96 sixteenths expires.
+    r.send(cmd(Cmd::SetMeter, 0, 0, 0, 3, 0));
+    r.play();
+    r.note(0, 24, 60, 100, 8);
+    r.at_tick(100 * 24);
+    CHECK(r.v->capture_notes == 0 && r.v->capture_tracks == 0);
+}
+
 int main() {
     test_one_bar();
     test_quantize_swing();
@@ -253,5 +278,6 @@ int main() {
     test_arp_and_roll();
     test_nothing();
     test_panel();
+    test_capture_availability();
     return finish("test_engine_played");
 }

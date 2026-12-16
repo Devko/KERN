@@ -57,8 +57,20 @@ public:
     // --- the audio thread ---------------------------------------------------------------------
     // Once a block, after the machines rendered: the slots its voices hold.
     void publish_use(const SampleUse& use);
+    void preview_pin(int slot) { if (slot >= 0 && slot < kSampleSlots) preview_pins_[slot >> 5].fetch_or(1u << (slot & 31)); }
+    void preview_unpin() { for (auto& word : preview_pins_) word.store(0); }
+    void preview_defer_unpin() {
+        for (int i = 0; i < kSampleSlots / 32; i++) {
+            // Publish the job's pin before removing the browser's pin: no eviction gap.
+            preview_deferred_[i].fetch_or(preview_pins_[i].load());
+            preview_pins_[i].store(0);
+        }
+    }
+    void preview_release_deferred() { for (auto& word : preview_deferred_) word.store(0); }
 
 private:
+    std::atomic<uint32_t> preview_pins_[kSampleSlots / 32]{};
+    std::atomic<uint32_t> preview_deferred_[kSampleSlots / 32]{};
     struct Retired {
         SampleData* data;
         uint64_t epoch;

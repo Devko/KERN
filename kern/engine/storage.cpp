@@ -9,9 +9,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cerrno>
 #include <dirent.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/random.h>
+#include "recovery.hpp"
 
 #include "../core/factory.hpp"
 #include "../core/projfile.hpp"
@@ -51,6 +54,13 @@ void copy_name(char* dst, const char* src) {   // bounded, always terminated (sr
 
 uint32_t now_s() { return uint32_t(std::time(nullptr)); }
 
+uint64_t random_identity() {
+    uint64_t id = 0;
+    ssize_t n;
+    do { n = ::getrandom(&id, sizeof id, 0); } while (n < 0 && errno == EINTR);
+    return n == sizeof id ? id : 0;
+}
+
 }  // namespace
 
 bool Storage::init(const char* data_dir) {
@@ -78,10 +88,12 @@ bool Storage::init(const char* data_dir) {
     map_ = new midi_learn::Map();
     map_text_ = new char[midi_learn::kTextMax];
     read_session();
+    autosave_generations();
     return true;
 }
 
 Storage::~Storage() {
+    preview_shutdown();
     export_reap(true);
     delete[] buf_;
     delete scratch_;
@@ -142,6 +154,20 @@ void Storage::read_session() {
             clean_ = std::atoi(v) != 0;
         } else if (!std::strcmp(line, "autosaves")) {
             auto_seq_ = uint32_t(std::strtoul(v, nullptr, 10));
+        } else if (!std::strcmp(line, "recovery_id")) {
+            recovery_identity_ = std::strtoull(v, nullptr, 10);
+        } else if (!std::strcmp(line, "auto_generation")) {
+            auto_generation_ = std::strtoull(v, nullptr, 10);
+        } else if (!std::strcmp(line, "recover_floor")) {
+            recovery_floor_ = std::strtoull(v, nullptr, 10);
+        } else if (!std::strcmp(line, "exit_save_failed")) {
+            exit_save_failed_ = std::atoi(v) != 0;
+        } else if (!std::strcmp(line, "offer_project")) {
+            if (!v[0] || project_name_valid(v)) copy_name(recovery_name_, v);
+        } else if (!std::strcmp(line, "offer_id")) {
+            offered_identity_ = std::strtoull(v, nullptr, 10);
+        } else if (!std::strcmp(line, "offer_baseline")) {
+            offered_baseline_ = std::strtoull(v, nullptr, 10);
         } else if (!std::strcmp(line, "recover")) {
             recovery_ = std::atoi(v) != 0;
         } else if (!std::strcmp(line, "recover_time")) {
@@ -173,14 +199,19 @@ void Storage::read_session() {
 void Storage::write_session() {
     char path[512], text[1024];
     std::snprintf(path, sizeof path, "%s/session.cfg", dir_);
-    const int n = std::snprintf(text, sizeof text, "project=%s\ndirty=%d\nclean=%d\nautosaves=%u\nrecover=%d\nrecover_time=%u\nclock=%u\nclick_out=%u\nstart_clip=%u\ntempo_glide=%u\nsetpos=%d\n"
+    const int n = std::snprintf(text, sizeof text, "project=%s\ndirty=%d\nclean=%d\nautosaves=%u\nrecovery_id=%llu\nauto_generation=%llu\nrecover_floor=%llu\nexit_save_failed=%d\noffer_project=%s\noffer_id=%llu\noffer_baseline=%llu\nrecover=%d\nrecover_time=%u\nclock=%u\nclick_out=%u\nstart_clip=%u\ntempo_glide=%u\nsetpos=%d\n"
                                 "audio_input=%u\nbuffer=%u\nbrightness=%u\ntheme=%u\npad_curve=%u\npad_floor=%u\nmidi_in=%u\nmidi_thru=%u\nmidi_chan=%u\nxf_curve=%u\ncue_out=%u\nmidi_delay=%u\nmidi_offset=%u\nresume_restart=%u\nsaver=%u\nsaver_time=%u\nrender_cores=%u\npreset_audition=%u\nkeep_inserts=%u\nupdate_channel=%u\n",
-                                cur_, dirty_ ? 1 : 0, clean_ ? 1 : 0, auto_seq_, recovery_ ? 1 : 0, recovery_time_,
+                                cur_, dirty_ ? 1 : 0, clean_ ? 1 : 0, auto_seq_,
+                                static_cast<unsigned long long>(recovery_identity_),
+                                static_cast<unsigned long long>(auto_generation_), static_cast<unsigned long long>(recovery_floor_),
+                                exit_save_failed_ ? 1 : 0,
+                                recovery_name_, static_cast<unsigned long long>(offered_identity_), static_cast<unsigned long long>(offered_baseline_),
+                                recovery_ ? 1 : 0, recovery_time_,
                                 unsigned(clock_), unsigned(click_out_), unsigned(start_clip_), unsigned(glide_), set_pos_,
                                 unsigned(rig_[0]), unsigned(rig_[1]), unsigned(rig_[2]), unsigned(rig_[3]),
                                 unsigned(rig_[4]), unsigned(rig_[5]), unsigned(rig_[6]), unsigned(rig_[7]), unsigned(rig_[8]), unsigned(rig_[9]), unsigned(rig_[10]), unsigned(rig_[11]), unsigned(rig_[12]), unsigned(rig_[13]), unsigned(rig_[14]), unsigned(rig_[15]), unsigned(rig_[16]), unsigned(rig_[17]), unsigned(rig_[18]), unsigned(rig_[19]));
     set_pos_written_ = set_pos_;
-    if (n > 0 && !file_write_atomic(path, reinterpret_cast<const uint8_t*>(text), size_t(n), false))
+    if (n > 0 && (size_t(n) >= sizeof text || !file_write_atomic(path, reinterpret_cast<const uint8_t*>(text), size_t(n), false)))
         std::fprintf(stderr, "kern-engine: writing %s failed\n", path);
 }
 
@@ -245,10 +276,62 @@ void Storage::upd_poll(Engine& e) {
 
 // ---------------------------------------------------------------- autosave
 
-bool Storage::write_autosave(const Project& p) {
+void Storage::new_recovery_identity() {
+    // A name alone is not an identity: load/save-as/overwriting the baseline starts a new lineage.
+    recovery_identity_ = random_identity();
+    recovery_floor_ = 0;
+}
+
+void Storage::autosave_generations() {
+    // Also inspect backups left by an interrupted atomic rotation. Never trust session.cfg's count.
+    auto_generation_ = std::max(auto_generation_, recovery_floor_);
+    for (int k = 0; k < kAutosaves; ++k) {
+        char path[512], bak[520];
+        autosave_path(k, path, sizeof path);
+        std::snprintf(bak, sizeof bak, "%s.bak", path);
+        for (const char* f : {path, bak}) {
+            const size_t n = file_read(f, buf_, kProjectFileMax);
+            recovery::Snapshot s;
+            if (recovery::read(buf_, n, s)) auto_generation_ = std::max(auto_generation_, s.generation);
+        }
+    }
+    // An unanswered offer may be the only remaining durable generation after rotation damage.
+    char rp[512];
+    if (recover_path(rp, sizeof rp)) {
+        const size_t n = file_read(rp, buf_, kProjectFileMax);
+        recovery::Snapshot s;
+        if (recovery::read(buf_, n, s)) auto_generation_ = std::max(auto_generation_, s.generation);
+    }
+}
+
+void Storage::refresh_recovery_baseline() {
+    recovery_baseline_ = 0;
+    if (!cur_[0]) return;
+    char path[512], bak[520];
+    project_path(cur_, path, sizeof path);
+    std::snprintf(bak, sizeof bak, "%s.bak", path);
+    for (const char* f : {path, bak}) {
+        const size_t n = file_read(f, buf_, kProjectFileMax);
+        if (n && project_read(*scratch_, buf_, n)) {
+            recovery_baseline_ = recovery::saved_revision(buf_, n);
+            return;
+        }
+    }
+}
+
+bool Storage::write_autosave(const Project& p, bool dirty) {
+    if (!recovery_identity_ || auto_generation_ == UINT64_MAX) return false;
+    recovery::Snapshot s;
+    s.identity = recovery_identity_;
+    s.generation = ++auto_generation_;
+    s.dirty = dirty;
+    s.baseline = recovery_baseline_;
+    copy_name(s.name, cur_);
     char path[512];
-    if (!autosave_path(int(auto_seq_ % kAutosaves), path, sizeof path)) return false;
-    if (!project_save_file(p, path, buf_, kProjectFileMax)) return false;
+    if (!autosave_path(int((s.generation - 1) % kAutosaves), path, sizeof path)) return false;
+    size_t n = project_write(p, buf_, kProjectFileMax);
+    n = recovery::append(buf_, n, kProjectFileMax, s);
+    if (!n || !file_write_atomic(path, buf_, n, true)) return false;
     char bak[520];
     std::snprintf(bak, sizeof bak, "%s.bak", path);
     ::unlink(bak);   // the rotation is the history: no .bak per autosave
@@ -261,38 +344,39 @@ bool Storage::recover_path(char* out, size_t n) const {
     return k > 0 && size_t(k) < n;
 }
 
-bool Storage::load_newest_autosave(Project& p, uint32_t& time, int64_t not_before_ns) {
-    // Newest first by file time, not by the count in session.cfg: after a cut between an autosave
-    // and its session write the count is one behind, and the slot it names newest is the oldest
-    // (review IO-6). Ties keep the order the count gives.
-    int64_t mt[kAutosaves];
-    int order[kAutosaves], n = 0;
-    for (int back = 1; back <= kAutosaves; back++) {
-        // back 1..count: the autosaves session.cfg counts. Back 3 is slot count % 3 also when the
-        // count is below 3: the one a cut kept out of session.cfg, if any.
-        if (uint32_t(back) > auto_seq_ && back != kAutosaves) continue;
-        const int k = int((auto_seq_ + uint32_t(kAutosaves) - uint32_t(back)) % kAutosaves);
-        char path[512];
+bool Storage::load_newest_autosave(Project& p, uint32_t& time, bool offer) {
+    uint64_t best = 0;
+    char chosen[520] = {};
+    for (int k = 0; k < kAutosaves; ++k) {
+        char path[512], bak[520];
         autosave_path(k, path, sizeof path);
-        int64_t t = 0;
-        if (!stat_file(path, &t, nullptr) || t < not_before_ns) continue;
-        int at = n++;
-        for (; at > 0 && mt[at - 1] < t; at--) {
-            mt[at] = mt[at - 1];
-            order[at] = order[at - 1];
-        }
-        mt[at] = t;
-        order[at] = k;
-    }
-    for (int i = 0; i < n; i++) {
-        char path[512];
-        autosave_path(order[i], path, sizeof path);
-        if (project_load_file(p, path, buf_, kProjectFileMax, nullptr, &notes_)) {
-            time = uint32_t(mt[i] / 1000000000);
-            return true;
+        std::snprintf(bak, sizeof bak, "%s.bak", path);
+        for (const char* f : {path, bak}) {
+            const size_t n = file_read(f, buf_, kProjectFileMax);
+            recovery::Snapshot s;
+            if (!recovery::read(buf_, n, s) || s.identity != recovery_identity_ ||
+                (recovery_baseline_ && s.baseline != recovery_baseline_) || std::strcmp(s.name, cur_) ||
+                s.generation <= recovery_floor_ || s.generation <= best || !project_read(p, buf_, n)) continue;
+            best = s.generation;
+            std::snprintf(chosen, sizeof chosen, "%s", f);
         }
     }
-    return false;
+    if (!chosen[0]) return false;
+    const size_t n = file_read(chosen, buf_, kProjectFileMax);
+    recovery::Snapshot s;
+    if (!recovery::read(buf_, n, s) || !s.dirty || !project_read(p, buf_, n, &notes_)) return false;
+    int64_t mt = 0;
+    stat_file(chosen, &mt, nullptr);
+    time = uint32_t(mt / 1000000000);
+    if (offer) {
+        char rp[512];
+        if (!recover_path(rp, sizeof rp) || !file_write_atomic(rp, buf_, n, false)) return false;
+        copy_name(recovery_name_, s.name);
+        offered_identity_ = s.identity;
+        offered_baseline_ = s.baseline;
+        offered_generation_ = s.generation;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------- start and exit
@@ -306,17 +390,16 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     for (int i = 0; i < Engine::kRigCount; ++i) e.set_rig(i, rig_[i]);   // SETTINGS (23)
     Project& p = *scratch_;
     bool loaded = false, dirty = false;
+    bool recovery_warning = exit_save_failed_;
     uint32_t t = 0;
     char path[512];
-    if (!have_session_) {
-        // No session yet: a pre-project autosave.kern carries on, untitled and unsaved.
-        std::snprintf(path, sizeof path, "%s/autosave.kern", dir_);
-        if (!factory && project_load_file(p, path, buf_, kProjectFileMax, nullptr, &notes_)) {
-            loaded = dirty = true;
-            std::fprintf(stderr, "kern-engine: loaded %s (untitled)\n", path);
-        }
+    if (!have_session_ || factory) {
         cur_[0] = 0;
+        recovery_ = false;
+        new_recovery_identity();
+        recovery_baseline_ = 0;
     } else {
+        refresh_recovery_baseline();
         if (cur_[0]) project_path(cur_, path, sizeof path);
         int64_t proj_mt = -1;
         const bool proj_exists = cur_[0] && (stat_file(path, &proj_mt, nullptr) || ([&] {
@@ -324,44 +407,34 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
                                      std::snprintf(bak, sizeof bak, "%s.bak", path);
                                      return stat_file(bak, &proj_mt, nullptr);
                                  })());
-        if (clean_ && dirty_ && !factory) {
-            // A clean exit with unsaved edits: the exit autosave carries on, still unsaved.
-            loaded = dirty = load_newest_autosave(p, t, proj_exists ? proj_mt : -1);
-        }
-        bool autosave_newer = false;   // an unclean end with unsaved edits in the newest autosave
+        // A snapshot is authoritative for its own identity/generation/dirty bit. In particular,
+        // the first complete write is recoverable even if session.cfg still says dirty=0/count=0.
         uint32_t auto_time = 0;
-        if (!clean_ && dirty_ && auto_seq_ > 0) {
-            char ap[512];
-            autosave_path(int((auto_seq_ - 1) % kAutosaves), ap, sizeof ap);
-            int64_t auto_mt = 0;
-            if (stat_file(ap, &auto_mt, nullptr) && (!proj_exists || auto_mt >= proj_mt)) {
-                autosave_newer = true;
-                auto_time = uint32_t(auto_mt / 1000000000);
-            }
+        // A clean exit without edits must not silently accept a still-unanswered recovery offer.
+        const bool matching = (!clean_ || dirty_) && recovery_identity_ &&
+                              load_newest_autosave(p, auto_time, !clean_ && !restarted);
+        if (matching && (clean_ || restarted)) {
+            loaded = dirty = true;
+            restart_autosave_ = restarted && !clean_;
+            recovery_ = false;
+        } else if (matching) {
+            recovery_ = true;
+            recovery_time_ = auto_time;
         }
-        if (autosave_newer && restarted && !factory) {   // D7: a crash in this session: no question
-            loaded = dirty = restart_autosave_ = load_newest_autosave(p, t, proj_exists ? proj_mt : -1);
-            if (loaded) std::fprintf(stderr, "kern-engine: restarted after a crash; the newest autosave reopened\n");
-        }
+        if (dirty_ && !matching) recovery_warning = true;
         if (!loaded && !factory && proj_exists) loaded = load_project(p, cur_, t);
-        if (!loaded && !proj_exists && !restart_autosave_) cur_[0] = 0;   // its folder is gone: untitled
-        // The offer: this cut's own unsaved autosave, copied out of the rotation, else an offer
-        // still unanswered from before (IO-3). A restart that opened the autosave offers nothing new.
+        if (!loaded) cur_[0] = 0;   // never put factory data under an unreadable saved project's name
+        // Preserve an unanswered offer only when its checksum and ownership still match.
         char rp[512];
         const bool have_rp = recover_path(rp, sizeof rp);
-        if (autosave_newer && !restart_autosave_ && have_rp) {
-            char ap[512];
-            autosave_path(int((auto_seq_ - 1) % kAutosaves), ap, sizeof ap);
-            const size_t n = file_read(ap, buf_, kProjectFileMax);
-            if (n > 0 && file_write_atomic(rp, buf_, n, false)) {
-                recovery_ = true;
-                recovery_time_ = auto_time;
-                std::fprintf(stderr, "kern-engine: the last session did not end cleanly; autosave on offer\n");
-            }
-        } else if (recovery_) {
-            recovery_ = have_rp && stat_file(rp, nullptr, nullptr) && !factory;
-            if (recovery_) std::fprintf(stderr, "kern-engine: the autosave from before is still on offer\n");
+        if (recovery_) {
+            recovery::Snapshot s;
+            const size_t n = have_rp ? file_read(rp, buf_, kProjectFileMax) : 0;
+            recovery_ = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
+                        s.baseline == offered_baseline_ && !std::strcmp(s.name, recovery_name_);
+            if (recovery_) offered_generation_ = s.generation;
         }
+        if (!recovery_identity_) new_recovery_identity();
     }
     if (!loaded) {
         factory_project(p);
@@ -378,6 +451,8 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     e.set_project_name(cur_, dirty);
     if (loaded) e.missing_samples_toast(missing_samples_, missing_sample_);
     if (loaded && notes_.missing_tracks > 0) e.missing_machines_toast(notes_.missing_tracks, notes_.missing_key);
+    if (recovery_warning) e.recovery_warning();
+    exit_save_failed_ = false;
     dirty_ = dirty;
     clean_ = false;   // running: a cut from here on is not a clean exit
     read_setlist();   // the set list and its position (setpos=, kept from the last session)
@@ -389,12 +464,25 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
 }
 
 void Storage::shutdown(Engine& e) {
+    preview_shutdown();
     export_reap(true);   // an export still running is cancelled and joined: its files are removed
     jam_.shutdown(e.jam(), dir_, uint32_t(e.rate() + 0.5f));   // a running jam: written out, closed
     take_.shutdown(e, dir_);                                    // likewise a running take
+    // Audio has stopped. A swap in its final block can have queued its Opened note just as the
+    // storage loop quit. Apply those notifications before publishing the exit identity, including
+    // same-name recovery/load. Other unfinished requests never became the live project.
+    StorageRequest pending;
+    while (e.to_storage.pop(pending))
+        if (pending.op == StorageOp::Opened) opened_project(e, pending);
     const bool dirty = e.project_dirty();
+    if (std::strcmp(cur_, e.project_name())) {
+        copy_name(cur_, e.project_name());
+        new_recovery_identity();
+        refresh_recovery_baseline();
+    }
     copy_name(cur_, e.project_name());
-    if (dirty && !write_autosave(e.project())) std::fprintf(stderr, "kern-engine: exit autosave failed\n");
+    exit_save_failed_ = dirty && !write_autosave(e.project(), true);
+    if (exit_save_failed_) std::fprintf(stderr, "kern-engine: exit autosave failed; only matching snapshots may resume\n");
     dirty_ = dirty;
     clean_ = true;
     write_session();
@@ -456,7 +544,9 @@ bool Storage::save_project(Engine& e, const char* name_in, bool as_new, uint8_t&
     char folder[512], path[512];
     std::snprintf(folder, sizeof folder, "%s/Projects/%.23s", dir_, name);
     ::mkdir(folder, 0755);
-    if (!project_path(name, path, sizeof path) || !project_save_file(e.storage_project(), path, buf_, kProjectFileMax)) {
+    size_t bytes = project_write(e.storage_project(), buf_, kProjectFileMax);
+    bytes = recovery::append_revision(buf_, bytes, kProjectFileMax, random_identity());
+    if (!bytes || !project_path(name, path, sizeof path) || !file_write_atomic(path, buf_, bytes, true)) {
         err = uint8_t(StorageErr::Io);
         return false;
     }
@@ -725,9 +815,38 @@ bool Storage::setlist_edit(const StorageRequest& req, uint8_t& err, char* name, 
 
 // ---------------------------------------------------------------- requests
 
+void Storage::opened_project(Engine& e, const StorageRequest& req) {
+    copy_name(cur_, req.name);
+    new_recovery_identity();
+    refresh_recovery_baseline();
+    if (req.flag) {
+        // Explicit RECOVER may replace newer current edits with an older offered snapshot. It
+        // starts a new lineage, with a durable checkpoint, so a failed later exit cannot select
+        // those intentionally replaced edits just because their old generation was higher.
+        char rp[512];
+        const size_t n = recover_path(rp, sizeof rp) ? file_read(rp, buf_, kProjectFileMax) : 0;
+        recovery::Snapshot s;
+        const bool ok = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
+                        s.generation == offered_generation_ && s.baseline == offered_baseline_ &&
+                        !std::strcmp(s.name, cur_) && project_read(*scratch_, buf_, n) &&
+                        write_autosave(*scratch_, true);
+        if (!ok) {
+            exit_save_failed_ = true;
+            std::fprintf(stderr, "kern-engine: recovery checkpoint failed; saved project remains the fallback\n");
+        }
+    }
+    dirty_ = req.dirty != 0;
+    recovery_ = false;
+    setlist_follow(req.index);
+    ++opened_;
+    write_session();
+    scan(e);
+}
+
 bool Storage::poll(Engine& e) {
     // JAM REC first: a save or a list scan must not hold the ring up for long.
     export_reap(false);   // a worker that has ended
+    preview_poll(e);
     const bool jam_busy = jam_.service(e.jam(), dir_, uint32_t(e.rate() + 0.5f));
     const bool take_busy = take_.service(e, dir_);   // both serviced every poll
     const bool jammed = jam_busy || take_busy;
@@ -775,13 +894,7 @@ bool Storage::poll(Engine& e) {
         if (req.op != StorageOp::Opened) break;
         // The engine swapped a loaded project in (IO-4): a note, not a request; the next one is
         // served in the same call.
-        copy_name(cur_, req.name);
-        dirty_ = req.dirty != 0;
-        recovery_ = false;   // recovered, or another project: the offer is answered (the file stays)
-        setlist_follow(req.index);   // the set's position (LV23)
-        opened_++;
-        write_session();
-        scan(e);
+        opened_project(e, req);
         opened = true;
     }
     StorageResult res{};
@@ -815,11 +928,13 @@ bool Storage::poll(Engine& e) {
     case StorageOp::Autosave:
         if (strcasecmp(cur_, name) != 0) {   // UNDO's swap back or a cancel: another project is open
             copy_name(cur_, name);
+            new_recovery_identity();
+            refresh_recovery_baseline();
             setlist_follow(-1);
             setlist_publish(e);
         }
         copy_name(cur_, name);
-        ok = write_autosave(e.storage_project());
+        ok = write_autosave(e.storage_project(), req.dirty != 0);
         if (ok) {
             dirty_ = req.dirty != 0;
             write_session();
@@ -833,6 +948,9 @@ bool Storage::poll(Engine& e) {
         res.time = t;
         if (ok) {
             copy_name(name, cur_);
+            new_recovery_identity();
+            refresh_recovery_baseline();
+            recovery_ = false;
             dirty_ = false;
             write_session();
             rescan = true;
@@ -974,16 +1092,24 @@ bool Storage::poll(Engine& e) {
         uint32_t t = 0;
         // Exactly the autosave that was offered (IO-3), not the newest, which may be this session's.
         char rp[512];
-        ok = recovery_ && recover_path(rp, sizeof rp) && project_load_file(e.storage_project(), rp, buf_, kProjectFileMax, nullptr, &notes_);
+        const size_t n = recovery_ && recover_path(rp, sizeof rp) ? file_read(rp, buf_, kProjectFileMax) : 0;
+        recovery::Snapshot s;
+        ok = recovery::read(buf_, n, s) && s.identity == offered_identity_ &&
+             s.generation == offered_generation_ && s.baseline == offered_baseline_ && !std::strcmp(s.name, recovery_name_) &&
+             project_read(e.storage_project(), buf_, n, &notes_);
         if (ok) t = recovery_time_;
         res.time = t;
-        copy_name(name, cur_);
+        if (ok) copy_name(name, s.name);
         recovery_ = false;   // session.cfg says so at Opened, once it plays
         if (!ok) write_session();   // a broken offer is not offered again
         rescan = true;
         break;
     }
     case StorageOp::Dismiss:
+        // Dismiss exactly the offered history, not newer edits made during the current session.
+        // With no offer this command is idempotent and cannot disable valid crash protection.
+        if (recovery_ && offered_identity_ == recovery_identity_ && !std::strcmp(recovery_name_, cur_))
+            recovery_floor_ = std::max(recovery_floor_, offered_generation_);
         recovery_ = false;
         write_session();   // else the next start offers it again
         ok = true;

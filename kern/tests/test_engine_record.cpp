@@ -534,6 +534,95 @@ struct Panel {
     }
 };
 
+// Review A3: ordinary selection preserves a pin; the arm row identifies the effective
+// destination. Explicit arming retargets a pin, while FOLLOW remains FOLLOW.
+void test_panel_record_destination() {
+    for (bool pinned : {false, true}) {
+        Panel p;
+        if (pinned) p.r.send(cmd(Cmd::SetRecordTo, 0, 0, 0, 0));
+        p.sync();
+        p.tap(track_sel(2));
+        CHECK(p.r.v->selected_track == 2);
+        CHECK(p.r.v->rec_track == (pinned ? 0 : 2));
+        p.tap(Control::RecArm);
+        SurfaceOut out{};
+        SurfaceView sv{};
+        p.map.render(out, sv, p.now);
+        CHECK(out.leds[uint16_t(track_assign(pinned ? 0 : 2))] == Led::On);
+        CHECK(out.leds[uint16_t(track_assign(pinned ? 2 : 0))] == Led::Dim);
+        p.tap(track_assign(1));
+        CHECK(p.r.v->selected_track == 1 && p.r.v->rec_track == 1);
+        CHECK(p.r.v->rec_to == (pinned ? 2 : 0));
+        // A blank REPLACE pass empties only the destination indicated by the arm row.
+        for (int t = 0; t < 3; ++t) p.r.send(cmd(Cmd::ToggleStep, t, 0));
+        p.tap(Control::Play);
+        p.tap(Control::Rec);
+        p.r.to(p.r.e->frame() + uint64_t(17 * kStep));
+        p.tap(Control::Rec);
+        p.tap(Control::Stop);
+        CHECK(p.r.step(0, 0).trig() && !p.r.step(1, 0).trig() && p.r.step(2, 0).trig());
+        p.tap(Control::Undo);
+        CHECK(p.r.step(0, 0).trig() && p.r.step(1, 0).trig() && p.r.step(2, 0).trig());
+    }
+}
+
+void test_panel_arm_across_bank() {
+    for (bool overdub : {false, true}) {
+        Panel p;
+        p.r.send(cmd(Cmd::AddBank));
+        p.r.send(cmd(Cmd::SetRecordTo, 0, 0, 0, 0));
+        p.sync();
+        p.tap(Control::Right);
+        p.tap(Control::RecArm);
+        p.tap(track_assign(1));
+        CHECK(p.r.v->track_count >= 16 && p.r.v->rec_track == 9 && p.r.v->rec_to == 10);
+        if (overdub) {
+            p.ev(Control::Shift, EventKind::Press);
+            p.tap(Control::Rec);
+            p.ev(Control::Shift, EventKind::Release, 0);
+            p.ev(qlink(2), EventKind::Turn, 2);
+            p.ev(Control::Shift, EventKind::Press);
+            p.tap(Control::Rec);
+            p.ev(Control::Shift, EventKind::Release, 0);
+        }
+        for (int t : {0, 9, 10}) p.r.send(cmd(Cmd::ToggleStep, t, 0));
+        p.tap(Control::Play);
+        p.tap(Control::Rec);
+        p.r.to(p.r.e->frame() + uint64_t(17 * kStep));
+        CHECK(p.r.step(0, 0).trig() && p.r.step(10, 0).trig());
+        CHECK(p.r.step(9, 0).trig() == overdub);
+        // Mid-take explicit arming moves both the pin and played-note destination.
+        p.tap(track_assign(2));
+        p.tap(Control::Note);
+        p.ev(Control(uint16_t(Control::Pad0) + 56), EventKind::Press);
+        CHECK(p.r.v->rec_track == 10 && p.r.v->rec_to == 11);
+        CHECK(p.last(Cmd::NoteOn) && p.last(Cmd::NoteOn)->track == 10);
+        p.ev(Control(uint16_t(Control::Pad0) + 56), EventKind::Release, 0);
+        p.tap(Control::Rec);
+        p.tap(Control::Stop);
+    }
+}
+
+// C: already implemented on this checkout. ASSIGN shows its compatible upper
+// Track Select row and the tracks on that side, without repurposing the lower row.
+void test_assign_row_feedback() {
+    Panel p;
+    p.r.send(cmd(Cmd::XfSide, 0, 0, 0, 1));
+    p.r.send(cmd(Cmd::XfSide, 1, 0, 0, 2));
+    p.sync();
+    SurfaceOut a{}, b{};
+    SurfaceView sv{};
+    p.ev(Control::AssignA, EventKind::Press);
+    p.map.render(a, sv, p.now);
+    p.ev(Control::AssignA, EventKind::Release, 0);
+    p.ev(Control::AssignB, EventKind::Press);
+    p.map.render(b, sv, p.now);
+    const auto bright = [](const Rgb& c) { return int(c.r) + int(c.g) + int(c.b); };
+    CHECK(bright(a.rows[0]) > bright(b.rows[0]));
+    CHECK(bright(b.rows[1]) > bright(a.rows[1]));
+    CHECK(std::memcmp(&a.rows[8], &b.rows[8], 8 * sizeof(Rgb)) == 0);
+}
+
 void test_panel() {
     Panel p;
     p.tap(Control::Rec);
@@ -656,5 +745,8 @@ int main() {
     test_countin_tail();
     test_noalloc();
     test_panel();
+    test_panel_record_destination();
+    test_panel_arm_across_bank();
+    test_assign_row_feedback();
     return finish("test_engine_record");
 }

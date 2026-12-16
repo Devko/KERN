@@ -16,6 +16,16 @@ static EngineView view() {
 }
 
 int main() {
+    {
+        EngineView e = view();
+        SurfaceView s{};
+        e.track_count = 16;
+        e.selected_track = 9;
+        char text[80];
+        UCHECK(editing_bank_text(e, s, text, sizeof text) && std::strstr(text, "BANK 2"));
+        s.track_bank = 1;
+        UCHECK(!editing_bank_text(e, s, text, sizeof text));
+    }
     // D1: nothing waits.
     {
         EngineView ev = view();

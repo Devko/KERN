@@ -90,6 +90,7 @@ void test_save_and_load_through_storage() {
     Storage st;
     st.init(dir);
     Engine* e = make_engine();
+    st.startup(*e, true);   // recovery identity/session established before audio and autosave
     e->command(cmd(Cmd::PlayFromTop));
     e->command(cmd(Cmd::Save, 0, 0, 0, 2));
     CHECK(st.poll(*e));

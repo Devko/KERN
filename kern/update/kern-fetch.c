@@ -701,6 +701,14 @@ static int cmd_sha512(int argc, char** argv) {
 int main(int argc, char** argv) {
     int rc = 2;
     if (argc >= 2) {
+        if (argc == 2 && !strcmp(argv[1], "features")) {
+#ifdef KERN_FETCH_TLS
+            puts("tls=1");
+#else
+            puts("tls=0");
+#endif
+            return 0;
+        }
         if (!strcmp(argv[1], "get")) rc = cmd_get(argc, argv);
         else if (!strcmp(argv[1], "verify")) rc = cmd_verify(argc, argv);
         else if (!strcmp(argv[1], "field")) rc = cmd_field(argc, argv);
@@ -708,6 +716,6 @@ int main(int argc, char** argv) {
     }
     if (rc == 2)
         fputs("usage: kern-fetch get URL OUT [--max-bytes N] [--size N] [--sha512 HEX] [--progress FILE] [--timeout S] [--ca PEM]...\n"
-              "       kern-fetch verify PUBFILE MANIFEST SIG | field MANIFEST KEY | sha512 FILE\n", stderr);
+              "       kern-fetch verify PUBFILE MANIFEST SIG | field MANIFEST KEY | sha512 FILE | features\n", stderr);
     return rc;
 }

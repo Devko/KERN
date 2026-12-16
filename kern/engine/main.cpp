@@ -33,6 +33,7 @@
 #include "../machines/werk/subwerk.hpp"
 #include "../ipc/shm.hpp"
 #include "../platform/platform.hpp"
+#include "../platform/posix/ready.hpp"
 #include "../surface/runtime.hpp"
 #include "core_load.hpp"
 #include "engine.hpp"
@@ -396,7 +397,9 @@ int main(int argc, char** argv) {
     // The DMA's period interrupt beside kern-audio on its isolated core, above every KERN thread
     // (platform.hpp): on core 0 a busy panel delayed it into clicks no xrun counter saw.
     kern::sys::tune_audio_irqs(3, 85);
-    if (!dev->start(audio_cb, &ctx)) std::fprintf(stderr, "kern-engine: audio did not start\n");
+    const bool audio_started = dev->start(audio_cb, &ctx);
+    if (!audio_started) std::fprintf(stderr, "kern-engine: audio did not start\n");
+    if (audio_started) kern::publish_process_ready();
     std::fprintf(stderr, "kern-engine: audio %s, %d Hz, %d-frame period\n", dev->name(), dev->config().rate,
                  dev->config().period);
 

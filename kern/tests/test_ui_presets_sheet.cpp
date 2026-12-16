@@ -50,6 +50,14 @@ EngineView& view() {
 }  // namespace
 
 int main() {
+    {
+        EngineView e = view();
+        e.preset_cursor = 3;
+        UCHECK(!std::strcmp(psheet::row_role(e, 2), "ACTIVE"));
+        UCHECK(!std::strcmp(psheet::row_role(e, 3), "CANDIDATE"));
+        UCHECK(!std::strcmp(psheet::row_role(e, 1), ""));
+        UCHECK(!std::strcmp(psheet::row_role(e, -1), ""));
+    }
     // The list and the filter.
     {
         EngineView& ev = view();
@@ -237,6 +245,29 @@ int main() {
         UCHECK(!psheet::quiet(ev));
         ev.preset_current = -1;                                        // nothing loaded, the cursor on 4
         UCHECK(psheet::pending(ev) == 4);
+    }
+    {
+        EngineView& ev = view();
+        ev.preset_browsing = 1;
+        ev.preset_match_available = 1;
+        ev.preset_match_db = -6.5f;
+        char text[64];
+        psheet::match_text(ev, text, sizeof text);
+        UCHECK(std::strstr(text, "-6.5"));
+        UCHECK(psheet::match_keep_enabled(ev));
+        ev.preset_match_pending = 1;
+        std::snprintf(ev.preset_candidate, sizeof ev.preset_candidate, "HEAVY");
+        psheet::match_text(ev, text, sizeof text);
+        UCHECK(std::strstr(text, "MEASURING HEAVY"));
+        UCHECK(!psheet::match_keep_enabled(ev));
+        ev.preset_match_pending = 0;
+        ev.preset_match_raw = 1;
+        psheet::match_text(ev, text, sizeof text);
+        UCHECK(std::strstr(text, "ORIGINAL GAIN"));
+        ev.preset_match_raw = ev.preset_match_available = 0;
+        ev.preset_match_unmeasured = 1;
+        psheet::match_text(ev, text, sizeof text);
+        UCHECK(std::strstr(text, "UNAVAILABLE"));
     }
     return uitest_result("test_ui_presets_sheet");
 }

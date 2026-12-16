@@ -404,8 +404,11 @@ private:
     // Where keys play and record: while armed, the Record To track (EngineView.rec_to), else the
     // selected track.
     int key_track() const {
+        return recording_ ? record_track() : selected_;
+    }
+    int record_track() const {
         const int n = view_.track_count ? view_.track_count : kBankTracks;
-        return recording_ && view_.rec_to > 0 && view_.rec_to <= n ? view_.rec_to - 1 : selected_;
+        return view_.rec_to > 0 && view_.rec_to <= n ? view_.rec_to - 1 : selected_;
     }
     // The drum rack (55): a RACK track's keys are its 16 pads, a 4 x 4 block of pads repeated over the grid
     // like 16 LEVELS (level_index), pad n playing note kRackFirstNote + n. rack_pad_ is the pad last struck:

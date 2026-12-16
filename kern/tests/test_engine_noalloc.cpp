@@ -3,6 +3,7 @@
 // kind of command (edits, undo, scenes, perform moves, save and load hand-offs) with the guard up.
 #include <cstdlib>
 #include <new>
+#include <chrono>
 
 // The replacement operators below pair malloc with free on purpose; GCC cannot see that.
 #if defined(__GNUC__) && !defined(__clang__)
@@ -98,6 +99,23 @@ int main() {
     e->build_view(*v);
     g_forbid = false;
 
+    g_forbid = true;
+    e->command(cmd(Cmd::MixReference, 0, 0, 0, 0));
+    e->command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, .1f));
+    e->command(cmd(Cmd::MixReference, 0, 0, 0, 2));
+    run_blocks(*e, 50);
+    e->command(cmd(Cmd::RecordArm, 0, 0, 0, 0));
+    e->command(cmd(Cmd::PlayFromTop));
+    for (int i = 0; i < 512; ++i) {
+        e->command(cmd(Cmd::NoteOn, 4, 0, 0, 60 + i % 12, 100));
+        e->command(cmd(Cmd::NoteOff, 4, 0, 0, 60 + i % 12));
+    }
+    const auto hint_start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100; ++i) e->build_view(*v);
+    const auto hint_end = std::chrono::steady_clock::now();
+    e->build_view(*v);
+    g_forbid = false;
+    std::printf("  full view mean with 512 recent notes: %.1f us\n", std::chrono::duration<double, std::micro>(hint_end - hint_start).count() / 100.);
     std::printf("  allocations on the audio path: %d\n", g_allocs);
     CHECK(g_allocs == 0);
     char path[600];

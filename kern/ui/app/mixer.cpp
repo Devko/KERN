@@ -819,6 +819,33 @@ public:
     // Geometry: eight columns of layout.mixer.strip_w from the left, the master column after them.
     Rect p_strip(int i) const { return {rect.x + T.mix_strip_w * float(i), rect.y, T.mix_strip_w, rect.h}; }
     Rect p_master() const { const float x = rect.x + 8 * T.mix_strip_w; return {x, rect.y, rect.r() - x, rect.h}; }
+    Rect ref_button(int i) const {
+        const Rect r = p_master();
+        return {r.x + 12, r.y + 144 + i * 56.f, r.w - 24, 48};
+    }
+    bool reference_head(float x, float y) const { const Rect r = p_master(); return r.contains(x, y) && y < r.y + T.mix_id_h; }
+    void draw_reference(Frame& f) {
+        if (!ref_panel_) return;
+        Gfx& g = f.g;
+        const Rect r = p_master();
+        g.rect(r.x + 1, r.y, r.w - 1, r.h, hex(T.bg));
+        g.legend(r.x + 16, r.y + 20, "TEMPORARY FADER REFERENCE");
+        char scope[40];
+        if (!f.m.ev.mix_ref_valid) std::snprintf(scope, sizeof scope, "NO REFERENCE CAPTURED");
+        else if (f.m.ev.mix_ref_scope == 255) std::snprintf(scope, sizeof scope, "SCOPE: BASE + SCENE");
+        else if (f.m.ev.mix_ref_scope) std::snprintf(scope, sizeof scope, "SCOPE: SCENE %d", f.m.ev.mix_ref_scope);
+        else std::snprintf(scope, sizeof scope, "SCOPE: BASE FADERS");
+        g.legend(r.x + 16, r.y + 46, scope);
+        g.legend(r.x + 16, r.y + 72, "SONG MODULATION STILL APPLIES");
+        g.legend(r.x + 16, r.y + 98, "RECALL: 50 MS / HAND TAKES OVER");
+        const char* labels[5] = {"CAPTURE REFERENCE", "RECALL SELECTED STRIP", "RECALL ALL STRIPS", "CLEAR REFERENCE", "CLOSE"};
+        for (int i = 0; i < 5; ++i) {
+            const Rect b = ref_button(i);
+            g.frame(b.x, b.y, b.w, b.h, T.rule_w, hex(T.rule));
+            g.text_cap(b.cx(), b.cy() - T.fs15 * T.cap_h * .5f, kSansSemi, T.fs15, NVG_ALIGN_CENTER,
+                       hex(T.text), labels[i]);
+        }
+    }
     Rect p_id(int i) const { const Rect s = p_strip(i); return {s.x, s.y, s.w, T.mix_id_h}; }
     // Row 1 PAN, 2 SEND A, 3 SEND B (the MIXER pages' order).
     Rect p_row(int i, int what) const {
@@ -956,6 +983,7 @@ public:
                 g.text_fit(lx + iw + U * .5f, base, rx - lx - iw - U * .5f, kSansBold, T.fs22, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE,
                            hex(T.text), tv.name);
                 g.legend(lx, base + U + 2, machine_label(tv.machine));
+                if (m.ev.mix_ref_changed >> t & 1u) g.rect(s.r() - 7, s.y + 4, 4, 12, hex(T.queue));
                 // The crossfader side and the cue (LV38, LV22; UIC2): "A" / "B" and "CUE" on the machine's line, left
                 // of the group tag.
                 if (m.ev.version >= 53) {
@@ -1118,6 +1146,7 @@ public:
             g.rect(Gfx::snap(x + 1), rect.y, T.mix_strip_w - 1, 2 * T.rule_heavy, hex(T.light, std::min(tab_k_.x, 1.f)));
         }
         draw_panel_master(f);
+        draw_reference(f);
     }
 
     // The master column: MASTER BUS, its peak and stereo meter, MASTER FX (Q1-Q8 in MASTER),
@@ -1135,7 +1164,7 @@ public:
         {
             const float base = r.y + 2 * U + T.fs22 * T.cap_h;
             g.text(lx, base, kSansBold, T.fs22, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, hex(T.text), "MASTER BUS");
-            g.legend(lx, base + U + 2, "OUT 1\xC2\xB7" "2  \xC2\xB7  STEREO");
+            g.legend(lx, base + U + 2, "FADER REFERENCE", hex(T.queue));
             const float hold = std::max(mm_[0].hold, mm_[1].hold);
             db_text(txt, sizeof txt, peak_db(hold));
             const float uw = g.measure(kLegend, T.fs_legend, "dB");
@@ -1326,6 +1355,11 @@ public:
     // follows the finger across, or like a knob up / down; a send like a knob); LEVEL with the
     // readout: the fader (the cap stays under the finger); M / S; a master cell drags like its knob.
     bool press_panel(Frame& f, Pointer& p) {
+        if (reference_head(p.x, p.y) || (ref_panel_ && p_master().contains(p.x, p.y))) {
+            drag_[p.id] = {};
+            ret_down_[p.id & 7] = -1;
+            return true;
+        }
         const int id = p.id;
         drag_[id] = {};
         const Model& m = f.m;
@@ -1370,6 +1404,14 @@ public:
         return p_master().contains(p.x, p.y);
     }
     void release_panel(Frame& f, Pointer& p) {
+        if (ref_panel_ && p_master().contains(p.x, p.y)) {
+            for (int i = 0; i < 5; ++i) if (ref_button(i).contains(p.x, p.y)) {
+                if (i == 4) ref_panel_ = false;
+                else f.act.cmd(Cmd::MixReference, f.m.ev.selected_track, 0, 0, i == 0 ? 0 : i == 1 ? 1 : i == 2 ? 2 : 3);
+            }
+            return;
+        }
+        if (reference_head(p.x, p.y)) { ref_panel_ = true; return; }
         const int rd = ret_down_[p.id & 7];
         ret_down_[p.id & 7] = -1;
         if (rd >= 0) {   // FX5: a tap on a return's line opens its type sheet
@@ -1402,6 +1444,7 @@ private:
     HandFrame hand_;
     Spring tab_x_{0, T.sp_hand}, tab_k_{0, T.sp_ui};   // the panel's ink tab on the selected channel
     RestoreRx rx_;
+    bool ref_panel_ = false;
 };
 
 }  // namespace

@@ -614,6 +614,7 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
     } else {
         put(out.title, mode_name(m));
         if (m == Mode::Master) put(out.note, "KILLS AND EFFECTS PLAY WHILE HELD (SHIFT: LATCH); HOLD AN EFFECT + Q1 / Q2: DEPTH, TIME");
+        else if (m == Mode::Matrix) put(out.note, "EDIT STEPS: TRACK ROWS, TIME COLUMNS. A TAP CHANGES NOTES; ARROWS MOVE THE STEP RANGE AND TRACK BANK");
         else if (m == Mode::Clip) put(out.note, "COLUMNS 1-2: PATTERNS (UP / DOWN: BANK); 3-8: MASTER'S KILLS, LOOPS, EFFECTS");
         else if (m == Mode::Navigate) put(out.note, "ROWS 1-4: THE CHAIN'S SLOTS; ROWS 5-6: PATTERNS (LEFT / RIGHT: BANK); HOLD NAVIGATE + PATTERN: APPEND");
         else if (drum_layout(sv, m)) put(out.note, "A COLUMN A TRACK OF THE BANK, LOW ROWS SOFTER");

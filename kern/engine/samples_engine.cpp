@@ -250,6 +250,7 @@ void Engine::sample_result(const SampleResult& r) {
         return;
     }
     sample_busy_ = false;
+    bank_->samples().preview_release_deferred(); // the storage job finished before publishing this answer
     sample_result_assign(r);
     preset_samples_send();   // one that waited for this answer
 }
@@ -404,6 +405,7 @@ void Engine::preset_samples_send() {
     if (!plays_samples(p, t) || (psample_factory_ && p.tracks[t].smap.nzones > 0)) return;   // filled meanwhile
     StorageRequest r{};
     r.op = StorageOp::SampleAssignPath;
+    r.gen = preset_sample_token_;
     r.slot = uint8_t(t);
     std::memcpy(r.preset.sample, psample_, sizeof r.preset.sample);
     if (!to_samples.push(r)) {
@@ -414,6 +416,7 @@ void Engine::preset_samples_send() {
 }
 
 void Engine::sample_result_assign(const SampleResult& r) {
+    if (r.preset && r.preset_generation != preset_sample_token_) return;
     Project& p = *live_;
     const bool audition = r.preset && audition_wait_ == int(r.track);   // SN14b: the preset's file is in: play it
     if (audition) audition_wait_ = -1;

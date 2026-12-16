@@ -149,6 +149,12 @@ bool rec_badge_text(const Model& m, RecBadgeText& o) {
         std::snprintf(o.sub, sizeof o.sub, "%s", rec_quantize_name(ev.rec_quantize));
         if (ev.rec_pass_notes) std::snprintf(o.notes, sizeof o.notes, "+%d", int(ev.rec_pass_notes));
     }
+    // Keep the destination visible even when the screen edits a different track.
+    // Count-in, Replace, Overdub and erase all resolve to this same engine target.
+    char detail[sizeof o.sub];
+    std::memcpy(detail, o.sub, sizeof detail);
+    const int target = ev.rec_track < ev.track_count ? ev.rec_track : 0;
+    std::snprintf(o.sub, sizeof o.sub, "%.12s > %02d %.12s", detail, target + 1, ev.tracks[target].name);
     return true;
 }
 

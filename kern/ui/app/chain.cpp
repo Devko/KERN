@@ -402,7 +402,7 @@ public:
         const bool jump = nx && pos_ >= 0 && next != (pos_ + 1) % std::max(1, int(m.ev.chain_len));
         const bool queued = nx && m.ev.queued_pattern != 255;
         const float w = kBlockW, h = kBlockH;
-        char slot[8], num[8];
+        char slot[8], num[16];   // enough for a full signed int, including the terminator
         pattern_label(slot, sizeof slot, p);
         std::snprintf(num, sizeof num, "%02d", i + 1);
         const char* name = m.pattern_name(p);

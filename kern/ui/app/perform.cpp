@@ -21,6 +21,7 @@
 #include "ui/app/perform_logic.hpp"
 #include "ui/app/shift_map.hpp"
 #include "personalities/step/bindings.hpp"
+#include "personalities/step/song_view.hpp"
 #include "ui/app/theme.hpp"
 #include "ui/app/vary_logic.hpp"
 #include "ui/app/touch.hpp"
@@ -1040,6 +1041,9 @@ public:
         pattern_label(slot, sizeof slot, shown_);
         g.rect(x0, r.y + 2 * U, U, U, now_c);
         std::snprintf(leg, sizeof leg, "NOW  %s", slot);
+        int pass = 0, passes = 0, after = -1;
+        const bool repeat = song_view::repeat_prediction(m.ev, pass, passes, after);
+        if (repeat) std::snprintf(leg, sizeof leg, "NOW  %s  \xC2\xB7  PASS %d/%d", slot, pass, passes);
         g.legend(x0 + 2 * U, r.y + 2 * U, leg);
         const float fk = std::clamp(fly_.x, 0.f, 1.f);   // 1: still at NEXT's place (the switch)
         const char* now_name = m.pattern_name(shown_);
@@ -1105,6 +1109,11 @@ public:
         // opens, quiet: a fact, not a decision yet (UNDO's way back wins the line).
         else if (!proj && !stop_all && set_where_line(m.ev, ub, sizeof ub))
             live_text(g, x0, data_cap, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::ink3(), ub);
+        else if (repeat) {
+            const int next_pattern = m.ev.chain[after] % kPatternSlots;
+            std::snprintf(ub, sizeof ub, "THEN %02d %.24s AFTER PASS %d", after + 1, m.pattern_name(next_pattern), passes);
+            live_text(g, x0, data_cap, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::ink3(), ub);
+        }
 
         // Countdown: the beats (or bars) left before the switch, amber; a count-in takes it in red;
         // with nothing waiting it is the bar of the cycle, quiet.
@@ -2287,7 +2296,9 @@ public:
         const float U = pn::U(), cy = rect.y + 4 * U, ch = 5 * U;
         const int nb = banks(m);
         const bool any_solo = m.any_solo();
-        g.legend(rect.x + 2 * U, rect.y + U + 2, "PAD BANK");
+        char editing[80];
+        const bool off_bank = editing_bank_text(m.ev, m.sv, editing, sizeof editing);
+        g.legend(rect.x + 2 * U, rect.y + U + 2, off_bank ? editing : "PAD BANK", off_bank ? pn::amber() : pn::ink3());
         for (int b = 0; b < nb; ++b) {
             const Rect r = box(m, b);
             const bool cur = b == m.sv.track_bank;
@@ -2405,6 +2416,12 @@ public:
     void release(Frame& f, Pointer& p) override {
         if (p.moved) return;
         const Model& m = f.m;
+        char editing[80];
+        if (panel_look() && p.y < rect.y + 4 * pn::U() && editing_bank_text(m.ev, m.sv, editing, sizeof editing)) {
+            const int d = int(m.ev.selected_track / 8) - int(m.sv.track_bank);
+            for (int i = 0; i < std::abs(d); ++i) f.act.button(d > 0 ? bank_next(m) : bank_prev(m));
+            return;
+        }
         if (m.ev.track_count + kBankTracks <= kMaxTracks && plus(m).inset(-4, -6).contains(p.x, p.y)) {
             if (pending_ < 0) { f.act.cmd(Cmd::AddBank); pending_ = banks(m); }
             return;

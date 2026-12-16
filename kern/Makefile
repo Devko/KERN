@@ -307,6 +307,8 @@ $(HOST_OUT)/kern-fetch: $(ROOT)/update/kern-fetch.c $(UPD_C) $(ROOT)/update/upda
 	    -o $@ $(ROOT)/update/kern-fetch.c $(UPD_C) $(HOST_TLS)
 test-update: update-tools
 	sh $(ROOT)/update/tests/run.sh $(HOST_OUT)
+	sh $(ROOT)/launch/tests/trial-health.sh
+	sh $(ROOT)/launch/tests/trial-minimum.sh
 
 # Tests: tests/test_<name>.cpp is one binary with its own main(). test_ui_* link the UI library
 # (and SDL3/GL); test_vsurface_* the vsurface library; everything else the engine library.

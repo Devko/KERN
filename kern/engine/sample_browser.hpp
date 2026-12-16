@@ -48,6 +48,7 @@ struct SampleResult {
     float bpm;                       // FIND BPM, and CHOP BY BEATS: the tempo used
     float conf;                      // FIND BPM: how clear the pulse was, 0..1
     float peak_db;                   // NORMALISE: the peak it found, dBFS
+    uint32_t preset_generation;      // reject a cancelled/superseded preset's delayed sample assignment
 };
 
 // Reads `root`/`rel` into `out` (gen not touched). False when the folder cannot be opened.

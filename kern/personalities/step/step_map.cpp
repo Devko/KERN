@@ -925,7 +925,17 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         }
         switch (assign_peek_) {
         case Assign::Mute: case Assign::Solo: assign_flip(t); break;
-        case Assign::RecArm: send(Cmd::SelectTrack, t); selected_ = t; break;   // record target = selected (MVP)
+        case Assign::RecArm:
+            // Explicit arming moves a fixed destination too. Ordinary Track Select
+            // leaves it pinned; FOLLOW remains FOLLOW.
+            send(Cmd::SelectTrack, t);
+            selected_ = t;
+            if (view_.rec_to) {
+                send(Cmd::SetRecordTo, 0, 0, 0, t);
+                view_.rec_to = uint8_t(t + 1);
+            }
+            view_.rec_track = uint8_t(t);
+            break;
         case Assign::ClipStop: clipstop_[t] = !clipstop_[t]; send(Cmd::ClipStop, t, 0, 0, clipstop_[t]); break;
         }
         break;

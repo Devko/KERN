@@ -12,6 +12,13 @@
 
 namespace kern::ui {
 
+inline bool editing_bank_text(const EngineView& ev, const SurfaceView& sv, char* out, size_t cap) {
+    if (ev.selected_track >= ev.track_count || ev.selected_track / 8 == sv.track_bank) return false;
+    std::snprintf(out, cap, "EDITING %02d %.12s / BANK %d / TAP TO REVEAL", ev.selected_track + 1,
+                  ev.tracks[ev.selected_track].name, ev.selected_track / 8 + 1);
+    return true;
+}
+
 // ---------------------------------------------------------------- D1: the next project
 
 // A project load waits for the launch line (EngineView.proj_queued 1..3).

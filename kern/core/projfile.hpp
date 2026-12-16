@@ -35,6 +35,8 @@
 // A reader skips chunks it does not know and the unread tail of chunks it does, so a newer file
 // opens in an older build with what that build understands; new data goes in new chunks or on
 // the end of a chunk. Only the active tracks (track_count) and non-empty data are written.
+// Storage adds RVID (u64 saved revision) on named saves, and ASV1 ownership/generation/checksum
+// on autosaves (engine/recovery.hpp). These optional chunks do not change musical project data.
 //
 // The file functions do I/O: call them from the storage thread only, never the audio thread.
 #pragma once

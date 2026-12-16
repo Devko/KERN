@@ -27,6 +27,16 @@ constexpr int kNameMax = kPresetNameLen - 1;   // 17 characters
 
 inline bool has_view(const EngineView& ev) { return ev.version >= 18; }
 inline bool open(const EngineView& ev) { return has_view(ev) && ev.preset_browsing; }
+inline bool match_keep_enabled(const EngineView& ev) {
+    return open(ev) && ev.preset_match_available && !ev.preset_match_pending;
+}
+inline void match_text(const EngineView& ev, char* out, size_t n) {
+    if (ev.preset_match_pending) std::snprintf(out, n, "MEASURING %.17s", ev.preset_candidate);
+    else if (ev.preset_match_raw) std::snprintf(out, n, "RAW - ORIGINAL GAIN");
+    else if (ev.preset_match_available) std::snprintf(out, n, "MATCH %+.1f dB", double(ev.preset_match_db));
+    else if (ev.preset_match_unmeasured) std::snprintf(out, n, "RAW - MEASUREMENT UNAVAILABLE");
+    else std::snprintf(out, n, "MATCH ON - CHOOSE A SOUND");
+}
 inline bool reading(const EngineView& ev) { return has_view(ev) && ev.preset_machine == 255; }
 inline bool ready(const EngineView& ev) { return has_view(ev) && ev.preset_machine != 255; }
 inline int count(const EngineView& ev) { return ready(ev) ? std::min<int>(ev.preset_count, kPresetListMax) : 0; }
@@ -51,6 +61,10 @@ inline bool quiet(const EngineView& ev) { return ev.version >= 22 && open(ev) &&
 inline int pending(const EngineView& ev) {
     const int c = cursor(ev);
     return c >= 0 && c != current(ev) ? c : -1;
+}
+inline const char* row_role(const EngineView& ev, int row) {
+    if (!valid(ev, row)) return "";
+    return row == current(ev) ? "ACTIVE" : row == pending(ev) ? "CANDIDATE" : "";
 }
 inline int category_of(const EngineView& ev, int i) {
     if (!valid(ev, i)) return kAll;

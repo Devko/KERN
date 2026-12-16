@@ -28,6 +28,7 @@
 #include "export.hpp"
 #include "fx_user_store.hpp"
 #include "preset_store.hpp"
+#include "preset_preview_data.hpp"
 #include "render_pool.hpp"
 #include "sample_browser.hpp"
 #include "spectrum.hpp"
@@ -335,6 +336,9 @@ public:
     // wait behind, a project's save or load.
     SpscRing<StorageRequest, 8> to_presets;
     SpscRing<StorageResult, 8> from_presets;
+    SpscRing<PreviewRequest, 4> to_preview;
+    SpscRing<PreviewResult, 4> from_preview;
+    std::atomic<uint32_t> preview_wanted_token{0};
     // SAMPLER samples (15 SP6, storage_samples.cpp / samples_engine.cpp): the folder being browsed,
     // written by the storage thread; requests and the zones an assign loaded, on rings of their own.
     Seqlock<SampleListData> sample_list;
@@ -475,6 +479,7 @@ public:
     // ProjectReadNotes): says so in a toast. A load while running says it with its result.
     void missing_machines_toast(int tracks, const char* key);
     void missing_samples_toast(int samples, const char* name);   // 15 SP5: "MISSING <file>"
+    void recovery_warning();   // startup fallback or failed exit save; before audio starts
     const char* project_name() const { return proj_name_; }
     bool project_dirty() const { return dirty_forced_ || edit_seq_ != saved_seq_; }
     bool switching() const { return switch_state_ != 0; }
@@ -541,6 +546,18 @@ private:
     // workflow pass: what a knob edits, quantized mutes, tap tempo, count-in, scene capture
     float* edit_slot(int t, int param, int* scene_out = nullptr);
     void mix_edit(int t, int param, float v, bool absolute);
+    void mix_reference_command(const Command& c);
+    void mix_reference_tick(int frames);
+    void mix_reference_view(EngineView& v);
+    void mix_reference_clear() { mix_ref_count_ = 0; mix_ref_ramping_ = 0; }
+    bool mix_reference_scope(int t);
+    float mix_reference_value(int t, int field);
+    static constexpr int kMixRefFields = 6;
+    float mix_ref_[kMaxTracks][kMixRefFields] = {}, mix_ref_from_[kMaxTracks][kMixRefFields] = {};
+    int8_t mix_ref_scope_[kMaxTracks][kMixRefFields] = {};
+    int mix_ref_left_[kMaxTracks] = {};
+    int mix_ref_count_ = 0, mix_ref_frames_ = 1, mix_ref_kit_ = 0;
+    uint64_t mix_ref_ramping_ = 0;
     void queue_flip(bool solo, int t, bool on, int grid);
     void apply_pending(bool all);
     void clear_mutes(bool solo, int lq);         // DELETE + MUTE / SOLO: one command, one toast
@@ -619,6 +636,15 @@ private:
     // SN14b: a preset load or pick plays one note at the track's NOTE when the track is not playing its
     // pattern (rig AUDITION); after a sample request, when the file is in (sample_result_assign).
     void preset_audition(int t);
+    void preset_preview_capture(PreviewSound& out, int track);
+    void preset_preview_begin(int track);
+    bool preset_preview_request(int track, const Track& candidate, const Preset& preset, int index,
+                                int machine = -1, int factory = 0);
+    bool preset_preview_enqueue();
+    void preset_preview_poll();
+    void preset_preview_command(const Command& c);
+    void preset_preview_output(int frames);
+    void preset_preview_clear();
     void preset_samples_send();
     void sample_poll();                           // every block: the list's new copy
     void preset_poll();                           // the list's copy; a scan when the machine changes
@@ -874,6 +900,13 @@ private:
     void retro_note_off(int t, uint8_t note);
     void retro_clear() { retro_n_ = 0; }
     void retro_capture();
+    struct RetroWindow {
+        double now = 0, top = 0, from = 0;
+        int first = 0, last = -1, n = 0, b0 = 0, last_bar = 0, bars = 0;
+    };
+    RetroWindow retro_window() const;
+    void retro_track_window(const RetroWindow& w, int t, int& bars, int& start, int& need) const;
+    void build_capture_hint(EngineView& v);
     // performance capture (LV34, engine/capture.cpp): lanes for macros, MASTER and the PERF FX.
     void capture_command(const Command& c);      // ClearLocks, ClearMotion, SetMotionRes, LaneTouch
     bool lane_turn(int lane, float v, bool absolute);   // a recording pass: the move is the lane's
@@ -1197,6 +1230,7 @@ private:
     char proj_name_[kProjectNameLen] = {};
     char staged_name_[kProjectNameLen] = {};      // ProjectName chunks, for ProjectSaveAs
     uint32_t edit_seq_ = 0, saved_seq_ = 0, save_seq_ = 0;
+    uint32_t autosave_seq_ = 0;                   // only a successful matching acknowledgment clears edits
     StorageRequest snap_req_{};                   // the request a running snapshot ends with
     int snap_stage_ = -1;                         // next stage to copy; -1: none running
     uint8_t snap_kind_ = 0;
@@ -1303,6 +1337,7 @@ private:
     bool sample_scanned_ = false;                 // the first list was asked for
     int8_t psample_track_ = -1;                   // a preset's samples waiting for sample_busy_, -1 none
     bool psample_factory_ = false;                // ... from a factory preset (only onto a track with none)
+    uint32_t preset_sample_token_ = 0;
     char psample_[kSamplePathLen] = {};
     uint16_t ppad_has_ = 0;                       // a RACK preset's pad values (55 section 5): bit n = pad n, waiting for its zone
     PadVoice ppad_[kRackPads] = {};
@@ -1327,6 +1362,16 @@ private:
     char preset_staged_[kPresetNameLen] = {};     // PresetName chunks, for PresetSave / PresetRename
     char preset_old_[kPresetNameLen] = {};        // a rename in flight: the name tracks played it under
     uint32_t preset_seq_ = 0;
+    PreviewSound preview_reference_{};
+    uint8_t preview_sample_slot_[kSampleZones]{};
+    uint32_t preview_sample_serial_[kSampleZones]{};
+    Preset preview_preset_{};
+    Track preview_candidate_{};
+    uint32_t preview_token_ = 0, preview_edit_seq_ = 0;
+    int preview_index_ = -1, preview_machine_ = -1, preview_factory_ = 0;
+    int preview_track_ = -1, preview_gain_track_ = -1;
+    bool preview_pending_ = false, preview_loading_ = false, preview_raw_ = false, preview_available_ = false, preview_failed_ = false, preview_queued_ = false;
+    float preview_db_ = 0, preview_gain_ = 1, preview_target_ = 1;
     Preset* pv_preset_ = nullptr;                 // the view's current entry as a preset (heap, init)
     int pv_index_ = -2;                           // its list index (-2: none built yet)
     uint32_t pv_gen_ = 0;

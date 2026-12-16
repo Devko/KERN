@@ -5,6 +5,7 @@
 // playing slot's repeats, the held slot.
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include "core/song.hpp"
 #include "personalities/step/song_view.hpp"
 
@@ -164,11 +165,41 @@ void test_slots() {
 
 }  // namespace
 
+void test_repeat_prediction() {
+    EngineView* v = new EngineView{};
+    v->version = kViewVersion;
+    v->playing = v->chain_on = 1;
+    v->chain_len = 2;
+    v->chain_pos = 0;
+    v->section[0].repeats = 3;
+    v->chain_rep_left = 2;
+    v->queued_pattern = 255;
+    int play = 0, of = 0, next = -1;
+    CHECK(sv::repeat_prediction(*v, play, of, next) && play == 1 && of == 3 && next == 1);
+    v->chain_rep_left = 0;
+    CHECK(sv::repeat_prediction(*v, play, of, next) && play == 3 && next == 1);
+    for (uint8_t flags : {kSongFlagHold, kSongFlagNext, kSongFlagBack, kSongFlagTaking}) {
+        v->song_flags = flags;
+        CHECK(!sv::repeat_prediction(*v, play, of, next));
+    }
+    v->song_flags = 0;
+    v->queued_pattern = 1;
+    CHECK(!sv::repeat_prediction(*v, play, of, next));
+    v->queued_pattern = 255;
+    v->proj_queued = 1;
+    CHECK(!sv::repeat_prediction(*v, play, of, next));
+    v->proj_queued = 0;
+    v->stop_all_pending = 1;
+    CHECK(!sv::repeat_prediction(*v, play, of, next));
+    delete v;
+}
+
 int main() {
     test_fields_mirror_core();
     test_tokens();
     test_kits();
     test_slots();
+    test_repeat_prediction();
     std::printf("test_surface_song_view: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

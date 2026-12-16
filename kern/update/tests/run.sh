@@ -23,12 +23,20 @@ PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); }
 bad() { FAILS=$((FAILS + 1)); echo "FAIL: $*"; }
 check() { if eval "$2"; then ok; else bad "$1"; fi; }   # name, condition
+wait_for() {   # bounded polling, up to 15 s, for asynchronous launcher transitions
+	tries=0
+	until eval "$1"; do
+		tries=$((tries + 1)); [ "$tries" -lt 150 ] || return 1
+		sleep 0.1
+	done
+}
 state() { sed -n 's/^state=//p' "$1/KERN-DATA/update/state" 2>/dev/null; }
 msg() { sed -n 's/^msg=//p' "$1/KERN-DATA/update/state" 2>/dev/null; }
 
 [ -x "$SIGN" ] && [ -x "$FETCH" ] || { echo "run make update-tools first ($BIN)"; exit 1; }
-TLS=0
-"$FETCH" get https://localhost:1/x "$T/x" --timeout 1 2>&1 | grep -q "no TLS" || TLS=1
+TLS=$("$FETCH" features | sed -n 's/^tls=//p')
+case "$TLS" in 0|1) ;; *) echo "kern-fetch features failed"; exit 1 ;; esac
+check "compiled TLS capability is explicit" 'sh "$HERE/features.sh" "$FETCH" "tls=$TLS"'
 
 # ---------------------------------------------------------------- keys, signatures, the manifest
 
@@ -421,11 +429,14 @@ mklaunch_card() {   # DIR LABEL(what the engine stubs write)
 	cat > "$d/KERN/bin/kern-engine" << EOS
 #!/bin/sh
 echo "engine $2" >> "$d/KERN-DATA/ran"
+echo \$\$ > "\$KERN_READY_FILE"
 [ "$2" = build-1 ] && [ -f "$d/KERN-DATA/exit11" ] && { rm -f "$d/KERN-DATA/exit11"; sleep 2; exit 11; }
 sleep 60
 EOS
-	cat > "$d/KERN/bin/kern-ui" << EOS
+	cat > "$d/KERN/bin/kern-ui" << 'EOS'
 #!/bin/sh
+while [ ! -s "$KERN_ENGINE_READY_FILE" ]; do sleep 0.05; done
+echo "$$ $(cat "$KERN_ENGINE_READY_FILE")" > "$KERN_READY_FILE"
 sleep 60
 EOS
 	chmod +x "$d/KERN/bin/kern-engine" "$d/KERN/bin/kern-ui" "$d/KERN/bin/kern-launch"
@@ -433,7 +444,7 @@ EOS
 }
 stop_launch() {   # DIR
 	k=$(cat "$1/run/kern-launch.pid" 2>/dev/null)
-	[ -z "$k" ] || { kill -TERM "$k" 2>/dev/null; sleep 1; }
+	[ -z "$k" ] || { kill -TERM "$k" 2>/dev/null; wait_for '! kill -0 "$k" 2>/dev/null' || true; }
 	pkill -f "$1/KERN/bin" 2>/dev/null; true
 }
 if command -v pkill > /dev/null; then
@@ -449,7 +460,7 @@ if command -v pkill > /dev/null; then
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/update/apply"; : > "$L/KERN-DATA/exit11"
 	rm -f "$L/KERN-DATA/exit11"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 8
+	wait_for '[ "$(state "$L")" = APPLIED ]' || true
 	check "launch: a requested swap happens at start and build 2 runs" '[ "$(cat "$L/KERN/bin/label")" = build-2 ] && grep -q "engine build-2" "$L/KERN-DATA/ran" && ! grep -q "engine build-1" "$L/KERN-DATA/ran" && [ -d "$L"/KERN.old-* ]'
 	check "launch: the trial ends after the confirm time (state APPLIED)" '[ "$(state "$L")" = APPLIED ] && [ ! -f "$L/KERN-DATA/update/trial" ]'
 	stop_launch "$L"
@@ -459,9 +470,9 @@ if command -v pkill > /dev/null; then
 	cp -a "$T/b2/KERN" "$L/KERN.new"
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/exit11"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 1
+	wait_for 'grep -q "engine build-1" "$L/KERN-DATA/ran" 2>/dev/null' || true
 	: > "$L/KERN-DATA/update/apply"   # what kern-update apply writes; the engine then exits 11
-	sleep 9
+	wait_for 'grep -q "engine build-2" "$L/KERN-DATA/ran" 2>/dev/null' || true
 	check "launch: engine exit 11 restarts kern-launch, which swaps" '[ "$(cat "$L/KERN/bin/label")" = build-2 ] && grep -q "engine build-2" "$L/KERN-DATA/ran"'
 	stop_launch "$L"
 	# A build 2 whose kern-launch cannot even start would be caught by validate_tree (sh -n); one that crashes
@@ -471,10 +482,10 @@ if command -v pkill > /dev/null; then
 	cp -a "$T/b2/KERN" "$L/KERN.new"; printf '#!/bin/sh\nexit 1\n' > "$L/KERN.new/bin/kern-engine"
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/update/apply"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 6
+	wait_for 'grep -q "giving up" "$L/KERN-DATA/logs/kern.log" 2>/dev/null && ! pgrep -f "$L/KERN/bin/kern-launch" > /dev/null' || true
 	check "launch: a new build whose engine keeps failing ends the session (crash loop guard)" '! pgrep -f "$L/KERN/bin/kern-launch" > /dev/null'
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch2.out" 2>&1 &)
-	sleep 5
+	wait_for '[ "$(state "$L")" = ROLLED_BACK ]' || true
 	check "launch: the next start goes back to the old build" '[ "$(cat "$L/KERN/bin/label")" = build-1 ] && [ "$(state "$L")" = ROLLED_BACK ]'
 	stop_launch "$L"
 else
