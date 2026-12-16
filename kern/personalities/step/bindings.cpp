@@ -35,7 +35,7 @@ constexpr Binding kTable[] = {
     {C::Play, C::Play, T::Press, D::Shift, kAllModes, Act::PlayFromTop, true, "play from top"},
     {C::Stop, C::Stop, T::Press, D::None, kAllModes, Act::Stop, true, "stop; again while stopped: panic"},
     {C::Stop, C::Stop, T::Press, D::Shift, kAllModes, Act::StopReset, true, "stop, notes off, to top"},
-    {C::Rec, C::Rec, T::Press, D::None, kAllModes, Act::Record, true, "REC: replace a cycle, then add; again: out"},
+    {C::Rec, C::Rec, T::Press, D::None, kAllModes, Act::Record, true, "REC: overdub by default; press again to stop"},
     {C::Rec, C::Rec, T::Press, D::Shift, kAllModes, Act::CountIn, true, "record settings: quantize, count-in, overdub, record to, length"},
     {C::Rec, C::Rec, T::Press, D::Delete, kAllModes, Act::ClearMoves, true, "clear recorded moves: track locks, or MASTER / PERFORM lanes"},
     {C::Rec, C::Rec, T::Press, D::Copy, kAllModes, Act::Capture, true, "CAPTURE: the notes just played (REC off) into the pattern"},

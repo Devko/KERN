@@ -759,9 +759,8 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
     case Act::Panic: panic_latches(now); send(Cmd::Panic); break;   // SHIFT + STOP ALL: plays on (LV33)
     case Act::Record:
     case Act::Overdub:
-        // REC replaces the selected track for one cycle, then adds; OVERDUB adds. While recording,
-        // REC always punches out (it may already have turned into adding: a second REC never starts
-        // clearing again); OVERDUB turns replacing into adding, or punches out.
+        // REC uses the chosen mode and punches out on the next press. The OVERDUB action can
+        // switch a running replace pass into overdub.
         if (recording_ && (b.act == Act::Record || rec_mode_ != 1)) {
             recording_ = false;
             rec_mode_ = 0;

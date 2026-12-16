@@ -571,6 +571,15 @@ struct Panel {
         sync();
     }
     void tap(Control c) { ev(c, EventKind::Press); ev(c, EventKind::Release, 0); }
+    void select_record_mode(bool overdub) {
+        ev(Control::Shift, EventKind::Press);
+        tap(Control::Rec);
+        ev(Control::Shift, EventKind::Release, 0);
+        ev(qlink(2), EventKind::Turn, overdub ? 2 : -2);
+        ev(Control::Shift, EventKind::Press);
+        tap(Control::Rec);
+        ev(Control::Shift, EventKind::Release, 0);
+    }
     const Command* last(Cmd t) const {
         for (auto it = sent.rbegin(); it != sent.rend(); ++it)
             if (it->type == t) return &*it;
@@ -598,6 +607,7 @@ void test_panel_record_destination() {
         CHECK(p.r.v->selected_track == 1 && p.r.v->rec_track == 1);
         CHECK(p.r.v->rec_to == (pinned ? 2 : 0));
         // A blank REPLACE pass empties only the destination indicated by the arm row.
+        p.select_record_mode(false);
         for (int t = 0; t < 3; ++t) p.r.send(cmd(Cmd::ToggleStep, t, 0));
         p.tap(Control::Play);
         p.tap(Control::Rec);
@@ -620,15 +630,7 @@ void test_panel_arm_across_bank() {
         p.tap(Control::RecArm);
         p.tap(track_assign(1));
         CHECK(p.r.v->track_count >= 16 && p.r.v->rec_track == 9 && p.r.v->rec_to == 10);
-        if (overdub) {
-            p.ev(Control::Shift, EventKind::Press);
-            p.tap(Control::Rec);
-            p.ev(Control::Shift, EventKind::Release, 0);
-            p.ev(qlink(2), EventKind::Turn, 2);
-            p.ev(Control::Shift, EventKind::Press);
-            p.tap(Control::Rec);
-            p.ev(Control::Shift, EventKind::Release, 0);
-        }
+        p.select_record_mode(overdub);
         for (int t : {0, 9, 10}) p.r.send(cmd(Cmd::ToggleStep, t, 0));
         p.tap(Control::Play);
         p.tap(Control::Rec);
@@ -669,22 +671,21 @@ void test_assign_row_feedback() {
 
 void test_panel() {
     Panel p;
+    p.r.send(cmd(Cmd::SetStep, 0, 3, 0, 1));
+    p.tap(Control::Play);
     p.tap(Control::Rec);
-    CHECK(p.last(Cmd::RecordArm) && p.last(Cmd::RecordArm)->a == 1 && p.last(Cmd::RecordArm)->b == 1);
-    CHECK(p.r.v->rec_mode == 1);
+    CHECK(p.last(Cmd::RecordArm) && p.last(Cmd::RecordArm)->a == 1 && p.last(Cmd::RecordArm)->b == 0);
+    CHECK(p.map.rec_overdub() && p.r.v->rec_mode == 2);
+    p.r.to(p.r.e->frame() + uint64_t(5 * kStep));
+    CHECK(p.r.step(0, 3).trig());
     p.tap(Control::Rec);                           // REC while recording: always out
     CHECK(p.last(Cmd::RecordArm)->a == 0 && p.r.v->rec_mode == 0 && !p.r.v->recording);
-    // No OVERDUB button [V:S18]: overdub is a record setting, SHIFT + REC Q3 (as the Force's).
-    p.ev(Control::Shift, EventKind::Press);
+    p.tap(Control::Stop);
+    // REPLACE is an explicit choice on the record settings page (SHIFT + REC, Q3).
+    p.select_record_mode(false);
+    CHECK(!p.map.rec_overdub());
     p.tap(Control::Rec);
-    p.ev(Control::Shift, EventKind::Release, 0);
-    p.ev(qlink(2), EventKind::Turn, 2);
-    CHECK(p.map.rec_overdub());
-    p.ev(Control::Shift, EventKind::Press);
-    p.tap(Control::Rec);
-    p.ev(Control::Shift, EventKind::Release, 0);
-    p.tap(Control::Rec);
-    CHECK(p.last(Cmd::RecordArm)->a == 1 && p.last(Cmd::RecordArm)->b == 0 && p.r.v->rec_mode == 2);
+    CHECK(p.last(Cmd::RecordArm)->a == 1 && p.last(Cmd::RecordArm)->b == 1 && p.r.v->rec_mode == 1);
     p.tap(Control::Rec);
     CHECK(p.r.v->rec_mode == 0);
 
@@ -694,6 +695,7 @@ void test_panel() {
     p.ev(Control::Shift, EventKind::Release, 0);
     CHECK(p.map.knob_page() == step::KnobPage::Record);
     CHECK(p.r.v->rec_mode == 0);
+    p.ev(qlink(2), EventKind::Turn, 2);
     p.ev(qlink(0), EventKind::Turn, -2);
     CHECK(p.r.v->rec_quantize == 0);
     p.ev(qlink(0), EventKind::Turn, 4);

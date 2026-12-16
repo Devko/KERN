@@ -382,7 +382,7 @@ private:
     static constexpr uint64_t kNewTapNs = 400 * kMs;   // shorter: a tap, NEW as before
     bool bars_page_ = false;                  // ... by SHIFT + STEP SEQ: Q5 is BARS, not PRESSURE (WM14)
     float bars_acc_ = 0.f;                    // BARS: one choice per two detents
-    bool rec_overdub_ = false;                // record setting (SHIFT + REC, Q3): REC adds, never replaces
+    bool rec_overdub_ = true;                 // SHIFT + REC, Q3: choose REPLACE explicitly
     bool edit_held_ = false, edit_used_ = false;   // EDIT: tap toggles the editor, hold + target = settings
     uint64_t edit_t_ = 0;
     bool knobs_held_ = false;                 // KNOBS held: touch Q-Link n = bank n

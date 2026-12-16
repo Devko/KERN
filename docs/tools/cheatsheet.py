@@ -267,7 +267,7 @@ def page_panel():
     B(L1, y, 'STOP ALL', [(None, 'tracks stop at the line; again: cancel'), ('SHIFT', 'PANIC, keeps playing')],
       ['STOPALL|press|-|all', 'STOPALL|press|SHIFT|all'], '#c0262d')
     y += bh + gap
-    B(L0, y, 'REC', [(None, 'replace a cycle, then add; again: out'), ('SHIFT', 'record settings'),
+    B(L0, y, 'REC', [(None, 'overdub by default; again: stop'), ('SHIFT', 'record settings'),
                      ('DELETE', 'clear recorded moves')],
       ['REC|press|-|all', 'REC|press|SHIFT|all', 'REC|press|DELETE|all'], '#c0262d')
     B(L1, y, 'STOP', [(None, 'stop; stopped: PANIC, to the top'), ('SHIFT', 'stop, panic, to the top')],
