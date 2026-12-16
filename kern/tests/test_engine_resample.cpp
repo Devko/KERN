@@ -17,6 +17,7 @@
 
 #include "engine/resample.hpp"
 #include "engine/storage.hpp"
+#include "core/mastering.hpp"
 #include "engine_check.hpp"
 
 namespace {
@@ -216,6 +217,17 @@ void test_track_tap() {
     delete e;
 }
 
+Engine* make_monitor_engine() {
+    auto* e = new Engine;
+    e->init(44100.f);
+    auto* p = new Project;
+    project_init(*p);
+    p->mastering[kMgMono] = 0; // isolate the monitor's stereo balance from the master's mono bass
+    e->set_project(*p);
+    delete p;
+    return e;
+}
+
 // INPUT, LEVEL, into a track that takes no samples: the take starts at the first frame over
 // -36 dBFS, holds the input as it came, and is saved as a file only. Without an input INPUT is
 // refused; a dropped take leaves nothing on the card.
@@ -224,7 +236,7 @@ void test_input_level_and_drop() {
     CHECK(mkdtemp(dir) != nullptr);
     Storage st;
     st.init(dir);
-    Engine* e = make_engine(false);
+    Engine* e = make_monitor_engine();
     static EngineView v;
     e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleSource, kResampleInput));
     e->command(cmd(Cmd::Resample, 0, 0, 0, 1));
@@ -239,6 +251,9 @@ void test_input_level_and_drop() {
         loud[2 * i + 1] = i < 20 ? -0.001f : 0.25f;
     }
     play(*e, st, 2, nullptr, quiet);
+    e->command(cmd(Cmd::InputMonitor, 0, 0, kInputMonitorEnabled, 0, 0, 1.f));
+    e->command(cmd(Cmd::InputMonitor, 0, 0, kInputMonitorPan, 0, 0, 0.f));
+    // The raw take must stay stereo and bit exact even while the monitor is panned and attenuated.
     e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleLevelStart));
     e->command(cmd(Cmd::Resample, 0, 0, 0, 1));
     play(*e, st, 10, nullptr, quiet);
@@ -284,6 +299,26 @@ void test_input_level_and_drop() {
     e->build_view(v);
     CHECK(v.rs_state == 0 && std::strstr(v.toast, "cancelled") != nullptr);
     CHECK(e->take().state.load() == JamRing::Idle);
+
+    // The MASTER tap includes the monitor exactly as heard, after pan and gain.
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleSource, kResampleMaster));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleNow));
+    e->command(cmd(Cmd::Resample, 0, 0, 0, 1));
+    std::vector<float> heard;
+    play(*e, st, 30, &heard, loud);
+    e->command(cmd(Cmd::Resample, 0, 0, 0, 0));
+    settle(*e, st, v);
+    char name[32];
+    std::snprintf(name, sizeof name, "rs-%03u.wav", unsigned(v.rs_number));
+    take_path(path, sizeof path, dir, name);
+    const Wav master = read_take(path);
+    CHECK(master.ok && master.s == heard);
+    float left = 0.f, right = 0.f;
+    for (size_t i = 0; i < heard.size(); i += 2) {
+        left = std::max(left, std::fabs(heard[i]));
+        right = std::max(right, std::fabs(heard[i + 1]));
+    }
+    CHECK(left > .02f && right < .001f);
     delete e;
 }
 
@@ -315,12 +350,83 @@ void test_no_folder() {
     delete e;
 }
 
+void test_input_monitor() {
+    Engine* e = make_monitor_engine();
+    static EngineView v;
+    float input[2 * Engine::kBlock], out[2 * Engine::kBlock];
+    for (int i = 0; i < Engine::kBlock; ++i)
+        input[2 * i] = input[2 * i + 1] = 0.4f * std::sin(6.2831853f * i / Engine::kBlock);
+    const auto set = [&](int field, float value) {
+        e->command(cmd(Cmd::InputMonitor, 0, 0, field, 0, 0, value));
+    };
+    const auto render = [&](const float* in, int n) {
+        for (int i = 0; i < n; ++i) {
+            e->set_input(in);
+            g_forbid = true;
+            e->render(out, Engine::kBlock);
+            g_forbid = false;
+        }
+    };
+    const auto peak = [&](int channel) {
+        float p = 0.f;
+        for (int i = channel; i < 2 * Engine::kBlock; i += 2) p = std::max(p, std::fabs(out[i]));
+        return p;
+    };
+
+    set(kInputMonitorEnabled, 1.f); // explicit activation requires a device input block
+    render(input, 16);
+    e->build_view(v);
+    CHECK(v.rs_input && v.rs_in_peak > .39f && !v.input_monitor_enabled);
+    CHECK(peak(0) == 0.f && peak(1) == 0.f);
+
+    set(kInputMonitorEnabled, 1.f);
+    set(kInputMonitorPan, 0.f);
+    render(input, 64);
+    CHECK(peak(0) > .05f && peak(1) < .001f);
+    const float quiet = peak(0);
+    set(kInputMonitorLevel, .8f);
+    render(input, 64);
+    CHECK(peak(0) > 2.f * quiet);
+    set(kInputMonitorPan, 1.f);
+    render(input, 64);
+    CHECK(peak(1) > .1f && peak(0) < .001f);
+    CHECK(!e->project_dirty());
+
+    // Only the delay tail can sound after mute and after the raw input disappears.
+    set(kInputMonitorSendA, 1.f);
+    render(input, 50);
+    set(kInputMonitorEnabled, 0.f);
+    float echo = 0.f;
+    for (int i = 0; i < 1300; ++i) {
+        render(nullptr, 1);
+        if (i > 12) echo = std::max(echo, std::max(peak(0), peak(1)));
+    }
+    CHECK(echo > .01f);
+    e->build_view(v);
+    CHECK(!v.input_monitor_enabled && v.input_monitor_send[0] == 1.f);
+    CHECK(v.input_monitor_level == .8f && v.input_monitor_pan == 1.f);
+
+    set(kInputMonitorEnabled, 1.f);
+    e->command(cmd(Cmd::Stop));
+    e->command(cmd(Cmd::Panic)); // SHIFT + STOP ALL keeps the monitor live
+    render(input, 64);
+    e->build_view(v);
+    CHECK(v.input_monitor_enabled && peak(1) > .1f);
+    e->command(cmd(Cmd::Stop, 0, 0, 0, 1)); // STOP twice
+    render(input, 64);
+    e->build_view(v);
+    CHECK(!v.input_monitor_enabled && peak(0) < .001f && peak(1) < .001f);
+    CHECK(v.input_monitor_send[0] == 1.f && v.input_monitor_level == .8f);
+    delete e;
+}
+
 }  // namespace
 
 int main() {
     test_master_bar();
     test_track_tap();
     test_input_level_and_drop();
+    test_input_monitor();
     test_no_folder();
     CHECK(g_allocs == 0);
     std::printf("allocations on the audio path: %d\n", g_allocs);

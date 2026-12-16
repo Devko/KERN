@@ -317,6 +317,7 @@ void Storage::refresh_recovery_baseline() {
             return;
         }
     }
+    load_earlier(*scratch_, path, nullptr, &recovery_baseline_);
 }
 
 bool Storage::write_autosave(const Project& p, bool dirty) {
@@ -392,7 +393,6 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     bool loaded = false, dirty = false;
     bool recovery_warning = exit_save_failed_;
     uint32_t t = 0;
-    char path[512];
     if (!have_session_ || factory) {
         cur_[0] = 0;
         recovery_ = false;
@@ -400,13 +400,6 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
         recovery_baseline_ = 0;
     } else {
         refresh_recovery_baseline();
-        if (cur_[0]) project_path(cur_, path, sizeof path);
-        int64_t proj_mt = -1;
-        const bool proj_exists = cur_[0] && (stat_file(path, &proj_mt, nullptr) || ([&] {
-                                     char bak[520];
-                                     std::snprintf(bak, sizeof bak, "%s.bak", path);
-                                     return stat_file(bak, &proj_mt, nullptr);
-                                 })());
         // A snapshot is authoritative for its own identity/generation/dirty bit. In particular,
         // the first complete write is recoverable even if session.cfg still says dirty=0/count=0.
         uint32_t auto_time = 0;
@@ -422,7 +415,7 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
             recovery_time_ = auto_time;
         }
         if (dirty_ && !matching) recovery_warning = true;
-        if (!loaded && !factory && proj_exists) loaded = load_project(p, cur_, t);
+        if (!loaded && cur_[0]) loaded = load_project(p, cur_, t);
         if (!loaded) cur_[0] = 0;   // never put factory data under an unreadable saved project's name
         // Preserve an unanswered offer only when its checksum and ownership still match.
         char rp[512];
@@ -451,6 +444,7 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     e.set_project_name(cur_, dirty);
     if (loaded) e.missing_samples_toast(missing_samples_, missing_sample_);
     if (loaded && notes_.missing_tracks > 0) e.missing_machines_toast(notes_.missing_tracks, notes_.missing_key);
+    if (loaded && !dirty && load_fallback_) e.earlier_save_warning(load_fallback_);
     if (recovery_warning) e.recovery_warning();
     exit_save_failed_ = false;
     dirty_ = dirty;
@@ -522,12 +516,67 @@ bool Storage::index_name(int index, uint32_t gen, char* out) const {
 bool Storage::load_project(Project& p, const char* name, uint32_t& time) {
     char path[512];
     if (!project_path(name, path, sizeof path)) return false;
+    load_fallback_ = 0;
     bool from_bak = false;
-    if (!project_load_file(p, path, buf_, kProjectFileMax, &from_bak, &notes_)) return false;
-    if (from_bak) std::fprintf(stderr, "kern-engine: %s opened from its .bak\n", name);
+    if (!project_load_file(p, path, buf_, kProjectFileMax, &from_bak, &notes_)) return load_earlier(p, path, &time);
+    if (from_bak) {
+        load_fallback_ = 1;
+        std::fprintf(stderr, "kern-engine: %s opened from its .bak\n", name);
+    }
     int64_t mt = 0;
-    stat_file(path, &mt, nullptr);
+    char bak[520];
+    std::snprintf(bak, sizeof bak, "%s.bak", path);
+    stat_file(from_bak ? bak : path, &mt, nullptr);
     time = uint32_t(mt / 1000000000);
+    return true;
+}
+
+bool Storage::load_earlier(Project& p, const char* primary, uint32_t* time, uint64_t* revision) {
+    project_history::File files[kProjectEarlierMax];
+    const int count = project_history::list(primary, files, *scratch_, buf_);
+    for (int i = 0; i < count; ++i) {
+        size_t bytes = 0;
+        if (!project_history::read_file(files[i].path, p, buf_, bytes, &notes_) ||
+            recovery::saved_revision(buf_, bytes) != files[i].revision) continue;
+        if (time) *time = files[i].details.modified;
+        if (revision) *revision = files[i].revision;
+        load_fallback_ = uint8_t(i + 1);
+        std::fprintf(stderr, "kern-engine: opened earlier save %d (%s)\n", i + 1, files[i].path);
+        return true;
+    }
+    return false;
+}
+
+void Storage::list_earlier(const char* name) {
+    ++earlier_.generation;
+    copy_name(earlier_.name, name);
+    char primary[512];
+    const int n = project_path(name, primary, sizeof primary) ? project_history::list(primary, earlier_files_, *scratch_, buf_) : 0;
+    earlier_.count = uint8_t(n);
+    for (int i = 0; i < kProjectEarlierMax; ++i)
+        earlier_.entry[i] = i < n ? earlier_files_[i].details : ProjectEarlierEntry{};
+}
+
+bool Storage::open_earlier(Engine& e, const StorageRequest& req, char* name, uint32_t& time, uint8_t& saved_sound, uint8_t& err) {
+    if (req.gen != earlier_.generation || req.index < 0 || req.index >= earlier_.count) {
+        err = uint8_t(StorageErr::Stale);
+        return false;
+    }
+    copy_name(name, earlier_.name);
+    // The Q-Link saved-value gesture still means the project as currently saved on disk.
+    if (load_project(*scratch_, name, time)) {
+        e.storage_restore_saved_sound(*scratch_);
+        saved_sound = 1;
+    }
+    load_fallback_ = 0;
+    notes_ = ProjectReadNotes{};
+    const project_history::File& old = earlier_files_[req.index];
+    size_t bytes = 0;
+    if (!project_history::read_file(old.path, e.storage_project(), buf_, bytes, &notes_) ||
+        recovery::saved_revision(buf_, bytes) != old.revision) {
+        err = uint8_t(StorageErr::Io);
+        return false;
+    }
     return true;
 }
 
@@ -544,12 +593,26 @@ bool Storage::save_project(Engine& e, const char* name_in, bool as_new, uint8_t&
     char folder[512], path[512];
     std::snprintf(folder, sizeof folder, "%s/Projects/%.23s", dir_, name);
     ::mkdir(folder, 0755);
-    size_t bytes = project_write(e.storage_project(), buf_, kProjectFileMax);
-    bytes = recovery::append_revision(buf_, bytes, kProjectFileMax, random_identity());
-    if (!bytes || !project_path(name, path, sizeof path) || !file_write_atomic(path, buf_, bytes, true)) {
+    if (!project_path(name, path, sizeof path)) {
         err = uint8_t(StorageErr::Io);
         return false;
     }
+    size_t bytes = project_write(e.storage_project(), buf_, kProjectFileMax);
+    uint64_t unchanged_revision = 0;
+    const bool unchanged = !as_new && project_history::matches(path, buf_, bytes, unchanged_revision);
+    if (bytes && !as_new && !unchanged) {
+        // preserve reads the old saves through the same bounded storage buffer.
+        bytes = project_history::preserve(path, *scratch_, buf_)
+            ? project_write(e.storage_project(), buf_, kProjectFileMax) : 0;
+    }
+    bytes = recovery::append_revision(buf_, bytes, kProjectFileMax, random_identity());
+    if (!bytes || !file_write_atomic(path, buf_, bytes, !as_new && !unchanged)) {
+        err = uint8_t(StorageErr::Io);
+        return false;
+    }
+    if (unchanged) project_history::discard_checkpoint(path, unchanged_revision);
+    else project_history::prune(path);
+    if (std::strcmp(earlier_.name, name) == 0) list_earlier(name);
     copy_name(cur_, name);
     forget(name);
     time = now_s();
@@ -907,6 +970,7 @@ bool Storage::poll(Engine& e) {
     char name[kProjectNameLen];
     copy_name(name, req.name);
     notes_ = ProjectReadNotes{};
+    load_fallback_ = 0;
     switch (req.op) {
     case StorageOp::SampleScan:
     case StorageOp::SampleAssign:
@@ -971,6 +1035,15 @@ bool Storage::poll(Engine& e) {
         res.time = t;   // session.cfg names it at StorageOp::Opened, once it plays (IO-4)
         break;
     }
+    case StorageOp::ProjEarlier:
+        if (!index_name(req.index, req.gen, name)) { err = uint8_t(StorageErr::Stale); break; }
+        list_earlier(name);
+        res.earlier = earlier_;
+        ok = true;
+        break;
+    case StorageOp::ProjEarlierOpen:
+        ok = open_earlier(e, req, name, res.time, res.flag, err);
+        break;
     case StorageOp::ProjNew: {
         Project& p = e.storage_project();
         if (req.flag == 2) {   // WM12: a template, read as a project is (its .bak if the file is cut)
@@ -1172,8 +1245,10 @@ bool Storage::poll(Engine& e) {
     if (rescan) scan(e, quiet_scan, quiet_scan && set_same_);
     res.ok = uint8_t(ok);
     res.err = StorageErr(err);
+    res.earlier_fallback = load_fallback_;
+    if (req.op == StorageOp::ProjSave && ok) res.earlier = earlier_;
     copy_name(res.name, name);
-    if (ok && (req.op == StorageOp::Load || req.op == StorageOp::ProjLoad || req.op == StorageOp::Recover ||
+    if (ok && (req.op == StorageOp::Load || req.op == StorageOp::ProjLoad || req.op == StorageOp::ProjEarlierOpen || req.op == StorageOp::Recover ||
                req.op == StorageOp::Preload || (req.op == StorageOp::ProjNew && req.flag == 2))) {   // a template's samples
         if (req.op != StorageOp::Preload) resolve_samples(e, e.storage_project());   // Preload: above
         res.missing_samples = uint8_t(missing_samples_ < 255 ? missing_samples_ : 255);

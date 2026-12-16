@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include "../../core/bars.hpp"
 #include "../../core/follow.hpp"
 #include "../../core/mod.hpp"
@@ -1654,6 +1655,34 @@ void StepMap::render_menu_oled(int k, SurfaceOut& out, uint64_t now) {
     OledCard c;
     c.bar = OledBar::None;
     char line[24], tagb[24], foot[24];
+    if (earlier_name_[0] && menu_page_ == 0) {
+        const auto& list = v.project_earlier;
+        const bool ready = menu_earlier_ready();
+        if (k == 0) {
+            c.name = "EARLIER SAVES";
+            c.value = earlier_name_;
+            c.foot = !ready ? "CHECKING SAVES" : list.count ? "JOG TO SELECT" : "NO EARLIER SAVES";
+        } else if (ready && k <= list.count && k <= kProjectEarlierMax) {
+            const time_t stamp = time_t(list.entry[k - 1].modified);
+            tm local{};
+            if (!stamp || !localtime_r(&stamp, &local) || !std::strftime(line, sizeof line, "%d %b %H:%M", &local))
+                std::snprintf(line, sizeof line, "UNKNOWN DATE");
+            std::snprintf(tagb, sizeof tagb, "SAVE %d", k);
+            c.name = tagb;
+            c.value = line;
+            c.held = k - 1 == earlier_cursor_;
+            if (c.held) {
+                const bool armed = proj_armed_ == kArmEarlier + earlier_cursor_ &&
+                                   now - proj_armed_t_ < kArmS && earlier_armed_gen_ == list.generation;
+                c.foot = armed ? "PUSH AGAIN" : "PUSH: OPEN UNSAVED";
+            }
+        } else if (k == 7) {
+            c.name = "BACK";
+            c.foot = "PAD 1: PROJECTS";
+        }
+        draw_card(o, c);
+        return;
+    }
     if (new_held_) {   // WM12: NEW held: OLED n names template n (row 2 pad n), the last says what a tap does
         if (k < v.tmpl_count && k < kTemplatesMax) {
             std::snprintf(tagb, sizeof tagb, "PAD %d", 9 + k);

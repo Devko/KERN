@@ -862,7 +862,7 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
     case Act::StepPad: case Act::StepClear: case Act::StepCopy: case Act::StepSelect: case Act::SetLength:
     case Act::KeyPad: case Act::StepNote: case Act::MatrixPad: case Act::MatrixClear: case Act::MatrixCopy:
     case Act::PatternQueue: case Act::PatternNow: case Act::PatternClear: case Act::PatternCopy:
-    case Act::XyPad: case Act::LevelPad: case Act::MenuPad: case Act::PatternHold:
+    case Act::XyPad: case Act::LevelPad: case Act::MenuPad: case Act::ProjectEarlier: case Act::PatternHold:
     case Act::NavPad: case Act::NavNow: case Act::NavDelete: case Act::RecErase: case Act::SectionCapture:
     case Act::KillPad: case Act::KillLatch: case Act::LoopPad: case Act::PerfPad: case Act::PerfLatch:
     case Act::JamRec: case Act::JamStop: case Act::DrumPad: case Act::SetListAdd: case Act::SetListRemove:
@@ -1856,7 +1856,8 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
             p.track = uint8_t(key_track());
             int notes[5];
             const int nn = pad_notes(7 - row, col, notes);   // a chord pad: every note of it
-            p.note = uint8_t(nn > 0 ? notes[0] : 0);
+            if (nn <= 0) { p.act = Act::None; break; }
+            p.note = uint8_t(notes[0]);
             for (int k = 1; k < nn && k <= 4; ++k) p.more[p.nmore++] = uint8_t(notes[k]);
             send(Cmd::RecErase, p.track, 0, 0, p.note, 1);
             for (int k = 0; k < p.nmore; ++k) send(Cmd::RecErase, p.track, 0, 0, p.more[k], 1);
@@ -2098,6 +2099,10 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         (void)row; (void)col;
         if (pad_test_on() && n >= mpads::kTestPad0) { pad_test_press(p, n, now); break; }   // PAD TEST (settings_page.cpp)
         menu_pad(n, now);   // menu.cpp
+        break;
+    case Act::ProjectEarlier:
+        if (menu_page_ == 0 && !new_held_) menu_earlier_request(n - mpads::kListPad0);
+        else menu_pad(n, now);
         break;
     case Act::SetListAdd: case Act::SetListRemove: menu_set_edit(b.act, n, now); break;   // menu.cpp
     default: p.act = Act::None; break;

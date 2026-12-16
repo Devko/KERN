@@ -128,6 +128,35 @@ are decided.
 The whole feature list with status, and the order now / next / later: [BACKLOG](../BACKLOG.md). What waits on
 the owner: [BACKLOG §3](../BACKLOG.md#3-waiting-on-the-owner).
 
+**Current review target.** The owner designated [Devko/KERN](https://github.com/Devko/KERN) as the current
+repository on 2026-12-16. Review the open PRs there. The owner uses a separate agent to merge and build update cards.
+
+**LV43 Earlier Saves.** PROJECTS restores one of the five previous saves under its original project name,
+marked unsaved. The primary file stays byte-for-byte unchanged until explicit SAVE. SAVE of unchanged project
+data refreshes the recovery revision token without moving an older version out of history. Named saves keep
+the emergency `project.kern.bak` and checkpoint earlier revisions in `Projects/<name>/Earlier/`. The immutable
+checkpoints avoid an in-place chain of renames over the only history. The loader tries the primary, then the
+backup, then the archives. See `test_engine_earlier_saves` and `test_ui_projects` for the host checks.
+
+**LV45 Set List endings, storage groundwork.** The set-list text model reads and writes CUT, FADE 1/2/4 bars
+and RING, treating existing plain project names as CUT. The storage helper writes independent stage snapshots
+under `autosave/stage/` and retains the latest twenty. Remaining work starts with the transition controller.
+FADE ramps the old tracks only, leaves line input and the looper audible and completes at the launch line.
+RING releases the old voices and waits up to four seconds, then starts the next song on a bar. SHIFT bypasses
+the ending, and cancellation restores the old level. Persist the latest outgoing dirty snapshot on the storage
+worker before swapping, with a toast and log when a write fails. Surface stage snapshots beside Earlier Saves
+with an unsaved restore and DISCARD. Then wire the ending controls and OLED feedback, run timing and click
+regressions, and exercise a two-song set on the Force.
+
+**LV44 custom XY layouts, model and file support.** Each of the three custom layouts has an independent
+eight-target array on X and eight-target array on Y. A target reuses the macro address and adds LIN/EXP and
+SET/ADD. Position zero gives the live value back, and locks take priority. Slot 0 remains the built-in filter
+and delay. Project v16's optional `XYLY` chunk keeps the custom layouts and the selected slot. Older projects
+open with the built-in layout. `test_xy_layout` covers both full axes and the file round trip.
+Wire XY positions into track and master resolution, then implement the layout picker, learn, target editor,
+BACK/STAY and RESET PERFORM behavior. Add the built-in audio golden and try the learn gesture and release on
+the Force. The custom layouts are currently available to the project model and file reader only.
+
 **Next on the device**, each with the owner at the Force: a card from the current `main`, the live review's
 rehearsal script with the render-time log on (LV25, the MVP's D3 set), which gives the render time that decides
 the ALSA period (AU3), the listening pass (SN19), pad velocities (AU14, [A75]), MIDI clock and the MIDI machine

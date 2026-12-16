@@ -122,7 +122,7 @@ is (§5).
 | KS4 | On the Force: a set of two songs in one project, kits swapping at the line, listening for clicks at machine changes | **Owner** (LV25's card) |
 | KS5 | A section's tempo as a glide over its last bar; kit names; kits from another project (SN13) | **Idea** |
 | KS6 | The hand wins (workflow review WM3): held fields, BACK TO SONG, RAMP; HOLD and NEXT in CLIP (WM4); ARR REC (WM5) | **Done** 2026-12-13, host-tested (`test_engine_song_live`); not played on the Force |
-| KS7 | CHAIN screen: mark the fields the hand holds (EngineView `hand_set`, `hand_mutes`), ARR REC's take, a ramp running | **Next** (design thread); the panel's LEDs and the NEXT cell's HOLD are done |
+| KS7 | CHAIN and PERFORM: show the fields the hand holds and when BACK TO SONG returns them | **Implemented**, host-tested. Verify touch and the panel shortcut on the Force. |
 | KS8 | ARR REC: a pattern launched inside a cycle shortens that slot's last play; the take keeps it whole (the chain plays whole cycles). Moves between two pattern starts land on the next start; recording them inside a slot is LV34's lanes | **Idea** |
 
 ## 4a. Editing the chain on the pads (SQ18)
@@ -165,6 +165,11 @@ The hand gives fields back:
 - **BACK TO SONG** (CLIP, DELETE + LAUNCH 1): at the launch line every field goes back to the song; the
   playing slot's section applies again (a ramp glides over what is left of the slot); HOLD ends. Again while
   it waits: cancelled. LAUNCH 1 alternates on the eighths while it waits.
+- **PERFORM and CHAIN** show the fields, mute count, automation count and HOLD under HAND. PERFORM also
+  marks each held mute on its track. Tap BACK TO SONG to return at the shown position, or immediately
+  while stopped or on the NONE or 1/16 grid. The preview shows the section's settings when the slot is
+  known. If a launch can change it first, the active section at the return line applies. Tap CANCEL RETURN
+  to keep the current overrides while the return is waiting.
 - **RESET PERFORM** gives back ENERGY and TRANSPOSE (it sets both to rest, the next section sets them).
 - **PLAY from the top** gives back everything: the song as written. A project change too.
 

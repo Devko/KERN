@@ -23,6 +23,7 @@
 #include "personalities/step/bindings.hpp"
 #include "personalities/step/song_view.hpp"
 #include "ui/app/theme.hpp"
+#include "ui/app/song_return_ui.hpp"
 #include "ui/app/vary_logic.hpp"
 #include "ui/app/touch.hpp"
 #include "ui/kit/layer.hpp"
@@ -561,6 +562,9 @@ public:
                                pn::amber(), i ? "S" : "M");
             }
         }
+        if (song_return::mute_held(m.ev, t))
+            g.text_cap(ms_x(false) + T.pp_ms_w * .5f, r.b() - 13, kSansBold, T.fs10,
+                       NVG_ALIGN_CENTER, pn::ink2(), "HAND");
         // A MUTATE / GEN candidate on this row (20, v32): undecided until KEEP or REVERT, so pending:
         // the steps framed amber, and the kind in amber in place of the data line (draws counted).
         if (vary_on_track(m.ev, t)) {
@@ -679,6 +683,9 @@ public:
             g.rrect_stroke(bx + .75f, by + .75f, kBadge - 1.5f, kBadge - 1.5f, T.r8, T.sw1_5, hex(kQueue, pl));
             f.keep_alive();
         }
+        if (exists && song_return::mute_held(m.ev, t))
+            g.label(r.x + badge_m_x() + kBadge * .5f, r.b() - 6, T.fs10,
+                    NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, hex(T.text2), "HAND");
         // Recording: the record target (the selected track) is marked red, readable from afar.
         if (exists && m.ev.recording && m.ev.rec_track == t) {   // the Record To track (v10)
             const float beat_s = 60.f / std::max(20.f, m.ev.bpm);
@@ -967,6 +974,14 @@ void arc(NVGcontext* vg, float cx, float cy, float r, float a0, float a1, float 
 
 class NowNext : public Widget {
 public:
+    Rect return_row() const { return {rect.x, rect.b() - song_return::kHeight, rect.w, song_return::kHeight}; }
+    bool hittable() const override { return true; }
+    bool hit_test(float x, float y) const override { return song_return::button(return_row()).contains(x, y); }
+    bool press(Frame& f, Pointer&) override { return song_return::available(f.m.ev); }
+    void release(Frame& f, Pointer& p) override {
+        if (!p.moved && !p.long_fired && hit_test(p.x, p.y)) song_return::tap(f);
+    }
+
     void update(Frame& f) override {
         const Model& m = f.m;
         const int np = m.next_pattern();
@@ -1013,6 +1028,7 @@ public:
         Gfx& g = f.g;
         NVGcontext* vg = f.vg;
         const Model& m = f.m;
+        const bool returning = song_return::available(m.ev);
         const Rect r = rect;
         const float U = pn::U();
         const float x0 = r.x + 2 * U, xr = r.r() - 2 * U;
@@ -1021,7 +1037,12 @@ public:
         const float name_w = cd_x - 2 * U - x0;
         // LP19: NEXT's legend line and the data line in type.size.live, the name in type.size.next
         // (never fitted below type.live_min), the countdown's unit in type.size.live.
-        const float now_cap = r.y + 5 * U, next_leg = r.y + 15 * U, next_cap = r.y + 18 * U + 2, data_cap = r.y + 23 * U;
+        const float now_cap = r.y + 5 * U;
+        const float next_leg = r.y + (returning ? 12 : 15) * U;
+        const float next_cap = r.y + (returning ? 14.5f : 18.f) * U + 2;
+        const float data_cap = r.y + (returning ? 18.5f : 23.f) * U;
+        const float now_fs = T.fs96 * (returning ? .76f : 1.f);
+        const float next_fs = T.fs_next * (returning ? .80f : 1.f);
         const float next_min = T.live_min, words_min = T.live_min_text;
         const bool count_in = m.ev.count_in_left > 0;
         ProjNext pj;
@@ -1047,8 +1068,8 @@ public:
         g.legend(x0 + 2 * U, r.y + 2 * U, leg);
         const float fk = std::clamp(fly_.x, 0.f, 1.f);   // 1: still at NEXT's place (the switch)
         const char* now_name = m.pattern_name(shown_);
-        const float now_size = fit_size(g, kSansBold, T.fs96, name_w, now_name);
-        const float next_size_of_now = live_size(g, name_w, kSansBold, T.fs_next, T.live_min, now_name);
+        const float now_size = fit_size(g, kSansBold, now_fs, name_w, now_name);
+        const float next_size_of_now = live_size(g, name_w, kSansBold, next_fs, T.live_min, now_name);
         nvgSave(vg);
         nvgTranslate(vg, lerp(x0 - 4, x0 - 2, fk), lerp(now_cap, next_cap, fk));
         nvgScale(vg, land_.x, land_.x);
@@ -1068,7 +1089,7 @@ public:
             std::snprintf(leg, sizeof leg, "CANCELLED \xC2\xB7 %s PLAYS ON", m.pattern_name(cancel->b));
             live_text(g, x0, next_leg, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::amber(ca), leg);
             const char* cn = m.pattern_name(cancel->a);
-            const float cs = live_size(g, name_w, kSansBold, T.fs_next, next_min, cn);
+            const float cs = live_size(g, name_w, kSansBold, next_fs, next_min, cn);
             const float cw = g.measure(kSansBold, cs, cn), cy = next_cap + T.rx_cancel_drop * ease::out_cubic(ck);
             g.text_cap(x0 - 2, cy, kSansBold, cs, NVG_ALIGN_LEFT, pn::amber(0.75f * ca), cn);
             g.rect(x0 - 6, Gfx::snap(cy + cs * T.cap_h * .5f - 1), (cw + 8) * smoothstep(0.f, 0.2f, ck), 3, pn::amber(ca));
@@ -1083,10 +1104,10 @@ public:
             line_at_text(m.ph.pos(), rem, at, sizeof at, m.bar16(), m.beat16());
             std::snprintf(leg, sizeof leg, "EVERY TRACK STOPS  \xC2\xB7  %.40s", at);
             live_text(g, x0, next_leg, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::amber(na), leg);
-            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, T.fs_next, next_min, NVG_ALIGN_LEFT, pn::amber(na), "STOP ALL");
+            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, next_fs, next_min, NVG_ALIGN_LEFT, pn::amber(na), "STOP ALL");
         } else if (proj) {
             live_text(g, x0, next_leg, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::amber(na), pj.legend);
-            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, T.fs_next, next_min, NVG_ALIGN_LEFT, pn::amber(na), pj.name);
+            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, next_fs, next_min, NVG_ALIGN_LEFT, pn::amber(na), pj.name);
             if (pj.sub[0]) live_text(g, x0, data_cap, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::amber(na), pj.sub);
         } else if (q) {
             pattern_label(slot, sizeof slot, qp);
@@ -1096,7 +1117,7 @@ public:
                               int(m.ev.chain_len), slot, at_bar);
             else std::snprintf(leg, sizeof leg, "NEXT  %s  \xC2\xB7  AT BAR %d", slot, at_bar);
             live_text(g, x0, next_leg, name_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_LEFT, pn::amber(na), leg);
-            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, T.fs_next, next_min, NVG_ALIGN_LEFT, pn::amber(na),
+            live_text(g, x0 - 2, next_cap, name_w + 2, kSansBold, next_fs, next_min, NVG_ALIGN_LEFT, pn::amber(na),
                       m.pattern_name(qp));
         } else {
             g.legend(x0, next_leg + (T.fs_live - T.fs_legend) * T.cap_h, "NEXT  \xE2\x80\x94", pn::ink4(na));
@@ -1121,7 +1142,7 @@ public:
         const bool hot = q || proj || stop_all || count_in;
         char big[16];
         const char* unit = "";
-        float size = T.fs96;
+        float size = now_fs;
         NVGcolor bc = pn::amber();
         const int bars = std::max(1, (L + m.bar16() - 1) / m.bar16());
         if (count_in) {
@@ -1143,10 +1164,10 @@ public:
             bc = pn::ink3();
         }
         live_text(g, xr, r.y + 2 * U, cd_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_RIGHT, hot ? bc : pn::ink3(), unit);
-        g.text_cap(xr + 2, now_cap + (T.fs96 - size) * T.cap_h, kMonoBold, size, NVG_ALIGN_RIGHT, bc, big);
+        g.text_cap(xr + 2, now_cap + (now_fs - size) * T.cap_h, kMonoBold, size, NVG_ALIGN_RIGHT, bc, big);
         // Cells under it: one per beat of the launch bar (or per bar), the ones still to play lit,
         // the one playing draining with the clock.
-        const float cells_w = 76, cell_y = r.y + 176, ch = 12, gap = U * .5f;
+        const float cells_w = 76, cell_y = r.y + (returning ? 134 : 176), ch = 12, gap = U * .5f;
         int n = beat_dots(m.beats_per_bar());   // SQ13: a cell a beat of the bar (4 in 4/4)
         float ahead = 0;
         if (count_in) ahead = float(std::min(n, int(m.ev.count_in_left)));
@@ -1165,6 +1186,7 @@ public:
                 if (done > 0) g.rect(x, cell_y, w * done, ch, pn::ink3());
             }
         }
+        song_return::draw(f, return_row());
     }
 
     void draw(Frame& f) override {
@@ -1173,6 +1195,7 @@ public:
         NVGcontext* vg = f.vg;
         const Model& m = f.m;
         const Rect r = rect;
+        const bool returning = song_return::available(m.ev);
         const bool q = m.next_pattern() != 255 && !early_;
         const bool count_in = m.ev.count_in_left > 0;
         const float beat_s = 60.f / std::max(20.f, m.ev.bpm);
@@ -1192,7 +1215,8 @@ public:
         // of eight letters stays readable from a metre away; at the switch it rises into NOW.
         char slot[8];
         const float name_w = r.w - 40 - 124;                 // left of the countdown ring
-        const float now_y = r.y + 74, next_y = r.y + 166;
+        const float now_y = r.y + (returning ? 62 : 74), next_y = r.y + (returning ? 124 : 166);
+        const float next_leg = r.y + (returning ? 99 : 138);
         const float nx = r.x + 20, tx = nx + 30;            // NEXT: arrow, then the name
         pattern_label(slot, sizeof slot, shown_);
         const float lw = g.label(r.x + 22, r.y + 26, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text3), "NOW");
@@ -1236,7 +1260,7 @@ public:
             const float ck = std::clamp(cage / T.rx_life, 0.f, 1.f), ca = 1.f - smoothstep(0.45f, 1.f, ck);
             char tag[48];
             std::snprintf(tag, sizeof tag, "CANCELLED \xC2\xB7 %s PLAYS ON", m.pattern_name(cancel->b));
-            g.label(r.x + 22, r.y + 138, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(kQueue, ca), tag);
+            g.label(r.x + 22, next_leg, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(kQueue, ca), tag);
             const char* cn = m.pattern_name(cancel->a);
             const float cs = fit_size(g, kSansBold, T.fs30, next_w, cn);
             const float cw = g.measure(kSansBold, cs, cn), cy_ = next_y + T.rx_cancel_drop * ease::out_cubic(ck);
@@ -1258,9 +1282,9 @@ public:
                 std::snprintf(tag, sizeof tag, "SONG %02d/%02d \xC2\xB7 %s \xC2\xB7 AT BAR %d", m.ev.chain_next + 1,
                               int(m.ev.chain_len), slot, at_bar);
             else std::snprintf(tag, sizeof tag, "NEXT \xC2\xB7 %s \xC2\xB7 AT BAR %d", slot, at_bar);
-            g.label(r.x + 22, r.y + 138, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, scale_alpha(mix(qc, hex(T.light), 0.3f * pulse), na), tag);
+            g.label(r.x + 22, next_leg, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, scale_alpha(mix(qc, hex(T.light), 0.3f * pulse), na), tag);
         } else {
-            g.label(r.x + 22, r.y + 138, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.faint, na), "NEXT  \xE2\x80\x94");
+            g.label(r.x + 22, next_leg, T.fs11, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.faint, na), "NEXT  \xE2\x80\x94");
         }
         const NVGcolor pc = scale_alpha(q ? pattern_col(m, qp) : hex(T.faint), na);
         nvgBeginPath(vg);
@@ -1286,7 +1310,7 @@ public:
         // Countdown ring: one segment per beat of the pattern cycle; the beats still to play before
         // the switch are lit amber, the current one drains with the clock. Without a queue it is the
         // cycle's own progress, grey. A count-in takes it over in red.
-        const float cx = r.r() - 72, cy = r.y + 84, rr = 44;
+        const float cx = r.r() - 72, cy = r.y + (returning ? 75 : 84), rr = 44;
         const int beats = std::max(1, (L + m.beat16() - 1) / m.beat16());
         const float gap = beats > 1 ? std::min(0.15f, 1.2f / float(beats)) : 0.f, seg = 2.f * 3.14159265f / float(beats);
         const float a_top = -3.14159265f / 2;
@@ -1332,13 +1356,14 @@ public:
         // Bars of the cycle, filling; amber while a pattern waits for the end.
         const int bars = std::max(1, (L + m.bar16() - 1) / m.bar16());
         const float ph = float(pos / double(L));
-        const float bx = cx - 44, bw = 88, by = r.b() - 24;   // under the ring
+        const float bx = cx - 44, bw = 88, by = returning ? return_row().y - 17 : r.b() - 24;
         for (int b = 0; b < bars; ++b) {
             const float sx = bx + bw * float(b) / float(bars) + (b ? 3 : 0), sw = bw / float(bars) - 3;
             g.recess(sx, by, sw, 6, T.r3);
             const float fill = std::clamp(ph * float(bars) - float(b), 0.f, 1.f);
             if (fill > 0) g.rrect(sx, by, sw * fill, 6, T.r3, q ? qc : hex(T.progress, 0.7f));
         }
+        song_return::draw(f, return_row());
     }
 
 private:

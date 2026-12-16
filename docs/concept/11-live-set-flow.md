@@ -153,9 +153,12 @@ owner. A storyboard of seven moments is in [spikes/ui-look](../../spikes/ui-look
 
 ### 2.11 Live recording and overdub
 
-- **Hands.** REC: replace the record target for one cycle, then add; REC again = out; STOP ends the pass.
+- **Hands.** In REPLACE, REC clears the target clip as the playhead passes for one cycle, then switches to
+  OVERDUB. A track or clip change during that cycle switches to OVERDUB immediately. OVERDUB keeps the
+  steps you leave alone and writes the notes you play. REC again, STOP or a project change ends the pass.
   SHIFT + REC = the record page (Q1 QUANTIZE, Q2 COUNT-IN, Q3 REC MODE, Q4 RECORD TO, Q5 LENGTH, Q6 MOTION
   RES; Q7 SWING GRID and Q8 the track's SWING share, SQ11). DELETE + a held key erases that note as it passes.
+  In the drum-column layout, each held column erases the steps of its own track until the pad is released.
 - **Performance capture** (LV34, the owner's steer of 2026-12-12: knob moves belong to the step sequencer).
   While a pass records and plays, a turned Q-Link on the track page writes a lock on every step the playhead
   passes, trig or not; a step with locks and no trig moves the sound that rings at its line, until the next
@@ -180,7 +183,8 @@ owner. A storyboard of seven moments is in [spikes/ui-look](../../spikes/ui-look
   adds nothing. Stopped, CAPTURE still has what was played before STOP; PLAY from the top, STOP twice and a
   project load start over; with REC on it does nothing (the notes go in as played). MPC and later Force
   firmware have retrospective recording (reviewer knowledge; the v1.0 guide has none [V:S14]).
-- **Screen.** Red badge in place of the mode pill (REPLACE n / OVERDUB / COUNT-IN n), red line along the top,
+- **Screen.** Red badge in place of the mode pill (REPLACE n / OVERDUB / COUNT-IN n / ERASE), red line along the top,
+  and the destination track. ERASE names the tracks it is editing even when RECORD TO points elsewhere.
   written steps marked; Q-Link moves recorded as locks get a red REC tag. EngineView v30 carries the lanes
   (`motion_lanes`, `rec_lanes`, `lanes_heard`, `lane_value`); a MASTER knob playing a recorded move has
   `locked_here` set. Drawing them is the design thread's.

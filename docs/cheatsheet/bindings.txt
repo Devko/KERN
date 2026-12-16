@@ -179,6 +179,7 @@ PAD1..PAD8 | press | SHIFT | MIXER | mute state recall | recall mute state 1-8 a
 PAD1..PAD8 | press | EDIT | MIXER | mute state store | store the mutes and solos in state 1-8
 PAD1..PAD8 | press | DELETE | MIXER | mute state clear | clear mute state 1-8
 PAD1..PAD64 | press | - | MENU | save/load slot | row 1 pages (3 SETTINGS, 5 SET LIST), 6 demo, 7 recover, 8 new (held: templates on row 2); rows 2-7 projects or set entries (twice = load / go); SETTINGS: row 2 sections, PADS: rows 3-8 test pads; row 8 FIND (twice = go)
+PAD9..PAD56 | press | EDIT | MENU | Earlier saves | PROJECTS: earlier saves for the project; jog selects, push opens unsaved
 PAD1..PAD64 | press | COPY | MENU | add to the set list | PROJECT page: add the project to the set list
 PAD1..PAD64 | press | DELETE | MENU | remove from the set list | SET LIST page: remove the entry
 Q1..Q8 | turn | - | all | Q-Link | page parameter; SHIFT = fine

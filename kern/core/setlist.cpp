@@ -21,7 +21,26 @@ void put_name(char* dst, const char* src, size_t n) {   // bounded, cut at a UTF
     std::memset(dst + n, 0, size_t(kProjectNameLen) - n);
 }
 
+SetEnding parse_ending(const char* type, const char* end) {
+    while (type != end && blank(*type)) ++type;
+    const char* bars = type;
+    while (bars != end && *bars != '\t') ++bars;
+    const char* type_end = bars;
+    while (type_end != type && blank(type_end[-1])) --type_end;
+    if (type_end - type != 4) return {};
+    if (strncasecmp(type, "RING", 4) == 0) return {kSetEndRing, 0};
+    if (strncasecmp(type, "FADE", 4) != 0) return {};
+    while (bars != end && blank(*bars)) ++bars;
+    return setlist_ending(kSetEndFade, end - bars == 1 ? *bars - '0' : 1);
+}
+
 }  // namespace
+
+SetEnding setlist_ending(int mode, int bars) {
+    if (mode == kSetEndFade) return {kSetEndFade, uint8_t(bars == 4 || bars == 2 ? bars : 1)};
+    if (mode == kSetEndRing) return {kSetEndRing, 0};
+    return {};
+}
 
 int setlist_parse(const char* text, size_t n, SetList& out, int* dropped) {
     out = SetList{};
@@ -36,8 +55,15 @@ int setlist_parse(const char* text, size_t n, SetList& out, int* dropped) {
         while (a < b && blank(text[a])) a++;
         while (b > a && blank(text[b - 1])) b--;
         if (b > a && text[a] != '#') {
-            if (out.count < kSetListMax) put_name(out.name[out.count++], text + a, b - a);
-            else extra++;
+            if (out.count < kSetListMax) {
+                size_t tab = a;
+                while (tab < b && text[tab] != '\t') ++tab;
+                size_t name_end = tab;
+                while (name_end > a && blank(text[name_end - 1])) --name_end;
+                put_name(out.name[out.count], text + a, name_end - a);
+                if (tab < b) out.ending[out.count] = parse_ending(text + tab + 1, text + b);
+                ++out.count;
+            } else extra++;
         }
         i = end + 1;
     }
@@ -54,9 +80,15 @@ size_t setlist_write(const SetList& s, char* out, size_t cap) {
     std::memcpy(out, kHead, n);
     for (int i = 0; i < s.count && i < kSetListMax; i++) {
         const size_t len = strnlen(s.name[i], size_t(kProjectNameLen - 1));
-        if (n + len + 2 > cap) return 0;
+        const SetEnding ending = setlist_ending(s.ending[i].mode, s.ending[i].bars);
+        const char* tail = ending.mode == kSetEndRing ? "\tRING" : ending.mode == kSetEndFade ? "\tFADE\t" : "";
+        const size_t tail_len = std::strlen(tail);
+        if (n + len + tail_len + (ending.mode == kSetEndFade ? 1 : 0) + 2 > cap) return 0;
         std::memcpy(out + n, s.name[i], len);
         n += len;
+        std::memcpy(out + n, tail, tail_len);
+        n += tail_len;
+        if (ending.mode == kSetEndFade) out[n++] = char('0' + ending.bars);
         out[n++] = '\n';
     }
     out[n] = 0;
@@ -65,6 +97,7 @@ size_t setlist_write(const SetList& s, char* out, size_t cap) {
 
 bool setlist_append(SetList& s, const char* name) {
     if (s.count >= kSetListMax || !project_name_valid(name)) return false;
+    s.ending[s.count] = {};
     put_name(s.name[s.count++], name, std::strlen(name));
     return true;
 }
@@ -77,8 +110,10 @@ bool setlist_remove(SetList& s, int i, int* pos, uint64_t* bits) {
         *bits = low | high;
     }
     std::memmove(s.name[i], s.name[i + 1], size_t(s.count - i - 1) * kProjectNameLen);
+    std::memmove(s.ending + i, s.ending + i + 1, size_t(s.count - i - 1) * sizeof(SetEnding));
     s.count--;
     std::memset(s.name[s.count], 0, kProjectNameLen);
+    s.ending[s.count] = {};
     if (pos && *pos >= i) *pos -= 1;   // before it: one up; itself: the one before (-1 none)
     if (pos && *pos >= s.count) *pos = s.count - 1;
     return true;
@@ -99,9 +134,16 @@ bool setlist_move(SetList& s, int from, int to, int* pos, uint64_t* bits) {
     }
     char keep[kProjectNameLen];
     std::memcpy(keep, s.name[from], sizeof keep);
-    if (from < to) std::memmove(s.name[from], s.name[from + 1], size_t(to - from) * kProjectNameLen);
-    else std::memmove(s.name[to + 1], s.name[to], size_t(from - to) * kProjectNameLen);
+    const SetEnding ending = s.ending[from];
+    if (from < to) {
+        std::memmove(s.name[from], s.name[from + 1], size_t(to - from) * kProjectNameLen);
+        std::memmove(s.ending + from, s.ending + from + 1, size_t(to - from) * sizeof(SetEnding));
+    } else {
+        std::memmove(s.name[to + 1], s.name[to], size_t(from - to) * kProjectNameLen);
+        std::memmove(s.ending + to + 1, s.ending + to, size_t(from - to) * sizeof(SetEnding));
+    }
     std::memcpy(s.name[to], keep, sizeof keep);
+    s.ending[to] = ending;
     if (pos && *pos >= 0) {
         int& p = *pos;
         if (p == from) p = to;

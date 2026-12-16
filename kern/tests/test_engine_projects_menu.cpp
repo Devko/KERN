@@ -137,6 +137,39 @@ void test_confirm_when_dirty() {
     CHECK(r.last(Cmd::ProjectLoad) && r.last(Cmd::ProjectLoad)->a == 2);
 }
 
+void test_earlier_saves() {
+    Rig r;
+    r.v->project_dirty = 1;
+    r.sync();
+    r.tap(Control::Menu);
+    r.ev(Control::Edit, EventKind::Press, 127);
+    r.tap(pad(9));
+    r.ev(Control::Edit, EventKind::Release);
+    const Command* req = r.last(Cmd::ProjectEarlier);
+    CHECK(req && req->a == 1 && req->b == 7);
+    r.render();
+    CHECK(!std::strcmp(r.sv.project_earlier_name, "SKETCH") && r.sv.project_earlier_base == 0);
+    r.tap(Control::JogPush);
+    CHECK(!r.last(Cmd::ProjectLoad) && !r.last(Cmd::ProjectEarlierOpen));
+    r.v->project_earlier.generation = 1;
+    r.v->project_earlier.count = 2;
+    std::strcpy(r.v->project_earlier.name, "SKETCH");
+    r.sync();
+    r.jog(1);
+    r.tap(Control::JogPush);
+    r.render();
+    CHECK(r.oled_lit(2) && r.sv.project_earlier_cursor == 1 && r.sv.project_earlier_confirm);
+    CHECK(!r.last(Cmd::ProjectEarlierOpen));
+    ++r.v->project_earlier.generation;
+    r.sync();
+    r.tap(Control::JogPush);    // a refresh invalidates the first push's confirmation
+    CHECK(!r.last(Cmd::ProjectEarlierOpen));
+    r.tap(Control::JogPush);
+    const Command* load = r.last(Cmd::ProjectEarlierOpen);
+    CHECK(load && load->a == 1 && load->b == 2);
+    CHECK(r.map.mode() == Mode::StepSeq);
+}
+
 void test_save_buttons_and_pages() {
     Rig r;
     r.tap(Control::Save);
@@ -306,6 +339,7 @@ int main() {
     test_queued_load();
     test_browse_and_load();
     test_confirm_when_dirty();
+    test_earlier_saves();
     test_save_buttons_and_pages();
     test_recovery_pad();
     test_templates();

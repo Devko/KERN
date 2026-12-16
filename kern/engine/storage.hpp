@@ -54,6 +54,7 @@
 #include "../core/projfile.hpp"   // ProjectReadNotes
 #include "../ipc/views.hpp"
 #include "jamrec.hpp"
+#include "project_history.hpp"
 #include "resample.hpp"
 
 namespace kern {
@@ -136,6 +137,12 @@ private:
     };
     bool save_project(Engine& e, const char* name, bool as_new, uint8_t& err, uint32_t& time);
     bool load_project(Project& p, const char* name, uint32_t& time);   // fills notes_
+    bool load_earlier(Project& p, const char* primary, uint32_t* time = nullptr, uint64_t* revision = nullptr);
+    void list_earlier(const char* name);
+    bool open_earlier(Engine& e, const StorageRequest& req, char* name, uint32_t& time, uint8_t& saved_sound, uint8_t& err);
+    project_history::File earlier_files_[kProjectEarlierMax]{};
+    ProjectEarlierList earlier_{};
+    uint8_t load_fallback_ = 0;
     // Newest validated generation belonging to this activation, regardless of session count/time.
     // Copies the selected bytes into recover.kern for an offer, before scratch is reused.
     bool load_newest_autosave(Project& p, uint32_t& time, bool offer = false);

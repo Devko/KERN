@@ -610,13 +610,15 @@ def page_pads():
         c[0][i] = ('menu' if n else 'dark', n)
     c[1][0] = ('menu', 'proj\n1')
     c[7] = [('menu', n) for n in ['TRACK', 'SOUND', 'SAMPL', 'SONG', 'MSTR', 'PERF', 'REC', 'PROJ']]
-    grid(s, gx[1], gy[2], cell, c, 'MENU', [
-        (None, 'screen tabs = pads 1 PROJECTS, 5 SET LIST, 3 SETTINGS, row 8 FIND'),
-        (None, 'rows 2-7: projects or set list entries; tap twice = load / go'),
-        (None, 'AKAI MPC, DEMO, NEW, RECOVER: press again to confirm'),
-        (None, 'SETTINGS: row 2 = sections, Q-Link n = row n; FIND: rows 2-3, twice = go'),
-        ('COPY', '+ project: add to the set list; DELETE + entry: remove'),
-    ], ['PAD1..PAD64|press|-|MENU', 'PAD1..PAD64|press|COPY|MENU', 'PAD1..PAD64|press|DELETE|MENU'], W8)
+    grid(s, gx[1], gy[2] - 14, cell, c, 'MENU', [
+        (None, 'Top pads open the pages. Row 8 opens FIND.'),
+        (None, 'Two taps on a project or set entry load it.'),
+        (None, 'AKAI MPC, DEMO, NEW, RECOVER: press again to confirm.'),
+        (None, 'SETTINGS: row 2 selects sections. FIND: two taps go.'),
+        ('COPY', '+ project adds it. DELETE + set entry removes it.'),
+        ('EDIT', '+ project: earlier saves. Jog selects, push opens unsaved.'),
+    ], ['PAD1..PAD64|press|-|MENU', 'PAD1..PAD64|press|COPY|MENU', 'PAD1..PAD64|press|DELETE|MENU',
+        'PAD9..PAD56|press|EDIT|MENU'], W8)
 
     # Every mode
     x = gx[2]

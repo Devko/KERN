@@ -28,7 +28,7 @@ enum class Act : uint8_t {
     KeyPad, StepNote,
     MatrixPad, MatrixClear,
     PatternQueue, PatternNow, PatternClear, PatternCopy,
-    XyPad, LevelPad, MenuPad,
+    XyPad, LevelPad, MenuPad, ProjectEarlier,
     // track rows
     TrackSelect, TrackClear, TrackCopy, TrackAssign,
     // launch column

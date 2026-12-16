@@ -1083,6 +1083,22 @@ void test_recovered_offer_starts_new_lineage() {
     }
 }
 
+void test_project_swap_ends_recording() {
+    RecoveryRig r;
+    r.save("NEXT", 110.0f);
+    r.save("GIG", 90.0f);
+    r.e->command(cmd(Cmd::SetRecordTo, 0, 0, 0, 2));
+    r.e->command(cmd(Cmd::SetCountIn, 0, 0, 0, 1));
+    r.e->command(cmd(Cmd::RecordArm, 0, 0, 0, 1, 1));
+    r.e->command(cmd(Cmd::RecErase, 2, 0, 0, -1, 1));
+    r.e->build_view(*r.v);
+    CHECK(r.v->rec_mode == 1 && r.v->rec_to == 3 && r.v->count_in_left > 0);
+    CHECK(r.v->rec_erase_tracks == (uint64_t(1) << 2));
+    r.open("NEXT");
+    CHECK(!r.v->recording && r.v->rec_mode == 0 && r.v->rec_to == 0);
+    CHECK(!r.v->count_in_left && !r.v->rec_erase_count && !r.v->rec_erase_tracks);
+}
+
 }  // namespace
 
 int main() {
@@ -1098,6 +1114,7 @@ int main() {
     test_dismiss_keeps_newer_autosave();
     test_dismiss_floor_after_rotation_loss();
     test_recovered_offer_starts_new_lineage();
+    test_project_swap_ends_recording();
     test_restart_after_crash();
     test_load_at_the_line();
     test_saved_values();

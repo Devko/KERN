@@ -163,6 +163,10 @@ public:
     // gives what process() gives that block, to the rounding of the middle.
     void process_pair(float *left, float *right, int frames, const ChainOut &out);
 
+    // A cached bounce has already passed through the machine and inserts. Apply this
+    // track's live duck, width, fader, pan and sends without processing the inserts twice.
+    void process_bounce(float *left, float *right, int frames, const ChainOut &out);
+
     // Filter state, lo-fi hold and gain ramps back to zero. init()-time and kit changes.
     void reset();
     // reset() and SLAP's line and filter too, all at once: a NaN somewhere in the chain (review
@@ -359,6 +363,8 @@ private:
     float send_now_[4] = {};                    // where the sends' gains are (glide)
     FxUnit *fx_ = nullptr;                      // the two insert slots (Mixer's), or none
     void add_sends(const float *mono, int frames, const ChainOut &out);
+    void post_mono(float *mono, int frames, const ChainOut &out);
+    void post_pair(float *left, float *right, int frames, const ChainOut &out);
 
     // 1 / frames, cached: a block's gain ramp needs it and nothing may divide in a loop.
     int ramp_frames_ = 0;

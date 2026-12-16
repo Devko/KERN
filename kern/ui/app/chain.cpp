@@ -36,6 +36,7 @@
 #include "core/project.hpp"   // kChainEnd*
 #include "personalities/step/song_view.hpp"
 #include "ui/app/auto_lines.hpp"
+#include "ui/app/song_return_ui.hpp"
 
 namespace kern::ui {
 namespace {
@@ -60,16 +61,18 @@ public:
             top_ = {rect.x, rect.y, rect.w, T.chain_title_h};
             well_ = {rect.x, ty, rect.w, T.chain_ruler_h + kBlockH + T.chain_tag_h};
             row_ = {rect.x, ry, rect.w, kBlockH};
-            proj_ = {rect.x, ry + kBlockH + T.chain_tag_h, rect.w, rect.b() - (ry + kBlockH + T.chain_tag_h)};
-            song_ = {rect.x, rect.y, rect.w, proj_.y - rect.y};
+            return_ = {rect.x, well_.b(), rect.w, song_return::kHeight};
+            proj_ = {rect.x, return_.b(), rect.w, rect.b() - return_.b()};
+            song_ = {rect.x, rect.y, rect.w, return_.y - rect.y};
             lines_->rect = proj_;
             return;
         }
         const float y0 = rect.y + 12;
-        song_ = {16, y0, rect.w - 32, 52 + kBlockH + 28 + 24};
+        song_ = {16, y0, rect.w - 32, 52 + kBlockH + 28 + 24 + song_return::kHeight};
         top_ = {song_.x + 18, y0 + 8, song_.w - 36, 40};
         well_ = {song_.x + 12, y0 + 52, song_.w - 24, kBlockH + 28};
         row_ = {well_.x + 12, well_.y + 14, well_.w - 24, kBlockH};
+        return_ = {top_.x, song_.b() - song_return::kHeight - 4, top_.w, song_return::kHeight};
         proj_ = {16, song_.b() + 12, rect.w - 32, rect.b() - song_.b() - 24};
     }
 
@@ -266,6 +269,7 @@ public:
             return true;
         };
         fx_pattern_receipts(g, f.act.app().fx(), m.sv, tile_cell, nullptr);
+        song_return::draw(f, return_);
     }
 
     // Static content (slabs, the well, the project's resting tiles) is cached in a layer and
@@ -587,6 +591,7 @@ public:
             return true;
         };
         fx_pattern_receipts(g, f.act.app().fx(), m.sv, tile_cell, nullptr);
+        song_return::draw(f, return_);
         if (lines_->visible) lines_->draw(f);   // SQ14a: over the project's table, the tab in its legend row
     }
 
@@ -1078,10 +1083,16 @@ public:
     }
 
     bool press(Frame& f, Pointer& p) override {
+        if (song_return::button(return_).contains(p.x, p.y)) return song_return::available(f.m.ev);
         return block_at(f.m, p.x, p.y) >= 0 || tile_at(p.x, p.y) >= 0 || bank_tab_at(p.x, p.y) >= 0;
     }
     void release(Frame& f, Pointer& p) override {
         if (p.moved || p.long_fired) return;
+        const Rect back = song_return::button(return_);
+        if (back.contains(p.x0, p.y0)) {
+            if (back.contains(p.x, p.y)) song_return::tap(f);
+            return;
+        }
         // A bank tab: in NAVIGATE the pads go there too (LEFT / RIGHT, as on the panel), elsewhere the
         // table alone shows it.
         if (const int bt = bank_tab_at(p.x, p.y); bt >= 0) {
@@ -1208,7 +1219,7 @@ private:
         nvgFill(vg);
     }
 
-    Rect song_, top_, well_, row_, proj_;
+    Rect song_, top_, well_, row_, return_, proj_;
     Widget* lines_ = nullptr;   // SQ14a: the song's knob lines under the blocks
     Layer layer_;
     bool layer_timeline_ = false;   // the layer holds the timeline at rest (panel look)

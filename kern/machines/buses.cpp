@@ -30,6 +30,8 @@
 #include "chainloops.h"
 #include "filterloops.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -998,7 +1000,7 @@ void Mixer::add_any(int track, float *mono, float *right, float *tap, float *tap
 // The first half (any thread): the track's chain into `o`, then what acts on the chain's output
 // alone: the project change's fade, the crossfader's gain, the stem copy, the finite check.
 void Mixer::process_track(int track, float *mono, float *right, float *tap, float *tap_r, bool tail,
-                          TrackOut &o, MixLane &lane) {
+                          TrackOut &o, MixLane &lane, bool pre_bounced) {
     InsertChain &insert = chains_[track];
     const int n = frames_;
     ChainOut out;
@@ -1028,11 +1030,12 @@ void Mixer::process_track(int track, float *mono, float *right, float *tap, floa
     out.tap_r = tap_r;
     // An insert is stereo (25-effects.md §2): a mono track's block goes through as a pair while one
     // runs, the right side a copy of the left.
-    if (right == nullptr && !tail && insert.inserts_running()) {
+    if (right == nullptr && !tail && !pre_bounced && insert.inserts_running()) {
         std::memcpy(lane.pair_r, mono, sizeof(float) * std::size_t(n));
         right = lane.pair_r;
     }
-    if (tail) insert.process_tail(mono, n, out);
+    if (pre_bounced) insert.process_bounce(mono, right, n, out);
+    else if (tail) insert.process_tail(mono, n, out);
     else if (right != nullptr) insert.process_pair(mono, right, n, out);
     else insert.process(mono, n, out);
 
@@ -1175,8 +1178,9 @@ void Mixer::add_input(const float *interleaved, int frames) {
     // The codec's block is interleaved, the chain works on planes: one pass splits it into the
     // two scratch blocks, which the chain then consumes like a stereo track's pair.
     for (int i = 0; i < n; i++) {
-        scratch_[i] = interleaved[2 * i];
-        scratch_r_[i] = interleaved[2 * i + 1];
+        const float l = interleaved[2 * i], r = interleaved[2 * i + 1];
+        scratch_[i] = std::isfinite(l) ? std::clamp(l, -1.0f, 1.0f) : 0.0f;
+        scratch_r_[i] = std::isfinite(r) ? std::clamp(r, -1.0f, 1.0f) : 0.0f;
     }
     for (int i = n; i < frames_; i++) {
         scratch_[i] = 0.0f;

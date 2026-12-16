@@ -19,6 +19,7 @@
 #include "ui/app/auto_lines.hpp"
 #include "ui/app/auto_logic.hpp"
 #include "ui/app/draw.hpp"
+#include "ui/app/song_return_ui.hpp"
 #include "ui/app/theme.hpp"
 #include "personalities/step/song_view.hpp"
 
@@ -155,13 +156,13 @@ public:
         } else {
             g.legend(c.cx(), c.cy() - T.fs_legend * T.cap_h * .5f, "CLEAR ALL", nlines(v) ? ink2() : ink4(), NVG_ALIGN_CENTER);
         }
-        // BACK TO SONG: only when the hand holds a line; amber while it waits for the launch line.
+        // The automation tab keeps the same return action as the CHAIN and PERFORM summaries.
         const Rect b = key(2);
-        const bool held = v.auto_held != 0;
-        const bool wait = (v.song_flags & kSongFlagBack) != 0;
+        const bool wait = song_return::waiting(v);
         g.ruled_cell(b.x, b.y, b.w, b.h);
         if (wait) g.pending(b.x + 1, b.y + 1, b.w - 1, b.h - 1);
-        g.legend(b.cx(), b.cy() - T.fs_legend * T.cap_h * .5f, "BACK TO SONG", held ? ink() : ink4(), NVG_ALIGN_CENTER);
+        g.legend(b.cx(), b.cy() - T.fs_legend * T.cap_h * .5f, wait ? "CANCEL RETURN" : "BACK TO SONG",
+                 song_return::available(v) ? ink() : ink4(), NVG_ALIGN_CENTER);
         g.legend(key(2).r() + 2 * u, ly, "TAP: POINT  \xC2\xB7  DRAG: MOVE  \xC2\xB7  TAP A POINT: REMOVE", ink3());
         // The tab: back to the patterns.
         const Rect t = tab();
@@ -416,7 +417,7 @@ public:
                 if (nlines(v) == 0) return;
                 if (clear_t_ > 0) { f.act.cmd(Cmd::Song, 0, 0, kSongAutoClear, -1, -1); clear_t_ = 0; picked_ = false; }
                 else clear_t_ = f.now;
-            } else if (v.auto_held) f.act.cmd(Cmd::Song, 0, 0, kSongBack, 1);
+            } else song_return::tap(f);
         } else if (what == Press::Plus) {
             if (plus(8).contains(p.x, p.y)) picker_ = !picker_ && nlines(v) < kAutoViewLines;
         } else if (what == Press::Pick) {

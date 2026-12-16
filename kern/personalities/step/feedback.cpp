@@ -148,6 +148,13 @@ void StepMap::render(SurfaceOut& out, SurfaceView& sv, uint64_t now) {
     sv.menu_page = uint8_t(menu_page_);
     sv.proj_cursor = uint8_t(proj_cursor_);
     sv.proj_armed = uint8_t(proj_armed_);
+    if (peek_ == Mode::Menu && earlier_name_[0]) {
+        sv.project_earlier_base = earlier_base_;
+        sv.project_earlier_cursor = uint8_t(earlier_cursor_);
+        sv.project_earlier_confirm = menu_earlier_ready() && earlier_armed_gen_ == view_.project_earlier.generation &&
+                                     proj_armed_ == kArmEarlier + earlier_cursor_ && now - proj_armed_t_ < kArmS;
+        std::memcpy(sv.project_earlier_name, earlier_name_, sizeof earlier_name_);
+    }
     sv.setlist_cursor = uint8_t(set_cursor_);
     sv.find_cat = uint8_t(find_cat_);   // WM6
     sv.find_cursor = uint8_t(find_cursor_);

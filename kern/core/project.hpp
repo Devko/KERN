@@ -268,6 +268,27 @@ struct Macro {
     MacroTarget targets[kMacroTargets];
 };
 
+constexpr int kXyLayouts = 4;    // 0 is the built-in DJ filter and delay
+constexpr int kXyAxes = 2;
+constexpr int kXyTargets = 8;    // each axis has its own array
+constexpr int kXyNameLen = 16;
+enum XyRelease : uint8_t { kXyBack, kXyStay };
+enum XyMode : uint8_t { kXySet, kXyAdd };
+enum XyCurve : uint8_t { kXyLinear, kXyExp };
+
+struct XyTarget {
+    MacroTarget address;   // high is absolute for SET, a signed normalized offset for ADD
+    uint8_t mode, curve;
+    uint8_t pad_[2];
+};
+
+struct XyLayout {
+    char name[kXyNameLen];    // empty uses the slot's default name
+    XyTarget axes[kXyAxes][kXyTargets];
+    uint8_t release;
+    uint8_t pad_[3];
+};
+
 constexpr int kProjectSamples = 128;   // samples one project names (15 SP5)
 
 // SQ10: a kit, the sound of every track (core/song.hpp). Mute and solo in it mean nothing.
@@ -368,6 +389,8 @@ struct Project {
     uint8_t mastering[8];
     uint8_t sidechain[8];
     uint8_t choke_group[kMaxTracks];
+    XyLayout xy_layouts[kXyLayouts - 1];  // custom slots 1..3, saved in XYLY
+    uint8_t xy_layout_slot;               // 0 is the built-in layout
 };
 
 // --- helpers (none allocate; all are safe on the audio thread) -----------------------------

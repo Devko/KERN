@@ -20,13 +20,21 @@ int main() {
     std::snprintf(m.ev.tracks[1].name, kNameLen, "CLAP");
     RecBadgeText text;
     UCHECK(rec_badge_text(m, text));
+    UCHECK(std::strcmp(text.what, "REPLACE") == 0 && std::strcmp(text.num, "16") == 0);
     UCHECK(std::strstr(text.sub, "02 CLAP") != nullptr);
     UCHECK(std::strstr(text.sub, "KICK") == nullptr);
     m.ev.count_in_left = 4;
     UCHECK(rec_badge_text(m, text) && std::strstr(text.sub, "02 CLAP"));
+    UCHECK(std::strcmp(text.what, "COUNT-IN") == 0);
     m.ev.count_in_left = 0;
+    m.ev.rec_mode = 2;
+    UCHECK(rec_badge_text(m, text) && std::strcmp(text.what, "OVERDUB") == 0);
     m.ev.rec_erase_count = 1;
     m.ev.rec_erase_notes[0] = 60;
-    UCHECK(rec_badge_text(m, text) && std::strstr(text.sub, "02 CLAP"));
+    m.ev.rec_erase_tracks = 1;
+    UCHECK(rec_badge_text(m, text) && std::strcmp(text.what, "ERASE") == 0);
+    UCHECK(text.erased && std::strstr(text.sub, "01 KICK") && !std::strstr(text.sub, "CLAP"));
+    m.ev.rec_erase_tracks = 3;
+    UCHECK(rec_badge_text(m, text) && std::strcmp(text.sub, "TRACKS 01 02") == 0);
     return uitest_result("test_ui_record_target");
 }

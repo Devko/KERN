@@ -498,6 +498,7 @@ bool layer_applies(Act a, const SurfaceView& sv, int pad) {
     namespace mp = step::mpads;
     if (a == Act::SetListAdd) return sv.menu_page == mp::kPageProject && pad >= mp::kListPad0;
     if (a == Act::SetListRemove) return sv.menu_page == mp::kPageSetList && pad >= mp::kListPad0;
+    if (a == Act::ProjectEarlier) return sv.menu_page == 0 && pad >= mp::kListPad0 && pad < mp::kFindCatPad0;
     return true;
 }
 
@@ -557,6 +558,7 @@ const char* pad_act_word(uint8_t act) {
     case Act::XyPad: return "XY";
     case Act::LevelPad: return "LEVEL";
     case Act::MenuPad: return "OPEN";
+    case Act::ProjectEarlier: return "EARLIER SAVES";
     case Act::SetListAdd: return "ADD TO SET LIST";
     case Act::SetListRemove: return "REMOVE";
     case Act::Resample: return "RESAMPLE";

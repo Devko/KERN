@@ -241,6 +241,27 @@ void test_replace() {
     CHECK(r.v->tracks[0].trig_mask == ((1u << 5) | (1u << 9)));
 }
 
+// Following a new destination ends the destructive part of the pass immediately.
+void test_replace_follow() {
+    Rig r;
+    for (int t = 0; t < 2; ++t)
+        for (int s = 0; s < 16; ++s) r.send(cmd(Cmd::SetStep, t, s, 0, 1));
+    r.play();
+    r.at_tick(2.5 * 24);
+    r.send(cmd(Cmd::RecordArm, 0, 0, 0, 1, 1));
+    r.at_tick(4.5 * 24);
+    r.view();
+    CHECK(r.v->rec_mode == 1 && r.v->rec_replace_left == 14);
+    const uint64_t old_track = r.v->tracks[0].trig_mask;
+    r.send(cmd(Cmd::SelectTrack, 1));
+    r.view();
+    CHECK(r.v->recording && r.v->rec_track == 1 && r.v->rec_mode == 2);
+    r.at_tick(21.5 * 24);
+    r.view();
+    CHECK(r.v->tracks[0].trig_mask == old_track);
+    CHECK(r.v->tracks[1].trig_mask == 0xFFFFu);
+}
+
 // Record To: another track than the selected one is recorded into (REC's replace cycle, notes,
 // the view's rec_track); Q-Link moves on the selected track stay plain edits; -1 follows again.
 void test_record_to() {
@@ -414,6 +435,29 @@ void test_erase() {
     // Not heard once erased: the even steps are silent from step 2 on.
     const uint64_t a = r.f0 + uint64_t(1.5 * kStep), b = r.f0 + uint64_t(16.5 * kStep);
     CHECK(r.count_trigs(t, a, b) == 7);   // steps 3, 5 .. 15
+}
+
+// A drum column can erase away from Record To, and overlapping holds have independent releases.
+void test_erase_other_track() {
+    Rig r;
+    r.send(cmd(Cmd::SelectTrack, 4));
+    r.send(cmd(Cmd::SetStep, 0, 1, 0, 1));
+    r.send(cmd(Cmd::SetStep, 0, 2, 0, 1));
+    r.send(cmd(Cmd::SetStep, 4, 1, 0, 1));
+    r.send(cmd(Cmd::RecordArm, 0, 0, 0, 1, 0));
+    r.play();
+    r.at_tick(0.5 * 24);
+    r.send(cmd(Cmd::RecErase, 0, 0, 0, -1, 1));
+    r.send(cmd(Cmd::RecErase, 0, 0, 0, -1, 1));
+    r.send(cmd(Cmd::RecErase, 0, 0, 0, -1, 0));
+    r.view();
+    CHECK(r.v->rec_track == 4 && r.v->rec_erase_count == 1 && r.v->rec_erase_notes[0] == 255);
+    r.at_tick(1.5 * 24);
+    CHECK(!r.step(0, 1).trig() && r.step(4, 1).trig());
+    r.send(cmd(Cmd::RecErase, 0, 0, 0, -1, 0));
+    r.at_tick(2.5 * 24);
+    r.view();
+    CHECK(r.v->rec_erase_count == 0 && r.step(0, 2).trig());
 }
 
 // The ARP's notes are what is recorded (the keys only feed it).
@@ -737,10 +781,12 @@ int main() {
     test_quantize_and_swing();
     test_velocity_gate();
     test_replace();
+    test_replace_follow();
     test_record_to();
     test_rec_length();
     test_motion();
     test_erase();
+    test_erase_other_track();
     test_arp();
     test_countin_tail();
     test_noalloc();

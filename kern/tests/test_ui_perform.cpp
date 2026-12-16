@@ -3,6 +3,7 @@
 #include <cstring>
 #include "tests/ui_check.hpp"
 #include "ui/app/perform_logic.hpp"
+#include "ui/app/song_return.hpp"
 
 using namespace kern;
 using namespace kern::ui;
@@ -16,6 +17,67 @@ static EngineView view() {
 }
 
 int main() {
+    {
+        EngineView e = view();
+        UCHECK(!song_return::available(e));
+        e.chain_on = 1;
+        e.chain_len = 2;
+        e.chain_pos = 0;
+        e.chain_next = 1;
+        e.hand_set = kSecSceneA | kSecMorph | kSecTempo | kSecMutes;
+        e.hand_mutes = (1ull << 2) | (1ull << 63);
+        e.auto_held = 1u << 7;
+        e.song_flags = kSongFlagHold;
+        e.section[0].set = kSecMorph | kSecMutes;
+        e.section[0].ramp = 1;
+        e.section[0].morph = 40;
+        char held[128], target[128], when[32];
+        song_return::held_text(e, held, sizeof held);
+        UCHECK(std::strstr(held, "A") && std::strstr(held, "MORPH") && std::strstr(held, "BPM"));
+        UCHECK(std::strstr(held, "2 MUTES") && std::strstr(held, "1 AUTO") && std::strstr(held, "HOLD"));
+        UCHECK(song_return::mute_held(e, 63) && !song_return::mute_held(e, 62));
+        song_return::target_text(e, target, sizeof target);
+        UCHECK(std::strstr(target, "M >40%") && std::strstr(target, "0 MUTED"));
+        song_return::timing_text(e, when, sizeof when);
+        UCHECK(!std::strcmp(when, "NOW"));
+        e.playing = 1;
+        e.launch_quantize = 7;   // BACK is immediate on a sixteenth, as it is with quantize off.
+        UCHECK(!song_return::quantized(e));
+        e.launch_quantize = 5;   // in 3/8, the quarter-note grid can cross bar lines.
+        e.meter_num = 3;
+        e.meter_den = 1;
+        e.bar = 1;
+        e.beat = 0;
+        e.sixteenth = 1;
+        e.launch_steps = .75f;
+        e.switch_steps = .75f;
+        e.song_flags |= kSongFlagBack;
+        UCHECK(song_return::waiting(e));
+        song_return::timing_text(e, when, sizeof when);
+        UCHECK(!std::strcmp(when, "AT 2.2"));
+        e.beat = 1;
+        e.sixteenth = 0;           // the following quarter-note line is 3.1
+        song_return::timing_text(e, when, sizeof when);
+        UCHECK(!std::strcmp(when, "AT BAR 3"));
+        e.launch_quantize = 6;
+        e.meter_den = 0;
+        e.beat = 0;
+        e.sixteenth = 1;
+        song_return::timing_text(e, when, sizeof when);
+        UCHECK(!std::strcmp(when, "AT 2.1.3"));
+        UCHECK(song_return::target(e) == &e.section[0]);   // HOLD keeps the repeating section.
+        e.queued_pattern = 3;
+        UCHECK(!song_return::target(e));                   // an explicit launch can move the song.
+        e.queued_pattern = 255;
+        e.song_flags &= ~kSongFlagHold;
+        UCHECK(!song_return::target(e));                   // the boundary can change the active section.
+        e.switch_steps = 8.f;
+        UCHECK(song_return::target(e) == &e.section[0]);   // return lands before the boundary.
+        e.hand_set = 0;
+        e.hand_mutes = 0;
+        e.auto_held = 0;
+        UCHECK(song_return::available(e));                 // a waiting return can still be cancelled.
+    }
     {
         EngineView e = view();
         SurfaceView s{};

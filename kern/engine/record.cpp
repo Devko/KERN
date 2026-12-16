@@ -32,6 +32,7 @@
 #include "../core/machines.hpp"
 #include "../core/scales.hpp"
 #include "engine.hpp"
+#include <algorithm>
 #include "track_rt.hpp"
 
 namespace kern {
@@ -89,6 +90,7 @@ void Engine::rec_end_pass() {
     rec_group_ = 0;
     rec_replace_left_ = 0;
     rec_track_ = -1;
+    rec_replace_pattern_ = -1;
     nmotion_ = 0;
     motion_touch_ = 0;
     rec_nerase_ = 0;
@@ -96,6 +98,15 @@ void Engine::rec_end_pass() {
     rec_preskip_ = 0;
     rec_len_left_ = -1;
     capture_end_pass();   // the motion lanes being recorded (capture.cpp)
+}
+
+void Engine::rec_check_replace() {
+    if (rec_mode_ != 1) return;
+    const int track = rec_target();
+    if (track != rec_track_ || edit_pat(track) != rec_replace_pattern_ || clip_ref_[track] == kClipRefStopped) {
+        rec_mode_ = 2;
+        rec_replace_left_ = 0;
+    }
 }
 
 void Engine::rec_arm(bool on, int replace) {
@@ -113,6 +124,7 @@ void Engine::rec_arm(bool on, int replace) {
     if (recording_) {   // the other record button: same pass, other mode
         if (mode == 1 && rec_mode_ != 1) {
             rec_track_ = sel;
+            rec_replace_pattern_ = edit_pat(sel);
             rec_replace_left_ = len;
         }
         if (mode == 2) rec_replace_left_ = 0;
@@ -127,6 +139,7 @@ void Engine::rec_arm(bool on, int replace) {
     rec_notes_ = 0;
     rec_last_step_ = 255;
     rec_track_ = sel;
+    rec_replace_pattern_ = edit_pat(sel);
     rec_replace_left_ = mode == 1 ? len : 0;
     rec_len_left_ = p.rec_length ? bar16() * int(p.rec_length) : -1;
     if (!playing_ && p.count_in > 0 && !countin_on_) {
@@ -193,18 +206,22 @@ void Engine::rec_command(const Command& c) {
             }
             break;
         }
-        case Cmd::RecErase:
+        case Cmd::RecErase: {
             if (t < 0) break;
+            const int16_t note = int16_t(c.a < 0 ? -1 : (c.a > 127 ? 127 : c.a));
             if (c.b != 0) {
                 if (!recording_ || rec_nerase_ >= kRecErase) break;
-                rec_erase_[rec_nerase_++] = RecErase{uint8_t(t), int16_t(c.a < 0 ? -1 : (c.a > 127 ? 127 : c.a))};
+                rec_erase_[rec_nerase_++] = RecErase{uint8_t(t), note};
             } else {
-                int i = 0;
-                for (int k = 0; k < rec_nerase_; k++)
-                    if (!(rec_erase_[k].track == t && rec_erase_[k].note == c.a)) rec_erase_[i++] = rec_erase_[k];
-                rec_nerase_ = i;
+                for (int k = 0; k < rec_nerase_; ++k) {
+                    if (rec_erase_[k].track != t || rec_erase_[k].note != note) continue;
+                    for (int i = k + 1; i < rec_nerase_; ++i) rec_erase_[i - 1] = rec_erase_[i];
+                    --rec_nerase_;
+                    break;
+                }
             }
             break;
+        }
         default: break;
     }
 }
@@ -579,10 +596,17 @@ void Engine::build_view_rec(EngineView& v, int /*selected*/) {
     v.rec_pass_notes = rec_notes_;
     v.rec_last_step = recording_ ? rec_last_step_ : 255;
     v.rec_erase_count = 0;
+    v.rec_erase_tracks = 0;
     std::memset(v.rec_erase_notes, 0, sizeof v.rec_erase_notes);
-    for (int k = 0; k < rec_nerase_ && v.rec_erase_count < 8; k++)
-        if (rec_erase_[k].track == sel)
-            v.rec_erase_notes[v.rec_erase_count++] = uint8_t(rec_erase_[k].note < 0 ? 255 : rec_erase_[k].note);
+    for (int k = 0; k < rec_nerase_; ++k) {
+        const auto& held = rec_erase_[k];
+        if (held.track >= p.track_count || clip_ref_[held.track] == kClipRefStopped) continue;
+        v.rec_erase_tracks |= uint64_t(1) << held.track;
+        const uint8_t note = machine_is_drum(MachineId(p.tracks[held.track].machine)) || held.note < 0
+            ? 255 : uint8_t(held.note);
+        auto* end = v.rec_erase_notes + v.rec_erase_count;
+        if (std::find(v.rec_erase_notes, end, note) == end) v.rec_erase_notes[v.rec_erase_count++] = note;
+    }
     v.rec_seq = rec_seq_;
     v.rec_to = uint8_t(rec_to_ >= 0 && rec_to_ < p.track_count ? rec_to_ + 1 : 0);
     v.rec_length = p.rec_length;

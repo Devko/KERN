@@ -6,6 +6,7 @@
 #include "energy.hpp"
 #include "song.hpp"
 #include "follow.hpp"
+#include "xy_layout.hpp"
 
 #include <cerrno>
 #include <cstdio>
@@ -53,6 +54,66 @@ struct Reader {
 float sane(float v, float lo, float hi, float def) {
     if (!(v >= lo && v <= hi)) return def;   // also catches NaN
     return v;
+}
+
+void write_xy_layouts(Writer& w, const Project& p) {
+    bool used = p.xy_layout_slot > 0 && p.xy_layout_slot < kXyLayouts;
+    for (const XyLayout& layout : p.xy_layouts) {
+        used |= layout.name[0] != 0 || layout.release == kXyStay;
+        for (const auto& axis : layout.axes)
+            for (const XyTarget& target : axis) used |= xy_target_valid(target, kMaxTracks);
+    }
+    if (!used) return;
+    const size_t chunk = w.begin("XYLY");
+    w.u8(p.xy_layout_slot < kXyLayouts ? p.xy_layout_slot : 0);
+    for (const XyLayout& layout : p.xy_layouts) {
+        const size_t len = strnlen(layout.name, kXyNameLen - 1);
+        w.u8(uint8_t(len));
+        w.bytes(layout.name, len);
+        w.u8(layout.release == kXyStay ? kXyStay : kXyBack);
+        for (const auto& axis : layout.axes) {
+            for (const XyTarget& target : axis) {
+                const bool valid = xy_target_valid(target, kMaxTracks);
+                w.u8(valid ? 1 : 0);
+                if (!valid) continue;
+                w.u8(target.address.track);
+                w.u8(target.address.param);
+                w.u8(target.mode);
+                w.u8(target.curve);
+                w.f32(target.address.high);
+            }
+        }
+    }
+    w.end(chunk);
+}
+
+void read_xy_layouts(Reader& c, Project& p) {
+    const int selected = c.u8();
+    XyLayout layouts[kXyLayouts - 1] = {};
+    for (XyLayout& layout : layouts) {
+        const int len = c.u8();
+        for (int i = 0; i < len && c.ok; ++i) {
+            const uint8_t ch = c.u8();
+            if (i < kXyNameLen - 1) layout.name[i] = ch >= 32 && ch <= 126 ? char(ch) : ' ';
+        }
+        layout.release = c.u8() == kXyStay ? kXyStay : kXyBack;
+        for (auto& axis : layout.axes) {
+            for (XyTarget& target : axis) {
+                if (c.u8() == 0) continue;
+                XyTarget read{};
+                read.address.on = 1;
+                read.address.track = c.u8();
+                read.address.param = c.u8();
+                read.mode = c.u8();
+                read.curve = c.u8();
+                read.address.high = c.f32();
+                if (c.ok && xy_target_valid(read, kMaxTracks)) target = read;
+            }
+        }
+    }
+    if (!c.ok) return;
+    p.xy_layout_slot = selected < kXyLayouts ? uint8_t(selected) : 0;
+    std::memcpy(p.xy_layouts, layouts, sizeof p.xy_layouts);
 }
 
 // A track's sample zones (SMAP, KTRK): nz x (u8 root, key_lo, key_hi, vel_lo, vel_hi, u8 len, path).
@@ -933,6 +994,7 @@ size_t project_write(const Project& p, uint8_t* buf, size_t cap) {
             w.end(c);
         }
     }
+    write_xy_layouts(w, p);
     w.bytes("END ", 4);
     w.u32(0);
     return w.ok ? w.n : 0;
@@ -1467,6 +1529,8 @@ bool project_read(Project& p, const uint8_t* buf, size_t n, ProjectReadNotes* no
                 const uint8_t side = c.u8();
                 if (c.ok && t < kMaxTracks) p.xf_side[t] = side == 1 || side == 2 ? side : 0;
             }
+        } else if (std::memcmp(tag, "XYLY", 4) == 0) {
+            read_xy_layouts(c, p);
         } else if (std::memcmp(tag, "MOTN", 4) == 0) {
             const int pat = c.u8(), lane = c.u8(), count = c.u16();
             if (c.ok && pat < kPatternSlots && lane < kMotionLanes)

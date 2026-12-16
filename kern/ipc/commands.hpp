@@ -646,6 +646,14 @@ enum class Cmd : uint16_t {
     // Temporary mixer reference: a=0 capture, 1 restore track, 2 restore all, 3 clear.
     MixReference,
     PresetPreview,      // a=0, b=1 RAW held / b=0 matched; a=1 keeps measured trim
+    TrackFreeze,        // selected track: a=1 capture its current pattern, a=0 return to the instrument
+    InputMonitor,       // param selects InputMonitorField, f is the value
+    ProjectEarlier,     // a = project list index, b = project list generation
+    ProjectEarlierOpen, // a = earlier save index, b = earlier save list generation
+};
+enum InputMonitorField : int16_t {
+    kInputMonitorLevel, kInputMonitorPan, kInputMonitorSendA, kInputMonitorSendB,
+    kInputMonitorSendC, kInputMonitorSendD, kInputMonitorEnabled
 };
 constexpr int kOverAll = 0, kOverTrack = 1, kOverGroup = 2, kOverMaster = 3;
 // GEN's ops (Cmd::Spine param). kSpineOpDial: step = kSpineDial*, a = the value, b = 1: a is a turn (clamped);
