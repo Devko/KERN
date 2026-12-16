@@ -151,6 +151,33 @@ TEST(tapestop_release_fades_back_without_a_click_and_bypasses_again) {
     for (int i = 0; i < 2 * kFrames; i++) CHECK_EQ(io[i], ref[i]);
 }
 
+TEST(tapestop_pad_release_spins_up_then_returns_to_live) {
+    TapeStop &t = tape();
+    t.set(0.1f * kRate);
+    t.hold(true);
+    float io[2 * kFrames];
+    for (int b = 0; b < 100; ++b) {
+        sine_block(io, b);
+        t.process(io, kFrames);
+    }
+    CHECK_EQ(t.speed(), 0.0f);
+    t.hold(false, 128 * kFrames);
+    float last = 0;
+    int early = 0, late = 0;
+    for (int b = 0; b < 128; ++b) {
+        sine_block(io, b + 100);
+        t.process(io, kFrames);
+        const int crossings = sign_changes(io, kFrames, last);
+        if (b < 32) early += crossings;
+        if (b >= 96) late += crossings;
+        if (b == 63) CHECK_NEAR(t.speed(), 0.5f, 0.001f);
+    }
+    CHECK(late > 3 * early && early > 0);
+    CHECK_EQ(t.speed(), 1.0f);
+    for (int b = 0; b < 5; ++b) t.process(io, kFrames);
+    CHECK(!t.running());
+}
+
 TEST(tapestop_a_second_press_starts_again_from_full_speed) {
     // Press, stop, let go, press again: the second stop starts from the live frame at full speed,
     // as the first did -- not from the standstill and the full lag the first one ended on, which

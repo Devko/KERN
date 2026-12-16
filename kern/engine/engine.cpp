@@ -1,6 +1,7 @@
 #include "../core/song.hpp"
 #include "engine.hpp"
 #include "../core/bars.hpp"
+#include "../core/copy_capacity.hpp"
 #include "../core/scales.hpp"
 
 #include "../core/machines.hpp"
@@ -101,16 +102,8 @@ void Engine::midi_push(const MidiMsg& m) {
 uint32_t Engine::midi_dropped() const { return midi_port_ != nullptr ? midi_port_->dropped : 0; }
 
 void Engine::midi_panic() {
-    midi_release(~uint64_t(0));   // a Note On still waiting for its delay goes first: the CCs end it
-    // The All Notes Off and All Sound Off go first: if the ring is nearly full they are the
-    // messages that matter (one per channel ends every note), the single Note Offs after them.
-    static constexpr uint8_t kPanicCc[2] = {123, 120};
-    for (int ch = 0; ch < 16; ch++) {
-        for (uint8_t cc : kPanicCc) {
-            MidiMsg m{{uint8_t(0xB0 | ch), cc, 0}, 3, kMidiDestBoth};
-            if (!midi_out.push(m) && midi_port_ != nullptr) ++midi_port_->dropped;
-        }
-    }
+    midi_release(~uint64_t(0));   // nothing delayed may start after the panic marker
+    midi_out.panic();
     midi_kill_all();
 }
 
@@ -234,6 +227,7 @@ bool Engine::init(float rate) {
 }
 
 void Engine::set_project(const Project& p) {
+    ++sample_project_;
     stage_reset();
     preset_preview_clear();
     ++preset_sample_token_;
@@ -379,6 +373,7 @@ void Engine::undo_toast(bool undo, const UndoInfo& i) {
             case UndoKind::Chain: l = UndoLabel::Chain; break;
             case UndoKind::Tempo: l = UndoLabel::Tempo; break;
             case UndoKind::Motion: l = UndoLabel::ClearMotion; break;
+            case UndoKind::KitPads:
             case UndoKind::Samples: l = UndoLabel::SampleAssign; break;
             case UndoKind::Kit: l = UndoLabel::Kit; break;
             case UndoKind::Auto: l = UndoLabel::Auto; break;
@@ -459,6 +454,17 @@ void Engine::command(const Command& c) {
         return;
     }
     if (c.type == Cmd::Expansion && c.param == kXpKeep) { xp_command(c); return; }
+    // Touch and wheel cursors are independent. Check the audible choice here,
+    // before cancelling its lease or invalidating an outstanding preview load.
+    if (hear_.track >= 0 && slist_->filter) {
+        if (c.type == Cmd::SampleAudition) return;
+        if (c.type == Cmd::SampleAssign &&
+            (hear_.track != c.track || hear_.entry != c.param || hear_.gen != uint32_t(c.b) ||
+             hear_.gen != slist_->gen || !hear_.serial)) {
+            toast("Check the preview before assigning");
+            return;
+        }
+    }
     if ((c.type == Cmd::PresetBrowse && c.a != 1) || c.type == Cmd::Panic || c.type == Cmd::SampleClear ||
         c.type == Cmd::SampleAssign || c.type == Cmd::SampleAudition ||
         (c.type == Cmd::SampleBrowse && c.a != 9 && c.a != 0)) xp_cancel();
@@ -867,6 +873,8 @@ void Engine::handle(const Command& c) {
         case Cmd::Nop: case Cmd::Play: case Cmd::PlayFromTop: case Cmd::Stop: case Cmd::NoteOn:
         case Cmd::NoteOff: case Cmd::Fill: case Cmd::BeatRepeat: case Cmd::XyFx: case Cmd::Crossfader:
         case Cmd::Save: case Cmd::Load: case Cmd::RecordArm: case Cmd::ClipStop: case Cmd::SceneRecall:
+        case Cmd::ClipCopy: case Cmd::ClipClear: case Cmd::CopyTrack: case Cmd::CopyPattern:
+            break;   // mark edits only after capacity checks
         case Cmd::SetRecordTo: break;   // a session setting, not saved
         case Cmd::Stage: stage_command(c); return;
         case Cmd::Expansion: xp_command(c); return;
@@ -1133,11 +1141,16 @@ void Engine::handle(const Command& c) {
         case Cmd::CopyTrack:
             if (edit_track && c.a >= 0 && c.a < p.track_count && c.a != t) {
                 TrackPattern& tp = tp_scratch_;
+                if (!CopyCapacity{}.fits(p, edit_pat(t), t, edit_pat(c.a), c.a)) {
+                    pool_full_toast();
+                    break;
+                }
+                edited_ = true;
+                ++edit_seq_;
                 track_get(p, edit_pat(c.a), c.a, tp);
                 const TrackPattern before = tp;
                 track_get(p, edit_pat(t), t, tp);
-                if (!track_put(p, edit_pat(c.a), c.a, tp)) pool_full_toast();
-                track_get(p, edit_pat(c.a), c.a, tp);   // what the pool held
+                track_put(p, edit_pat(c.a), c.a, tp);
                 undo_->begin_group(UndoLabel::CopyTrack);
                 undo_->push_track_pattern(edit_pat(c.a), c.a, before, tp);
                 used_dirty_ = true;
@@ -1303,20 +1316,30 @@ void Engine::handle(const Command& c) {
         case Cmd::CopyPattern: {
             const int src = c.a, dst = c.type == Cmd::ClearPattern ? c.a : int(c.b);
             if (src < 0 || src >= kPatternSlots || dst < 0 || dst >= kPatternSlots) break;
-            if (c.type == Cmd::CopyPattern && src == dst) break;
+            CopyCapacity plan;
+            if (c.type == Cmd::CopyPattern) {
+                if (src == dst) break;
+                if (CopyCapacity::motion_pages(p, src) > motion_free_pages(p) + CopyCapacity::motion_pages(p, dst)) {
+                    toast("Motion memory full: clear a lane");
+                    break;
+                }
+                if (!plan.fits(p, src, 0, dst, 0, p.track_count)) {
+                    pool_full_toast();
+                    break;
+                }
+                edited_ = true;
+                ++edit_seq_;
+            }
             undo_->begin_group(c.type == Cmd::ClearPattern ? UndoLabel::ClearPattern : UndoLabel::CopyPattern);
-            bool full = false;
-            for (int i = 0; i < p.track_count; i++) {
+            for (int k = 0; k < p.track_count; ++k) {
+                const int i = c.type == Cmd::ClearPattern ? k : plan.order[k];
                 TrackPattern& tp = tp_scratch_;
                 track_get(p, dst, i, tp);
                 const TrackPattern before = tp;
                 if (c.type == Cmd::ClearPattern) track_pattern_clear(tp);
                 else track_get(p, src, i, tp);
                 if (std::memcmp(&before, &tp, sizeof tp) == 0) continue;
-                if (!track_put(p, dst, i, tp)) {
-                    full = true;
-                    track_get(p, dst, i, tp);   // what the pool held
-                }
+                track_put(p, dst, i, tp);
                 undo_->push_track_pattern(dst, i, before, tp);
             }
             for (int i = 0; i < p.track_count; i++) {   // LV37: the clips' follow actions go or come with it
@@ -1326,21 +1349,25 @@ void Engine::handle(const Command& c) {
                 undo_->push_follow(dst, i, d.follow, f, frame_, true);
                 d.follow = f;
             }
-            // The pattern's motion lanes (LV34) go or come with it, one undo record a lane.
-            for (int lane = 0; lane < kMotionLanes; lane++) {
-                const bool in_dst = (motion_lanes(p, dst) >> lane) & 1u;
-                const bool in_src = c.type == Cmd::CopyPattern && ((motion_lanes(p, src) >> lane) & 1u);
-                if (!in_dst && !in_src) continue;
+            // Record removal then addition within one undo group. Both undo and
+            // redo thus release old lane slots and pages before taking new ones.
+            static constexpr MotionLaneData empty{};
+            const auto old_lanes = motion_lanes(p, dst);
+            for (int lane = 0; lane < kMotionLanes; ++lane) {
+                if (!((old_lanes >> lane) & 1u)) continue;
                 motion_lane_get(p, dst, lane, lane_scratch_);
-                undo_->push_motion(dst, lane, lane_scratch_, lane_scratch_);
+                undo_->push_motion(dst, lane, lane_scratch_, empty);
             }
             if (c.type == Cmd::ClearPattern) motion_pattern_clear(p, dst);
-            else if (!motion_pattern_copy(p, src, dst)) toast("Motion lanes: the pool is full, some moves were not copied");
-            for (int k = 0; k < kMotionLanes; k++) {   // each record's AFTER: what the pattern holds now
-                UndoRec* u = undo_->group_motion(undo_->group(), dst, k);
-                if (u) motion_lane_get(p, dst, k, u->mot.after);
+            else {
+                motion_pattern_copy(p, src, dst);
+                const auto new_lanes = motion_lanes(p, dst);
+                for (int lane = 0; lane < kMotionLanes; ++lane) {
+                    if (!((new_lanes >> lane) & 1u)) continue;
+                    motion_lane_get(p, dst, lane, lane_scratch_);
+                    undo_->push_motion(dst, lane, empty, lane_scratch_);
+                }
             }
-            if (full) pool_full_toast();
             if (c.type == Cmd::CopyPattern) {   // SQ11: its groove goes with it (not undoable, as the knob)
                 p.patterns[dst].swing = p.patterns[src].swing;
                 p.patterns[dst].swing_grid = p.patterns[src].swing_grid;
@@ -1672,11 +1699,14 @@ void Engine::handle(const Command& c) {
             UndoInfo info;
             const bool ok = c.type == Cmd::Undo ? undo_->undo(p, touched, &info) : undo_->redo(p, touched, &info);
             if (!ok) {
-                toast("Nothing to %s", c.type == Cmd::Undo ? "undo" : "redo");
+                if (info.kind == UndoKind::KitPads) toast("Kit history: missing path or no room");
+                else toast("Nothing to %s", c.type == Cmd::Undo ? "undo" : "redo");
                 break;
             }
             if (touched >= 0 && touched < kMaxTracks && tr_[touched].machine != morph_machine(p, touched, machine_xf()))
                 apply_machine(touched);
+            // Grouped kit edits may restore pads without changing the program or track machine.
+            for (auto& pads : pad_cache_) pads.kit = -1;
             used_dirty_ = true;
             undo_toast(c.type == Cmd::Undo, info);
             break;
@@ -1806,8 +1836,10 @@ void Engine::snapshot_step() {
         snap_stage_ = 0;
         snap_seq_ = edit_seq_;
     }
-    for (int bytes = 0; snap_stage_ < kSnapStages && bytes < kSnapBytes;) bytes += snapshot_stage(snap_stage_++, *storage_);
-    if (snap_stage_ < kSnapStages) return;
+    while (snap_stage_ < kSnapStages) {
+        if (!snapshot_stage(snap_stage_, *storage_)) return;
+        ++snap_stage_;
+    }
     StorageRequest& r = snap_req_;
     if (r.op == StorageOp::Autosave || r.op == StorageOp::ProjRename) r.dirty = project_dirty();
     if (!storage_push(r, snap_kind_)) return;   // the ring is full: again next block
@@ -1816,47 +1848,59 @@ void Engine::snapshot_step() {
     if (r.op == StorageOp::Autosave) autosave_seq_ = snap_seq_;
 }
 
-int Engine::snapshot_stage(int stage, Project& s) {
+bool Engine::snapshot_stage(int stage, Project& s) {
     const Project& p = *live_;
     const int n = p.track_count;
-    if (stage == 3 + kSnapPoolStages + 1) {   // SQ10: the kits a bank plays, but the live one (tracks)
-        int bytes = 64;
-        const uint16_t used = kits_used_mask(p);
-        for (int k = 0; k < kKits; k++) {
-            if (!((used >> k) & 1u) || k == p.kit_live % kKits) continue;
-            std::memcpy(s.kits[k].tracks, p.kits[k].tracks, sizeof(Track) * size_t(n));
-            bytes += int(sizeof(Track)) * n;
-        }
-        return bytes;
+    // Reserve before writing. A command and render may both advance the same
+    // snapshot within one block, and a revision change may restart it.
+    auto reserve = [&](int bytes) {
+        if (bytes > snap_remaining_) return false;
+        snap_remaining_ -= bytes;
+        return true;
+    };
+    if (stage > 3 + kSnapPoolStages) {
+        static_assert(sizeof(Kit) <= kSnapBytes);
+        const int k = stage - (4 + kSnapPoolStages);
+        if (k == p.kit_live % kKits || !((kits_used_mask(p) >> k) & 1u)) return true;
+        if (!reserve(int(sizeof(Track)) * n)) return false;
+        std::memcpy(s.kits[k].tracks, p.kits[k].tracks, sizeof(Track) * size_t(n));
+        return true;
     }
     if (stage == 3 + kSnapPoolStages) {   // the motion lanes (LV34): refs, map, the pages taken
         const MotionStore& m = p.motion;
         MotionStore& d = s.motion;
+        static_assert(sizeof(MotionStore) <= kSnapBytes);
+        int bytes = int(sizeof(MotionStore) - sizeof m.page);
+        for (auto bits : m.map) bytes += __builtin_popcountll(bits) * int(sizeof(MotionPage));
+        if (!reserve(bytes)) return false;
         d.res = m.res;
         d.used = m.used;
         d.fails = m.fails;
         std::memcpy(d.map, m.map, sizeof d.map);
         std::memcpy(d.ref, m.ref, sizeof d.ref);
-        int bytes = int(sizeof d.map + sizeof d.ref);
         for (int i = 0; i < kMotionPages; i++) {
             if (!((m.map[i >> 6] >> (i & 63)) & 1u)) continue;
             d.page[i] = m.page[i];
-            bytes += int(sizeof(MotionPage));
         }
-        return bytes;
+        return true;
     }
     if (stage >= 3) {   // the step pool: the pages taken in this run (SQ3)
         constexpr int kRun = kStepPages / kSnapPoolStages;
+        static_assert(kRun == 64 && sizeof(StepPage) * kRun <= kSnapBytes);
         const int first = (stage - 3) * kRun;
-        int bytes = 64;
+        const auto bits = p.pool.map[stage - 3];
+        if (!bits) return true;
+        if (!reserve(__builtin_popcountll(bits) * int(sizeof(StepPage)))) return false;
         for (int i = first; i < first + kRun; i++) {
             if (!((p.pool.map[i >> 6] >> (i & 63)) & 1u)) continue;
             std::memcpy(&s.pool.page[i], &p.pool.page[i], sizeof(StepPage));
-            bytes += int(sizeof(StepPage));
         }
-        return bytes;
+        return true;
     }
     if (stage == 2) {   // every pattern's slots for the active tracks, and the pool's map
+        constexpr int full = int(sizeof s.patterns + sizeof s.pool - sizeof s.pool.page);
+        static_assert(full <= kSnapBytes);
+        if (!reserve(full - int(sizeof(TrackSlot)) * (kMaxTracks - n) * kPatternSlots)) return false;
         for (int pat = 0; pat < kPatternSlots; pat++) {
             std::memcpy(s.patterns[pat].tracks, p.patterns[pat].tracks, sizeof(TrackSlot) * size_t(n));
             s.patterns[pat].swing = p.patterns[pat].swing;   // SQ11: the pattern's groove
@@ -1865,16 +1909,26 @@ int Engine::snapshot_stage(int stage, Project& s) {
         s.pool.used = p.pool.used;
         s.pool.fails = p.pool.fails;
         std::memcpy(s.pool.map, p.pool.map, sizeof s.pool.map);
-        return int(sizeof(TrackSlot)) * n * kPatternSlots + int(sizeof s.pool.map);
+        return true;
     }
     if (stage == 1) {
+        static_assert(sizeof s.scenes <= kSnapBytes && sizeof(Scene) % kMaxTracks == 0);
+        if (!reserve(int(sizeof(Scene) / kMaxTracks) * n * kSceneSlots)) return false;
         for (int sc = 0; sc < kSceneSlots; sc++) {
             std::memcpy(s.scenes[sc].mask, p.scenes[sc].mask, sizeof(uint32_t) * size_t(n));
             std::memcpy(s.scenes[sc].machine, p.scenes[sc].machine, size_t(n));
             std::memcpy(s.scenes[sc].value, p.scenes[sc].value, sizeof(s.scenes[sc].value[0]) * size_t(n));
+            std::memcpy(s.scenes[sc].fx_mask, p.scenes[sc].fx_mask, sizeof(s.scenes[sc].fx_mask[0]) * size_t(n));
+            std::memcpy(s.scenes[sc].fx_type, p.scenes[sc].fx_type, sizeof(s.scenes[sc].fx_type[0]) * size_t(n));
+            std::memcpy(s.scenes[sc].fx_val, p.scenes[sc].fx_val, sizeof(s.scenes[sc].fx_val[0]) * size_t(n));
         }
-        return int(sizeof(s.scenes[0].value[0]) + sizeof(uint32_t) + 1) * n * kSceneSlots;
+        return true;
     }
+    // Include all metadata and padding except the portions handled above.
+    constexpr int head = int(sizeof(Project) - sizeof s.kits - sizeof s.scenes - sizeof s.patterns
+                             - sizeof s.pool - sizeof s.motion);
+    static_assert(head <= kSnapBytes);
+    if (!reserve(head - int(sizeof(Track)) * (kMaxTracks - n))) return false;
     s.bpm = p.bpm;
     std::memcpy(s.master, p.master, sizeof s.master);
     s.track_count = p.track_count;
@@ -1896,6 +1950,7 @@ int Engine::snapshot_stage(int stage, Project& s) {
     s.chain_len = p.chain_len;
     s.chain_end = p.chain_end;
     std::memcpy(s.chain, p.chain, sizeof s.chain);
+    s.song_auto = p.song_auto;
     std::memcpy(s.section, p.section, sizeof s.section);       // SQ7
     std::memcpy(s.bank_kit, p.bank_kit, sizeof s.bank_kit);    // SQ10 (the kits: their own stage)
     s.kit_live = p.kit_live;
@@ -1916,6 +1971,7 @@ int Engine::snapshot_stage(int stage, Project& s) {
     std::memcpy(s.sample_serial, p.sample_serial, sizeof s.sample_serial);
     for (int k = 0; k < Project::kFxReturns; k++) s.fx_return[k] = p.fx_return[k];   // 25-effects.md (the inserts are in the tracks above)
     std::memcpy(s.fx_master, p.fx_master, sizeof s.fx_master);
+    std::memcpy(s.xf_side, p.xf_side, sizeof s.xf_side);
     std::memcpy(s.track_group, p.track_group, sizeof s.track_group);   // FX11
     std::memcpy(s.group, p.group, sizeof s.group);
     std::memcpy(s.mute_state, p.mute_state, sizeof s.mute_state);   // SQ9
@@ -1923,7 +1979,7 @@ int Engine::snapshot_stage(int stage, Project& s) {
     std::memcpy(s.mastering, p.mastering, sizeof s.mastering);   // SN10 / SN11
     std::memcpy(s.sidechain, p.sidechain, sizeof s.sidechain);
     std::memcpy(s.choke_group, p.choke_group, sizeof s.choke_group);
-    return int(sizeof(Track)) * n + 4096 + int(sizeof s.xpads) + int(sizeof s.sample_path) + int(sizeof s.section) + int(sizeof s.xy_layouts);
+    return true;
 }
 
 void Engine::poll_storage() {
@@ -2132,8 +2188,12 @@ void Engine::fire_step(int k, int frame, double abs_frame, double next_abs) {
 }
 
 void Engine::sequence(int frames) {
-    if (!playing_) return;
+    if (!playing_) {
+        mixer_->set_fx_clock({});
+        return;
+    }
     const double tpf = 1.0 / double(tick_frames());
+    mach::FxClock fx_clock{tick_ / 96.0, tpf / 96.0};
     double t0 = tick_;
     double t1 = tick_ + double(frames) * tpf;
     // SQ11: the master's lines are straight; each track's trigs are moved by its own swing
@@ -2162,6 +2222,7 @@ void Engine::sequence(int frames) {
                 command(s);
                 tick_ = 0.0;
                 toast("Chain end: stopped");
+                mixer_->set_fx_clock({});
                 return;
             }
             if (arr_state_) arr_cycle();   // ARR REC (WM5): every pattern start
@@ -2192,11 +2253,13 @@ void Engine::sequence(int frames) {
         }
         seq_t0_ = t0;
         seq_tpf_ = tpf;
+        if (next_step_ == 0) fx_clock.restart = frame;
         if (next_step_ == 0 && freeze_state_ != kFreezeIdle) freeze_cycle_line(frame);
         fire_step(next_step_, frame, abs, double(frame_) + (tnext - t0) / tpf);
         next_step_++;
     }
     tick_ = t1;
+    mixer_->set_fx_clock(fx_clock);
     song_ticks_ += double(frames) * tpf;
 }
 
@@ -2337,7 +2400,16 @@ void Engine::resolve_track(int t) {
         }
         r.fx_over = over;
     }
-    pressure_->apply(t, m, v);   // pad pressure onto the destination, smoothed (pressure.hpp)
+    if (machine_has(m, kMachSampleMap)) {   // the track's zones, as bank slots (15 SP5): SAMPLER, LOOP
+        SampleMap sm;
+        project_sample_map(*live_, t, sm);
+        if (m == MachineId::Sampler) xp_map(t, sm);
+        bank_->set_sample_map(m, t, sm);
+    }
+    auto* sampler = m == MachineId::Sampler ? &bank_->track(t).sampler : nullptr;
+    const auto* kp = sampler ? sampler->key_performance() : nullptr;
+    pressure_->apply(t, m, v, kp && kp->pressure, kp && kp->wheel);
+    if (kp) sampler->key_controls(pressure_->key_after(t), pressure_->key_wheel(t));
     // What the LFO and pressure moved is quantized again; the rest is rc's. The bytes are written
     // again in param order when anything moved, so a byte two knobs share ends as it did.
     r.bytes = c.bytes;
@@ -2363,12 +2435,6 @@ void Engine::resolve_track(int t) {
         bank_->track(t).werk.set_preset(werk_presets_->get(param_index(param_def(m, 0), r.eff[0])));
     if (m == MachineId::SubWerk)
         bank_->track(t).sub.set_preset(sub_presets_->get(param_index(param_def(m, 0), r.eff[0])));
-    if (machine_has(m, kMachSampleMap)) {   // the track's zones, as bank slots (15 SP5): SAMPLER, LOOP
-        SampleMap sm;
-        project_sample_map(*live_, t, sm);
-        if (m == MachineId::Sampler) xp_map(t, sm);
-        bank_->set_sample_map(m, t, sm);
-    }
 
     const bool audible = any_solo_ ? tr.solo : !tr.mute;
     const float vol = v[kPVolume];
@@ -2824,6 +2890,7 @@ void Engine::render(float* out, int frames) {
     jam_block(out, frames);   // JAM REC: what the DAC gets
     resample_block(out, frames, st0);   // RESAMPLE: the master, the input or a track's tap
     in_ = nullptr;                      // the input is set again before the next render
+    snap_remaining_ = kSnapBytes;
     frame_ += uint64_t(frames);
     blocks_since_publish_++;
 }

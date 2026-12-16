@@ -298,11 +298,16 @@ private:
         const float cw = std::min(36 * u, r.w * .35f);
         const Rect a{r.x, r.y + 3 * u, cw, 10 * u};
         g.ruled_cell(a.x, a.y, a.w, a.h);
-        if (ev.recording) g.reversed(a.x + 1, a.y + 1, a.w - 1, a.h - 1);
-        g.rec_lamp(a.x + 4 * u, a.cy(), ev.recording != 0);
-        g.text_cap(a.cx() + 2 * u, a.cy() - T.fs24 * T.cap_h * .5f, kSansBold, T.fs24, NVG_ALIGN_CENTER, ev.recording ? hex(T.ink) : ink(), over ? "OVERDUB" : "REPLACE");
+        RecBadgeText state;
+        const bool active = rec_badge_text(m, state);
+        const char* next = over ? "OVERDUB" : "REPLACE";
+        g.legend(a.x, r.y, active ? "NOW" : "NEXT REC", active ? hex(T.rec) : ink2());
+        if (active) g.reversed(a.x + 1, a.y + 1, a.w - 1, a.h - 1);
+        g.rec_lamp(a.x + 4 * u, a.cy(), active);
+        g.text_cap(a.cx() + 2 * u, a.cy() - T.fs24 * T.cap_h * .5f, kSansBold, T.fs24, NVG_ALIGN_CENTER, active ? hex(T.ink) : ink(), active ? state.what : next);
         char lg[96];
-        std::snprintf(lg, sizeof lg, "%s", over ? "REC ADDS TO WHAT IS THERE" : "REC CLEARS A CYCLE AS IT GOES, THEN ADDS");
+        if (active) std::snprintf(lg, sizeof lg, "NEXT REC   %s", next);
+        else std::snprintf(lg, sizeof lg, "%s", over ? "ADD NOTES TO THE LOOP" : "CLEAR ONE CYCLE, THEN ADD NOTES");
         g.legend(a.x, a.b() + 2 * u, lg, ink3());
         // The bar's sixteenths, and where a played note lands: the record quantize.
         const int q = std::min<int>(ev.rec_quantize, 2);   // 0 OFF, 1 1/16, 2 1/32
@@ -317,8 +322,40 @@ private:
             g.rect(lx, gy + (beat ? 0.f : 3 * u), 1.f, beat ? 10 * u : 7 * u, q == 0 ? ink4() : beat ? ink() : ink2());
         }
         if (q == 0) g.legend(gx + gw * .5f, gy + 4 * u, "FREE", ink3(), NVG_ALIGN_CENTER);
-        std::snprintf(lg, sizeof lg, "RECORD TO  \xC2\xB7  %s", ev.rec_to ? "A FIXED TRACK" : "THE SELECTED TRACK");
-        g.legend(gx, gy + 12 * u, lg, ink3());
+        const int t = record_lane(ev);
+        const float y = r.b() - 9 * u;
+        if (t < 0) {
+            if (state.erase) g.text_cap(r.x, y, kSansBold, T.fs24, NVG_ALIGN_LEFT, hex(T.rec), state.sub);
+            return;
+        }
+        const auto& tr = ev.tracks[t];
+        const int len = std::clamp(int(tr.length), 1, kTrackSteps);
+        const auto tc = track_col(tr.colour);
+        const char* role = state.erase ? "ERASING" : ev.rec_to ? "PINNED TRACK" : "FOLLOW";
+        std::snprintf(lg, sizeof lg, "%s    %02d", role, t + 1);
+        g.legend(r.x, y, lg, state.erase ? hex(T.rec) : ink2());
+        g.text_fit(r.x, y + 6 * u, cw, kSansBold, T.fs30, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, tc, tr.name);
+        std::snprintf(lg, sizeof lg, "%d STEPS", len);
+        g.legend(gx, y, lg, ink2());
+        if (active && !state.erase) {
+            if (ev.rec_replace_left) std::snprintf(lg, sizeof lg, "%d STEPS TO OVERDUB", int(ev.rec_replace_left));
+            else std::snprintf(lg, sizeof lg, "%d NOTES THIS PASS", int(ev.rec_pass_notes));
+            g.legend(r.r(), y, lg, ink2(), NVG_ALIGN_RIGHT);
+        }
+        // The real destination, at its own length. A red underline includes
+        // edits to locks and cleared steps, even where no note now remains.
+        const float step = gw / float(len);
+        const float pos = m.lane_pos(t);
+        const uint64_t trigs = m.trigs(t);
+        for (int i = 0; i < len; ++i) {
+            const float x = gx + i * step;
+            const float w = step - (i % 4 == 3 ? 4 : 2);
+            const bool hit = (trigs >> i) & 1u;
+            g.rect(x, y + 3 * u, w, 5 * u, hit ? tc : hex(i % 4 ? T.field : T.field_beat));
+            if (pos >= 0 && int(pos) == i) g.rect(x, y + 2 * u, w, u * .5f, ink());
+            if (active && t == ev.rec_track && ((ev.rec_written64 >> i) & 1u))
+                g.rect(x, y + 8.5f * u, w, u * .5f, hex(T.rec));
+        }
     }
 
     // ---- GEN SONG: the parts by section ----

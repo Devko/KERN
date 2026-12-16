@@ -14,6 +14,7 @@
 #include <cstring>
 #include "engine.hpp"
 #include "track_rt.hpp"
+#include "../core/copy_capacity.hpp"
 #include "../core/follow.hpp"
 #include "../core/song.hpp"
 
@@ -178,6 +179,12 @@ void Engine::clip_edit_command(const Command& c) {
     const int dp = clear ? sp : int(c.b);
     if (st >= p.track_count || dt >= p.track_count || sp < 0 || sp >= kPatternSlots || dp < 0 || dp >= kPatternSlots) return;
     if (!clear && st == dt && sp == dp) return;
+    if (!clear && !CopyCapacity{}.fits(p, sp, st, dp, dt)) {
+        pool_full_toast();
+        return;
+    }
+    edited_ = true;
+    ++edit_seq_;
     TrackPattern& tp = tp_scratch_;
     track_get(p, dp, dt, tp);
     const TrackPattern before = tp;
@@ -185,12 +192,8 @@ void Engine::clip_edit_command(const Command& c) {
     else track_get(p, sp, st, tp);
     const uint8_t f = clear ? uint8_t(0) : p.patterns[sp].tracks[st].follow;
     undo_->begin_group(UndoLabel::Clip);
-    bool full = false;
     if (std::memcmp(&before, &tp, sizeof tp) != 0) {
-        if (!track_put(p, dp, dt, tp)) {
-            full = true;
-            track_get(p, dp, dt, tp);   // what the pool held
-        }
+        track_put(p, dp, dt, tp);   // capacity checked before beginning the group
         undo_->push_track_pattern(dp, dt, before, tp);
     }
     TrackSlot& d = p.patterns[dp].tracks[dt];
@@ -198,7 +201,6 @@ void Engine::clip_edit_command(const Command& c) {
         undo_->push_follow(dp, dt, d.follow, f, frame_, true);
         d.follow = f;
     }
-    if (full) pool_full_toast();
     used_dirty_ = true;
     const ShownName n = track_shown(p, dt);
     if (clear) toast("%s: clip %c%d cleared, UNDO restores", n.s, pattern_letter(dp), dp % 8 + 1);

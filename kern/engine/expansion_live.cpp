@@ -31,7 +31,7 @@ const SampleData* Engine::xp_sound(int t, bool preview) const {
 void Engine::xp_bar(int frames) {
     auto& q = pending_sound_;
     if (!q.ready) return;
-    if (q.track != live_->selected || q.kit != live_->kit_live ||
+    if (q.track != live_->selected || !sample_target_matches(q.target, q.track) ||
         MachineId(live_->tracks[q.track].machine) != MachineId::Sampler) { q.ready = false; return; }
     if (playing_ && song_ticks_ + double(frames)/tick_frames() <= q.due) return;
     q.ready = false;
@@ -111,6 +111,7 @@ void Engine::xp_command(const Command& c) {
             r.slot = uint8_t(t);
             if (!to_samples.push(r)) { toast("Storage busy"); return; }
             xp_cancel();
+            sample_target_set(t);
             swap_note_ = c.step;
             swap_parent_ = d->serial;
             swap_lo_ = int(c.f);
@@ -138,10 +139,12 @@ void Engine::xp_command(const Command& c) {
     if (!keys) last_pad_[t] = uint8_t(c.a);
     if (c.param == kXpSelect) return;
     const bool shape = c.param == kXpShape && c.step < XpadShape::fields;
-    if (!shape && c.param != kXpReset && (keys || c.param != kXpPad || c.step > kPadFChoke)) return;
+    const bool perf = keys && c.param == kXpPerformance && c.step < KeyPerformance::fields;
+    if (!perf && !shape && c.param != kXpReset && (keys || c.param != kXpPad || c.step > kPadFChoke)) return;
     auto* x = xp_edit(t, c.a, c.param != kXpReset);
     if (!x) { if (c.param != kXpReset) toast("Pad edit table full"); return; }
     if (c.param == kXpReset) *x = {};
+    else if (perf) x->performance.set(c.step,x->performance.get(c.step)+std::clamp(int(c.b),-127,127));
     else if (shape) x->shape.set(c.step, x->shape.get(c.step) + std::clamp(int(c.b),-127,127));
     else {
         SampleZone z{};
@@ -152,7 +155,8 @@ void Engine::xp_command(const Command& c) {
     SampleZone check{};
     check.pad = x->pad;
     const XpadShape empty{};
-    if (pad_is_default(check) && !x->lo && !std::memcmp(&x->shape,&empty,sizeof empty)) *x = {};
+    const KeyPerformance normal{};
+    if (!std::memcmp(&x->performance,&normal,sizeof normal) && pad_is_default(check) && !x->lo && !std::memcmp(&x->shape,&empty,sizeof empty)) *x = {};
     pad_cache_[t].kit = -1;
     edited_ = true;
     ++edit_seq_;
@@ -184,7 +188,8 @@ void Engine::xp_result(const SampleResult& r) {
     swap_note_ = -1;
     const int t = r.track;
     const auto* d = xp_sound(t);
-    if (!r.ok || !r.n || !d || !d->kit || d->serial != swap_parent_ || note < 0 || xpm_path(r.z[0].path)) {
+    if (!sample_target_matches(sample_target_, t) || !r.ok || !r.n || !d || !d->kit ||
+        d->serial != swap_parent_ || note < 0 || xpm_path(r.z[0].path)) {
         toast("Pad unchanged"); return;
     }
     const int id = project_sample_add(*live_, r.z[0].path);
@@ -203,6 +208,7 @@ void Engine::xp_result(const SampleResult& r) {
 
 void Engine::xp_map(int t, SampleMap& map) {
     auto& sampler = bank_->track(t).sampler;
+    sampler.key_performance(nullptr);
     sampler.kit_shapes(nullptr);
     sampler.kit_pads(nullptr);
     sampler.kit_swaps(nullptr);
@@ -227,12 +233,13 @@ void Engine::xp_map(int t, SampleMap& map) {
             if (!x.active || x.kit != cache.kit || x.track != t || x.note > 128 ||
                 x.program != live_->tracks[t].smap.zones[0].slot) continue;
             cache.shapes[x.note] = x.shape;
-            if (x.note == 128) continue;
+            if (x.note == 128) { cache.performance = x.performance; continue; }
             cache.mix[x.note] = x.pad;
             if (x.lo && x.replacement < kProjectSamples)
                 cache.swaps[x.note] = {live_->sample_slot[x.replacement], x.lo, 127, live_->sample_serial[x.replacement]};
         }
     }
+    if (d->kit->keygroup) sampler.key_performance(&cache.performance);
     sampler.kit_shapes(cache.shapes);
     sampler.kit_pads(cache.mix);
     sampler.kit_swaps(cache.swaps);
@@ -301,6 +308,7 @@ void Engine::xp_view(EngineView& v) {
     v.xpm_kind = d && d->kit ? (d->kit->keygroup ? 2 : 1) : 0;
     v.xpm_preview = hear_.track == t && hear_.serial;
     v.xpm_loading = hear_.track == t && !hear_.serial;
+    v.xp_preview_row = hear_.track == t && hear_.gen == slist_->gen ? uint16_t(hear_.entry + 1) : 0;
     v.xpm_trim = v.xpm_preview ? 20.f*std::log10(hear_.gain) : 0.f;
     std::memset(v.xpm_notes,255,sizeof v.xpm_notes);
     if (v.xpm_kind == 1) for (int i=0; i<128; ++i) {
@@ -311,9 +319,13 @@ void Engine::xp_view(EngineView& v) {
     v.xpm_swap = 0;
     std::memset(v.xpm_mix,0,sizeof v.xpm_mix);
     std::memset(v.xpm_shape,0,sizeof v.xpm_shape);
+    std::memset(v.xp_perf,0,sizeof v.xp_perf);
     if (!v.xpm_drum) {
         if (current && current->kit && current->kit->keygroup)
-            if (auto* x = xp_edit(t,128,false)) std::memcpy(v.xpm_shape,&x->shape,sizeof x->shape);
+            if (auto* x = xp_edit(t,128,false)) {
+                std::memcpy(v.xpm_shape,&x->shape,sizeof x->shape);
+                std::memcpy(v.xp_perf,&x->performance,sizeof x->performance);
+            }
         return;
     }
     int note = last_pad_[t];

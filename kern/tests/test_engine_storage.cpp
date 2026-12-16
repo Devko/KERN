@@ -138,7 +138,36 @@ void test_save_and_load_through_storage() {
 
 }  // namespace
 
+// Every bank uses a distinct kit. Even the last, formerly monolithic stage
+// must stay within one render block's copy budget.
+static void test_kit_copy_budget() {
+    auto* e = make_engine(false);
+    auto* big = new Project;
+    project_init(*big);
+    big->track_count = kMaxTracks;
+    for (int k = 1; k < kKits; ++k) {
+        big->bank_kit[k] = uint8_t(k);
+        big->kits[k].tracks[kMaxTracks-1].params[0] = .25f;
+        e->storage_project().kits[k].tracks[kMaxTracks-1].params[0] = 0.f;
+    }
+    e->set_project(*big);
+    delete big;
+    e->command(cmd(Cmd::Save));
+    int copied = 0;
+    for (int block = 0; block < 32 && copied < kKits - 1; ++block) {
+        run_blocks(*e, 1);
+        int now = 0;
+        for (int k = 1; k < kKits; ++k)
+            if (e->storage_project().kits[k].tracks[kMaxTracks-1].params[0] == .25f) ++now;
+        CHECK(size_t(now - copied) * kMaxTracks * sizeof(Track) <= 128 * 1024);
+        copied = now;
+    }
+    CHECK(copied == kKits - 1);
+    delete e;
+}
+
 int main() {
+    test_kit_copy_budget();
     test_bytes_round_trip();
     test_kick_level_migration();
     test_save_and_load_through_storage();

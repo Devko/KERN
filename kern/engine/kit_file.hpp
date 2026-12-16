@@ -5,6 +5,9 @@
 namespace kern {
 struct KitFile {
     char program[kSamplePathLen];
+    KeyPerformance performance;
+    uint8_t count; // 0 for XPM, otherwise a native multisample map
+    struct Zone { char path[kSamplePathLen]; SampleZone zone; } zones[kSampleZones];
     struct Hit {
         uint8_t active;
         PadVoice pad;

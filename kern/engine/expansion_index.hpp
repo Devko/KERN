@@ -1,4 +1,4 @@
-// Storage-thread only. Only explicitly starred relative paths are persisted.
+// Storage-thread only. Cache records contain only file fingerprints and program types.
 #pragma once
 #include "sample_browser.hpp"
 #include <dirent.h>
@@ -9,7 +9,7 @@ namespace kern {
 class ExpansionIndex {
   public:
     ~ExpansionIndex();
-    void begin(const char* root);
+    void begin(const char* root, bool force = false);
     bool started() const { return started_; }
     bool scanning() const { return !stack_.empty(); }
     void step();
@@ -35,6 +35,11 @@ class ExpansionIndex {
     std::string data_dir_, query_, pack_;
     std::vector<std::string> packs_;
     bool save_favorites() const;
+    using Cache = std::vector<uint64_t>;
+    Cache prior_, current_;
+    void load_cache();
+    void save_cache();
+    bool cached_ = false;
     bool started_ = false;
     int remaining_ = 0;
     uint32_t unsupported_ = 0, overlong_ = 0;

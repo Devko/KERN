@@ -83,6 +83,11 @@ int StepMap::note_for_key(int row_from_bottom, int col) const {
 // own note (EngineView.pad_note, as DRUMS does; TUNE moves it); PROGRESSION plays a chord where the
 // track's machine plays chords, else the chord's root; TONNETZ a note a pad.
 int StepMap::pad_notes(int rfb, int col, int* out) const {
+    if (slice_keys()) {
+        const int slice = rfb * 8 + col;
+        out[0] = 60 + slice;   // Sampler::setup uses note - 60 as the cue index.
+        return slice < view_.sample_slices ? 1 : 0;
+    }
     if (xpm_kind() == 1) {
         out[0] = view_.xpm_notes[xpm_pad(rfb, col)];
         return out[0] < 128 ? 1 : 0;
@@ -1184,6 +1189,7 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         smp_open();   // a sample machine opens on its samples (WM8, browse_samples.cpp)
         break;
     case Act::BrowseBack: case Act::BrowseIn:
+        if (view_.xp_filter) break;   // never navigate the folder behind EXPANSIONS
         if (!smp_track()) {   // not a sample machine: LEFT / RIGHT keep their arrow meaning
             const Mod none[1] = {Mod::None};
             if (const Binding* nb = lookup(c, Trig::Press, peek_, none, 1)) dispatch(*nb, e, now);
@@ -1193,14 +1199,14 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
         else smp_in();
         break;
     case Act::PresetJog: {
-        if (samples_level()) { smp_jog(e.value); break; }   // the SAMPLES level: files (WM8)
+        if (view_.xp_filter || samples_level()) { smp_jog(e.value); break; }   // the SAMPLES level: files (WM8)
         const int n = e.value < 0 ? (e.value < -4 ? 4 : -e.value) : (e.value > 4 ? 4 : e.value);
         // step 1: the browser's jog; while the track is heard it only moves the cursor (LV27)
         for (int k = 0; k < n; ++k) send(Cmd::PresetStep, selected_, 1, shift_ ? 1 : 0, e.value < 0 ? -1 : 1);
         break;
     }
     case Act::PresetKeep:
-        if (samples_level()) { smp_push(c); break; }   // the SAMPLES level: open, assign (WM8)
+        if (view_.xp_filter || samples_level()) { smp_push(c); break; }   // the SAMPLES level: open, assign (WM8)
         // SHIFT + jog push: the preset under the cursor starred or not (FAV, 14 §7); the browse stays.
         if (shift_ && c == Control::JogPush) {
             const int cur = view_.preset_cursor >= 0 ? view_.preset_cursor : view_.preset_current;

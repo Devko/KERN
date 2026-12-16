@@ -10,7 +10,7 @@
 namespace kern {
 
 constexpr int kSampleSlots = 256;     // samples loaded at once, all projects and auditions together
-constexpr int kSamplePathLen = 96;    // a sample's name: its path below KERN-DATA/Samples/, <= 95 chars
+constexpr int kSamplePathLen = 256;    // a sample's name: its path below KERN-DATA/Samples/, <= 255 bytes
 constexpr int kSampleMaxCues = 64;    // slice points kept from a file's cue chunk
 constexpr int kSampleZones = 16;      // zones a SAMPLER track maps
 constexpr uint8_t kNoSample = 0xFF;   // a zone with no sample
@@ -55,6 +55,26 @@ private:
     };
 };
 static_assert(sizeof(XpadShape) == 10);
+// All zero leaves the imported program polyphonic and its modulation unchanged.
+struct KeyPerformance {
+    uint8_t velocity_filter, velocity_amp, pressure, wheel, mode, glide, steal, bright, swell, space;
+    static constexpr int fields = 10;
+    static constexpr int limit(int f) { return f == 2 || f == 3 ? 4 : f == 4 || f == 6 ? 2 : 127; }
+    int get(int field) const {
+        return field >= 0 && field < fields ? this->*members[field] : 0;
+    }
+    void set(int field, int value) {
+        if (field >= 0 && field < fields)
+            this->*members[field] = uint8_t(value < 0 ? 0 : value > limit(field) ? limit(field) : value);
+    }
+private:
+    static constexpr uint8_t KeyPerformance::*members[fields] = {
+        &KeyPerformance::velocity_filter, &KeyPerformance::velocity_amp, &KeyPerformance::pressure,
+        &KeyPerformance::wheel, &KeyPerformance::mode, &KeyPerformance::glide, &KeyPerformance::steal,
+        &KeyPerformance::bright, &KeyPerformance::swell, &KeyPerformance::space
+    };
+};
+static_assert(sizeof(KeyPerformance) == 10);
 struct KitSwap {
     uint8_t slot = 0, lo = 0, hi = 0;
     uint32_t serial = 0;

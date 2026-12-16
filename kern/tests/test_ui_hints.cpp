@@ -358,6 +358,14 @@ int main() {
         UCHECK(!std::strcmp(mode_line(sv).pads, "TRACKS \xC3\x97 VELOCITY"));
         Hint h;
         UCHECK(next_action(sv, ev, 4, 1, 6, h) && is(h, "STEP 05", "turn a Q-Link to lock \xC2\xB7 a pad plays its track"));
+        sv.xpm_map = 1;
+        UCHECK(!std::strcmp(mode_line(sv).pads, "KIT A-D"));
+        sv.xpm_page = 1;
+        UCHECK(!std::strcmp(mode_line(sv).pads, "KIT E-H"));
+        UCHECK(next_action(sv, ev, 4, 1, 6, h) && std::strstr(h.text, "sets the note"));
+        sv.xpm_map = 2;
+        UCHECK(!std::strcmp(mode_line(sv).pads, "CHROMATIC KEYS"));
+        sv.xpm_map = 0;
         sv.note_layout = 0;
         UCHECK(!std::strcmp(mode_line(sv).pads, "KEYS"));
         UCHECK(next_action(sv, ev, 4, 1, 6, h) && is(h, "STEP 05", "turn a Q-Link to lock \xC2\xB7 a key sets the note"));

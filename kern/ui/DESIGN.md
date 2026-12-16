@@ -22,7 +22,7 @@ it plays: `ui-live-*.png` (`kern/ui/tools/live-gallery.sh`, below).
   reversed while one does (EngineView v17 `rolling_*`), and while JAM REC records (v19) the wordmark cell's room right of KERN holds
   "JAM 007" over the running time in vermilion (SAVING in ink2 while the file closes; frames lost
   reverse the block in vermilion, legend "JAM GAPS"); with a set list (LV23) that room says where the set is, SET 3/12 in ink3, or NEXT 4/12 in amber while the set's change waits; on the wordmark's line in the same room, once the project uses kits (KS3, below), KIT and the kit heard ("KIT 2"), the next kit after an amber arrow while the next pattern brings another ("KIT 1 →2"; JAM REC wins the room); main area 632 px;
-  Q-Link strip 112 px at the bottom (a 32 px legend line (24 in `graphite.theme`) saying what the knobs address or the next
+  Q-Link strip 112 px at the bottom (a 32 px legend line (24 in `graphite-light.theme`) saying what the knobs address or the next
   action, then eight 160 px ruled cells in the order of the knobs, 08 §5). Touch targets:
   `touch.min` 52 px (6 mm on the 7-inch panel), 64 px for primary controls, the audit under
   "Touch sizes" (PERFORM's step cells are narrower: a step is also on a pad). All sizes are
@@ -71,13 +71,13 @@ instrument, the same language as the Q-Link OLEDs:
   ink, `beam` an ink line, `sheen` / `shadow` / glows nothing. Header, knob card and strip draw the
   panel layout (`draw_panel`); pages are restyled one by one (round 3) and branch on
   `panel_look()` where the layout differs.
-- **Graphite & Light stays available**: `kern-ui --theme kern/ui/theme/graphite.theme` (every key
+- **Graphite & Light stays available**: `kern-ui --theme kern/ui/theme/graphite-light.theme` (every key
   at its round 2 value, `look.panel` 0; pixel-identical to the round 2 build at the protected demo
-  moments). `classic.theme` and `stage.theme` sit on it (`base = graphite.theme`).
+  moments). `classic.theme` and `stage.theme` sit on it (`base = graphite-light.theme`).
 - The lint in `tests/test_ui_theme.cpp` keeps colours, sizes, springs and decays in the theme:
   no literal colour or size in `ui/app/` outside `theme/lint-allow.txt`.
 
-### Graphite & Light (round 1 and 2, now `graphite.theme`)
+### Graphite & Light (round 1 and 2, now `graphite-light.theme`)
 
 Matte graphite by elevation (ground / recess / slab / float: `Gfx::ground recess slab float_panel
 sheen shadow`), light only where sound is (`Gfx::lit hot beam`, glow), white = the hand, amber
@@ -406,7 +406,7 @@ in ink. A run along a cell's foot shows the amount, the loop's position or the c
 Readings at `type.size.live_row` (26 px, cap 18). A tap on FX, KILL, LOOPER, ENERGY, TRANSPOSE or
 JAM REC presses MASTER (the panel's button: the pads become those controls, MIXER shows MASTER's
 view); MACRO and CLOCK take no tap (their controls are the PERFORM bank and SHIFT + TAP TEMPO).
-`graphite.theme` keeps its layout and shows no row. Demo: 126-140 s with `--page perform`
+`graphite-light.theme` keeps its layout and shows no row. Demo: 126-140 s with `--page perform`
 (`screens/live-row/`); the real engine: `engine-*.png` there.
 
 **Stage reading** (LP19: read at about 70 cm in low light on the 7-inch panel, 1280 x 800 on a 7-inch
@@ -1389,7 +1389,7 @@ light peek slide. Demo moments: the timeline under Tools; `--frames DIR 30 --at 
 paste moving.
 
 STEP in the instrument panel (round 3, branch pg-step): title row, ruled grid, lock lanes on the
-grid's columns, the band (plate / held fields / TRIG grown) as described under Pages; graphite.theme
+grid's columns, the band (plate / held fields / TRIG grown) as described under Pages; graphite-light.theme
 pixel-identical at the protected moments. Frame cost `--page step --bench 200`, llvmpipe, three runs: 10.8-12.1 ms
 at 14.6 s and 35.5 s against 13.4-14.6 ms for main's flat-degraded STEP (marks batched one path
 per fill), 9.0-9.6 ms tall (108.2 s).
@@ -1404,7 +1404,7 @@ is `classic.theme`. Screens: `/mnt/project-files/kern/screens/look-impl/impl-*.p
 PROJECTS cannot be shown by the demo (no project list, `--page` does not know it): screenshots and
 bench need the real engine (`KERN_AUDIO=null kern-engine --data DIR`).
 
-CHAIN and PROJECTS in the instrument panel (round 3b, branch pg-chainproj; graphite.theme draws
+CHAIN and PROJECTS in the instrument panel (round 3b, branch pg-chainproj; graphite-light.theme draws
 them as before). CHAIN: the song as a ruled timeline (title row SONG / CHAIN reversed while on /
 SLOT / the append prompt / NEXT, JUMP or QUEUED / IN; a ruler with slot numbers in fine print;
 blocks two modules wide on the Q-Link columns with label, ID mark, name at 40, NOW reversed with

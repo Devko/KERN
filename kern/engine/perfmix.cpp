@@ -131,6 +131,8 @@ void PerfMix::shape(const Command& c) {
 }
 
 void PerfMix::panic(bool loop_too) {
+    tape_.hold(false);
+    tape_.cancel_spin();
     throw_on_ = false;   // WM16: the throw lets go at once, its echoes too
     throw_send_ = throw_fb_ = 0.0f;
     throw_track_ = -1;
@@ -217,7 +219,9 @@ void PerfMix::apply_master(mach::SendSettings& s, mach::MasterSettings& m, const
         mixer.freeze_delay(plan_.delay_freeze);
         freeze_applied_ = plan_.delay_freeze;
     }
-    tape_.hold(plan_.tape_stop);
+    // Spin up in a quarter of the brake time, capped at 250 ms for a live drop.
+    const float spin = tape_.stop_frames() < rate_ ? tape_.stop_frames() : rate_;
+    tape_.hold(plan_.tape_stop, 0.25f * spin);
 }
 
 void PerfMix::process_mix(float* out, int frames, bool running, int32_t bar, int32_t bar_frame,

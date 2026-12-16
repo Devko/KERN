@@ -18,6 +18,50 @@ bool same(const Project& x, const Project& y) {
     return n == m && n > 0 && std::memcmp(g_a, g_b, n) == 0;
 }
 
+void test_kit_history() {
+    auto* hist = new UndoRing;
+    auto* project = new Project{};
+    auto& p = *project;
+    p.track_count = 8;
+    auto& map = p.tracks[0].smap;
+    std::strcpy(p.sample_path[0], "before.xpm");
+    std::strcpy(p.sample_path[1], "after.xpm");
+    std::strcpy(p.sample_path[2], "swap.wav");
+    map.nzones = 1;
+    const auto old = map;
+    map.zones[0].slot = 1;
+    hist->begin_group(UndoLabel::SampleAssign);
+    hist->push_samples(p, 0, old, map);
+    for (int i = 0; i < 128; ++i) {
+        auto& x = p.xpads[i];
+        x.active = 1;
+        x.note = uint8_t(i);
+        x.lo = 80;
+        x.replacement = 2;
+    }
+    hist->push_kit_pads(p, 0, false);
+    for (auto& x : p.xpads) x = {};
+    p.xpads[0].active = p.xpads[0].program = 1;
+    p.xpads[0].note = 36;
+    hist->push_kit_pads(p, 0, true);
+    int touched = -1;
+    std::strcpy(p.sample_path[2], "other.wav");
+    CHECK(!hist->undo(p, touched));   // do not restore half a kit or alias another sound
+    CHECK(hist->depth() == 1 && map.zones[0].slot == 1 && p.xpads[0].note == 36);
+    std::strcpy(p.sample_path[3], "swap.wav");
+    CHECK(hist->undo(p, touched));
+    CHECK(map.zones[0].slot == 0);
+    for (int i = 0; i < 128; ++i)
+        CHECK(p.xpads[i].active && p.xpads[i].note == i && p.xpads[i].replacement == 3);
+    CHECK(hist->redo(p, touched));
+    CHECK(map.zones[0].slot == 1 && p.xpads[0].note == 36 && !p.xpads[1].active);
+    // Expiring the first record must retire the entire multi-record recall.
+    for (int i = 0; i < UndoRing::kSize - 2; ++i) hist->push_tempo(100, 110, i + 1, 0);
+    CHECK(hist->depth() == UndoRing::kSize - 2);
+    delete project;
+    delete hist;
+}
+
 void test_round_trip() {
     Engine* e = make_engine();
     Project* start = new Project(e->project());
@@ -264,6 +308,7 @@ void test_tempo_gesture() {
 int main() {
     test_undo_toast_names();
     test_tempo_gesture();
+    test_kit_history();
     test_round_trip();
     test_knob_turn_is_one_step();
     test_ring_limit();

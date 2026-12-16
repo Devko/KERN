@@ -236,6 +236,44 @@ void test_clip() {
     UCHECK(pm.cell[6].layer_dim);
 }
 
+void test_program_map() {
+    Model& m = model();
+    reset(m, Mode::Note);
+    m.sv.held_scene = m.sv.held_track = m.sv.held_slot = 255;
+    m.sv.note_layout = 1;
+    m.sv.xpm_map = 1;
+    m.sv.xpm_upper = 1;
+    std::memset(m.ev.xpm_notes, 255, sizeof m.ev.xpm_notes);
+    for (int i = 0; i < 8; ++i) m.ev.xpm_notes[16*i] = uint8_t(36+i);
+    PadMap pm;
+    const auto key = pad_layout_key(m.sv);
+    for (int i = 0; i < 8; ++i) {
+        m.sv.xpm_page = uint8_t(i / 4);
+        const int pad = (i & 2 ? 24 : 56) + (i & 1 ? 4 : 0);
+        build_pad_map(m, Mode::Note, Modifier::None, pm);
+        char name[] = "A01";
+        name[0] += char(i);
+        UCHECK(is(pm.cell[pad], name));
+        UCHECK(pm.cell[pad].act == uint8_t(step::Act::KeyPad) && pm.cell[pad+1].tone == PadTone::Empty);
+        UCHECK(std::strstr(pm.note, i < 4 ? "UP" : "DOWN") && !std::strstr(pm.note, "TRACK"));
+        build_pad_map(m, Mode::Note, Modifier::Delete, pm);
+        UCHECK(pm.cell[pad].layer_act == uint8_t(step::Act::RecErase));
+        UCHECK(!pm.cell[pad+1].layer_act);
+    }
+    UCHECK(key != pad_layout_key(m.sv));
+    m.sv.peek = Mode::StepSeq;
+    build_pad_map(m, Mode::StepSeq, Modifier::None, pm);
+    UCHECK(pm.cell[24].act == uint8_t(step::Act::StepPad) && is(pm.cell[56], "E01"));
+    m.sv.xpm_audition = 1;
+    build_pad_map(m, Mode::StepSeq, Modifier::None, pm);
+    UCHECK(is(pm.cell[24], "G01") && pm.cell[24].act == uint8_t(step::Act::KeyPad));
+    m.sv.xpm_map = 2;
+    m.sv.note_octave = 3;
+    build_pad_map(m, Mode::StepSeq, Modifier::None, pm);
+    UCHECK(std::strstr(pm.title, "CHROMATIC") && !std::strcmp(pm.cell[56].sub, "MIDI 48"));
+    UCHECK(!std::strcmp(pm.cell[48].sub, "MIDI 53"));
+}
+
 void test_when() {
     SurfaceView sv{};
     sv.mode = sv.peek = Mode::Menu;
@@ -262,6 +300,7 @@ int main() {
     test_menu();
     test_master();
     test_clip();
+    test_program_map();
     test_when();
     return uitest_result("test_ui_pad_map");
 }

@@ -24,9 +24,10 @@ void Engine::stage_checkpoint_step() {
         stage_part_ = 0;
         stage_revision_ = edit_seq_;
     }
-    for (int bytes = 0; stage_part_ < kSnapStages && bytes < kSnapBytes;)
-        bytes += snapshot_stage(stage_part_++, *stage_project_);
-    if (stage_part_ < kSnapStages) return;
+    while (stage_part_ < kSnapStages) {
+        if (!snapshot_stage(stage_part_, *stage_project_)) return;
+        ++stage_part_;
+    }
     StorageRequest req{};
     req.op = StorageOp::StageWrite;
     std::memcpy(req.name, proj_name_, sizeof req.name);

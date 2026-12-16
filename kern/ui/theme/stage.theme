@@ -1,11 +1,11 @@
 # KERN UI theme "stage": high contrast for a dark stage under coloured light, read from a metre
-# or two. Only what differs from graphite.theme (its base) is listed.
+# or two. Only what differs from graphite-light.theme (its base) is listed.
 #   kern-ui --theme kern/ui/theme/stage.theme
 # Ideas: pure black so the panel disappears into the case, surfaces separated by light outlines
 # rather than by grey steps, brighter secondary text, small type one step up, thicker strokes,
 # stronger glow, saturated accents, slightly snappier motion.
 
-base = graphite.theme                # Graphite & Light underneath: this file lists what differs
+base = graphite-light.theme                # Graphite & Light underneath: this file lists what differs
 
 # ---- surfaces: black base, clear steps
 colour.bg              = #000000

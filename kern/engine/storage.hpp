@@ -44,6 +44,7 @@
 // position. A project outside the set leaves the position where it was, so NEXT carries on there.
 // Entries whose folder is not in Projects/ are marked missing at every scan.
 #pragma once
+#include <memory>
 #include "../platform/posix/update_state.hpp"
 #include <atomic>
 #include <cstddef>
@@ -68,6 +69,7 @@ struct StorageRequest;
 struct ProjectListData;
 struct SampleListData;
 class ExpansionIndex;
+struct ExpansionWork;
 struct SampleResult;
 struct SetList;
 enum class SampleLoad : uint8_t;
@@ -205,6 +207,7 @@ private:
     ProjectListData* list_ = nullptr;
     PresetStore* presets_ = nullptr;
     FxUserStore* fxu_store_ = nullptr;   // FX7b: the user effect presets (engine/fx_user_store.hpp)
+    std::shared_ptr<ExpansionWork> expansion_work_;
     ExpansionIndex* expansion_index_ = nullptr;
     SampleListData* slist_ = nullptr;             // the sample folder being browsed (storage_samples.cpp)
     char names_[kScanMax][kProjectNameLen] = {};  // every project, newest first

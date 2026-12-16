@@ -6,6 +6,11 @@
 namespace kern {
 
 UndoRec& UndoRing::push(UndoKind kind) {
+    // Never leave half a kit recall behind when its map ages out.
+    if (depth_ == kSize && recs_[head_].kind == UndoKind::Samples) {
+        --depth_;
+        while (depth_ && recs_[(head_ + kSize - depth_) % kSize].kind == UndoKind::KitPads) --depth_;
+    }
     UndoRec& r = recs_[head_];
     r.kind = kind;
     r.group = group_;
@@ -115,6 +120,69 @@ void UndoRing::push_samples(const Project& p, int track, const SampleMap& before
     r.track = uint8_t(track);
     samples_capture(p, before, r.smp.before);
     samples_capture(p, after, r.smp.after);
+}
+
+void UndoRing::push_kit_pads(const Project& p, int track, bool after) {
+    auto chunk = [&]() {
+        auto& r = push(UndoKind::KitPads);
+        r.track = uint8_t(track);
+        r.pads.after = after;
+        r.pads.count = 0;
+        return &r.pads;
+    };
+    auto* out = chunk();
+    auto hash = [&](int i) {
+        return i < kProjectSamples && p.sample_path[i][0] ? path_hash(p.sample_path[i]) : 0u;
+    };
+    for (const auto& x : p.xpads) {
+        if (!x.active || x.kit != kit_ || x.track != track) continue;
+        if (out->count == kUndoPads) out = chunk();
+        out->pads[out->count++] = {x, hash(x.program), x.lo ? hash(x.replacement) : 0u};
+    }
+}
+
+// Verify both the map and every referenced path before replacing anything.
+// If a path was collected, a later re-add may have put it in a different slot.
+bool UndoRing::restore_kit_pads(Project& p, int first, int n, bool after) const {
+    const auto& map = recs_[first];
+    if (map.kind != UndoKind::Samples) return false;
+    uint32_t hashes[kProjectSamples]{};
+    for (int i = 0; i < kProjectSamples; ++i)
+        if (p.sample_path[i][0]) hashes[i] = path_hash(p.sample_path[i]);
+    auto find = [&](uint32_t h) {
+        if (h) for (int i = 0; i < kProjectSamples; ++i) if (hashes[i] == h) return i;
+        return -1;
+    };
+    const auto& m = after ? map.smp.after : map.smp.before;
+    for (int i = 0; i < m.nzones; ++i) if (find(m.zones[i].serial) < 0) return false;
+    auto target = [&](const XpadEdit& x) { return x.kit == map.kit && x.track == map.track; };
+    int space = 0;
+    for (const auto& x : p.xpads) if (!x.active || target(x)) ++space;
+    for (int k = 1; k < n; ++k) {
+        const auto& r = recs_[(first + k) % kSize];
+        if (r.kind != UndoKind::KitPads) return false;
+        if (r.pads.after != after) continue;
+        if ((space -= r.pads.count) < 0) return false;
+        for (int i = 0; i < r.pads.count; ++i) {
+            const auto& z = r.pads.pads[i];
+            if (find(z.program) < 0 || (z.edit.lo && find(z.replacement) < 0)) return false;
+        }
+    }
+    for (auto& x : p.xpads) if (x.active && target(x)) x = {};
+    int next = 0;
+    for (int k = 1; k < n; ++k) {
+        const auto& c = recs_[(first + k) % kSize].pads;
+        if (c.after != after) continue;
+        for (int i = 0; i < c.count; ++i) {
+            const auto& z = c.pads[i];
+            while (p.xpads[next].active) ++next;
+            auto& x = p.xpads[next++];
+            x = z.edit;
+            x.program = uint8_t(find(z.program));
+            if (x.lo) x.replacement = uint8_t(find(z.replacement));
+        }
+    }
+    return true;
 }
 
 bool UndoRing::merge_samples(const Project& p, int track, const SampleMap& after, uint64_t frame, uint64_t window) {
@@ -463,6 +531,7 @@ void UndoRing::apply(Project& p, const UndoRec& r, bool fwd) {
         case UndoKind::Motion:
             motion_lane_put(p, r.pattern, r.param, fwd ? r.mot.after : r.mot.before);
             break;
+        case UndoKind::KitPads: break;   // applied together before moving the ring
         case UndoKind::Samples:
             samples_restore(p, kit_track(p, r.kit, r.track), fwd ? r.smp.after : r.smp.before);
             break;
@@ -577,6 +646,7 @@ bool UndoRing::undo(Project& p, int& touched_track, UndoInfo* info) {
     int n = 0;
     for (int k = 0; k < depth_ && recs_[(head_ + kSize - 1 - k) % kSize].group == g; k++) n++;
     fill_info(info, newest, false, n);
+    if (newest.kind == UndoKind::KitPads && !restore_kit_pads(p, (head_ + kSize - n) % kSize, n, false)) return false;
     while (depth_ > 0) {
         const int i = (head_ + kSize - 1) % kSize;
         if (recs_[i].group != g) break;
@@ -595,6 +665,7 @@ bool UndoRing::redo(Project& p, int& touched_track, UndoInfo* info) {
     int n = 0;
     for (int k = 0; k < redo_ && recs_[(head_ + k) % kSize].group == g; k++) n++;
     fill_info(info, recs_[(head_ + n - 1) % kSize], true, n);   // the group's newest record
+    if (recs_[(head_ + n - 1) % kSize].kind == UndoKind::KitPads && !restore_kit_pads(p, head_, n, true)) return false;
     while (redo_ > 0 && recs_[head_].group == g) {
         apply(p, recs_[head_], true);
         touched_track = recs_[head_].track;

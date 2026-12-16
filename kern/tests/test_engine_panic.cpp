@@ -295,6 +295,22 @@ void test_looper() {
 }
 
 // (5) MIDI out: CC 123 and CC 120 on every channel, once (Engine::midi_panic; panic.cpp adds none).
+void test_panic_full_ring() {
+    auto* e = make_engine();
+    MidiMsg m{{0x90, 60, 127}, 3, kMidiDestBoth};
+    while (e->midi_out.push(m)) {}
+    e->command(cmd(Cmd::Panic));
+    uint32_t off = 0, silence = 0;
+    while (e->midi_out.pop(m)) {
+        if ((m.b[0] & 0xf0) != 0xb0 || m.dest != kMidiDestBoth) continue;
+        if (m.b[1] == 123) off |= 1u << (m.b[0] & 15);
+        if (m.b[1] == 120) silence |= 1u << (m.b[0] & 15);
+    }
+    CHECK(off == 0xffff && silence == 0xffff);
+    CHECK(e->midi_dropped() == 0);
+    delete e;
+}
+
 void test_midi() {
     Engine* e = make_engine();
     run_blocks(*e, 10);
@@ -552,6 +568,7 @@ int main() {
     test_panic_while_playing();
     test_perf_fx_let_go();
     test_looper();
+    test_panic_full_ring();
     test_midi();
     test_play_after();
     test_no_alloc();

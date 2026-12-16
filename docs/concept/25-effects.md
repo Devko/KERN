@@ -385,3 +385,108 @@ After: 0 of 778 cases over 15 dB (the clean cases reach +12 dB, the master chain
 slot is switched renders as before (the golden tests are unchanged). Not covered: a Q-Link's turn of one knob
 (a few counts a block) goes to the engine as before, and an engine whose filter coefficients step once a block
 may click on a dark held note; the Q-Link scan of `test_engine_clicks.cpp` does not cover the slots.
+
+## 13. Ambient returns
+
+On MASTER, cycle KNOBS to RETURN D. Hold Q1 to pick a type, then use pads 2–7 of the bottom row for
+its factory presets. Raise SEND D on the source track. Q8 sets the wet level. On returns A–C, Q7
+remains FEED and the preset supplies the sixth parameter.
+
+| Picker row | Type | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 on D |
+|---|---|---|---|---|---|---|---|
+| REVERB | HUGE | DECAY | PRE | DARK | MOD | FREEZE | WIDTH |
+| REVERB | SHIMMER | DECAY | PITCH | DARK | AMOUNT | FREEZE | MOD |
+| MOD | NIGHT | DECAY | RATE | DARK | MOTION | FREEZE | AMOUNT |
+| DELAY | MOSAIC | RATE | MODE | SPAN | PITCH | SPREAD | FDBK |
+
+HUGE, SHIMMER and NIGHT share eight modulated delay lines in `machines/fxatmos.cpp`. DECAY sets a
+nominal 4–120 s decay. Turning DARK up removes more high frequencies on every pass. FREEZE or the
+performance echo freeze stops new input, fixes the delays at whole samples and recirculates the tail
+at unity without filtering or pitch changes. Release to resume the decay. Bypass also releases the
+hold. Panic clears the stored sound.
+
+SHIMMER mixes a fifth (+7) or octave (+12) into one feedback path. NIGHT moves both the interval
+and the filter at RATE. STEPS cycles through +7, +12, +4, +7, +2, +9, +12, +5 semitones.
+RANDOM draws from the same sequence. AMOUNT sets the shifted proportion.
+
+MOSAIC writes the incoming stereo send continuously. RATE sets a slice from 1/64 through 1/8,
+including 1/16 and 1/8 triplets. Both RATE clocks follow tempo and run locally while processing.
+PITCH transposes grains up to two octaves either way. SPREAD scatters their stereo positions.
+
+| MODE | What you hear | SPAN controls |
+|---|---|---|
+| LOOP | A captured slice repeats before the next capture | 2 to 8 plays |
+| GLITCH | Short gated subdivisions, sometimes reversed | Maximum subdivision count |
+| REVERSE | Each slice plays backwards | Half to all of the slice |
+| MOSAIC | Earlier slices shuffled on the grid, some reversed | History up to 2 s |
+| CLOUD | Eight overlapping grains with scattered start points | History up to 2 s |
+
+### Measuring on the Force
+
+All four reserve 800 basis points each until measured [A128], with two engines per type. The Force CPU measurement
+remains open. From `kern/`, build the standalone ARM test with
+`make TARGET=force "$PWD/build/force-gcc/tests/test_machines_fxatmos"`. On an idle Force, run
+`KERN_FX_BENCH=1 ./test_machines_fxatmos` from the directory containing that binary. It opens no
+audio device. It measures the DSP alone over 8,192 warm blocks per case and prints mean, p99, p99.9
+and maximum as percentages of the 64-frame deadline for SPACE, the three new reverbs and all five
+MOSAIC modes. Without the variable it runs the signal tests.
+
+## 14. Performance and studio effects
+
+Hold **TAPE STOP** on the MASTER performance pads to brake the stereo master. Q2 TIME sets the
+brake length. Let go to spin back up from the current speed, then crossfade onto the live beat.
+The spin takes a quarter of the brake time from a standstill, up to 250 ms. A second press during
+the spin brakes again. Panic cuts the spin short. The transport keeps playing throughout.
+
+The other effects use the usual slot controls. Hold Q1 on an insert, return or master FX bank for
+the picker. Each new type has three factory presets on the bottom row. Q8 sets MIX or return LEVEL.
+
+| Picker row | Type | Where | Q2 onwards |
+|---|---|---|---|
+| DYNAMICS | SQUASH | Insert, master | AMOUNT |
+| DYNAMICS | TRANCE | Insert, master | PAT, RATE, DEPTH, FILTER, SMOOTH |
+| DYNAMICS | MID SIDE | Insert, master | WIDTH, MONO, LOW, MID, SIDE |
+| FILTER | RESONATOR | Insert, return | DEGREE, VOICES, DECAY, TONE, WIDTH |
+| FILTER | VOCODER | Insert, return | NOTE, RELEASE, SHIFT, NOISE, BRIGHT |
+| FILTER | VOWEL | Insert, return | VOWEL, RES, RATE, SWEEP |
+| FILTER | BARBER | Insert, return | RATE, DEPTH, FDBK, WIDTH |
+| FILTER | SPECTRAL | Insert, return | BLUR, SMEAR, DARK, WIDTH, FREEZE |
+| SPECIAL | SHIFT | Insert, return | SHIFT, FDBK, TONE, SPREAD |
+| DRIVE | FOLDER | Insert, master | DRIVE, BIAS, TONE, SYMMETRY |
+| DRIVE | CASSETTE | Insert, master | WOW, FLUTTER, DROP, HISS, WEAR, DRIVE |
+| MOD | ROTARY | Insert, master | SPEED, DEPTH, HORN, WIDTH, DRIVE |
+
+### Playing the effects
+
+- **SQUASH** splits the stereo input at 160 Hz and 2.8 kHz. AMOUNT brings up quieter detail and
+  pushes peaks down in each band. At zero it passes the input unchanged.
+- **TRANCE** shares GATE's eight 16-step patterns. It follows pattern position while playing, including
+  a restart on a queued launch, and free-runs at tempo when stopped. DEPTH controls volume chopping.
+  FILTER closes the low-pass on the gaps. For filter motion alone, turn DEPTH to zero.
+- **RESONATOR** turns a hit into a triad, seventh or ninth. DEGREE moves its root in scale steps.
+  It follows the project key and uses the same seven-note harmony as chord progressions for
+  pentatonic and chromatic scales.
+- **VOCODER** follows the spectrum of the signal arriving at the slot. Use a track insert for
+  that track, or select VOCODER on RETURN D, enable INPUT 1/2 monitoring and raise its SEND D.
+  Other tracks sent to D also modulate the carrier. NOTE tunes the built-in saw, NOISE blends in
+  noise and SHIFT moves the synthesis bands. **VOWEL** sweeps A, E, I, O and U on the original
+  signal. Set SWEEP to zero to move the vowel entirely by hand.
+- **SHIFT** is the existing frequency shifter. SHIFT adds or subtracts Hz. **BARBER** sweeps
+  staggered phaser banks continuously. Turn RATE left for falling motion, right for rising.
+- **SPECTRAL** analyses the mono sum. BLUR extends individual frequency bins. SMEAR spreads their
+  energy and varies their phases. Q6 FREEZE holds the spectrum and pitch movement between frames.
+  Engage it before playing to capture the first sound. The performance echo freeze also holds this
+  effect on returns. Try SPECTRAL on C with FEED into HUGE on D.
+- **FOLDER** reflects the waveform repeatedly as DRIVE rises. BIAS and SYMMETRY change the balance
+  of harmonics. **CASSETTE** combines slow and fast pitch drift with soft dropouts, hiss, high
+  frequency loss and saturation. Hiss follows the input to keep silence quiet.
+- **ROTARY** has BRAKE, SLOW and FAST. The horn changes speed faster than the drum.
+- **MID SIDE** sets overall width and independent mid and side gains. MONO sets the bass crossover
+  and LOW sets how much low side signal to remove. Set LOW to full for narrow bass under wide pads.
+
+The new processors live in `machines/fxstudio.cpp` and `machines/fxspectral.cpp`. The spectral
+processor shares the visualizer's radix-2 FFT and alternates analysis and synthesis every 64 frames.
+Provisional costs [A128] are 800 basis points for VOCODER and SPECTRAL (two instances each),
+50 for MID SIDE and TRANCE, and 200 for the other new studio effects (eight instances each).
+Use `kern-engine --fx-bench` to measure the new slots as in [58](58-fx-budget.md). Signal tests are in `tests/test_machines_fxstudio.cpp` and
+`tests/test_machines_tapestop.cpp`. Actual CPU headroom on the Force remains unmeasured.

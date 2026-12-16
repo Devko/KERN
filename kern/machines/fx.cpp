@@ -24,6 +24,7 @@ constexpr uint8_t C(FxCurve c) { return uint8_t(c); }
 // The registry (25 §3), in TYPE's order. The standard places within a category: delays TIME FDBK
 // TONE, reverbs DECAY PRE TONE MOD, modulation RATE DEPTH. Defaults: the delays a dotted eighth, as
 // send A sounds in a new project; the HALL 3 s, the PLATE 2.5 s, SPACE 12 s.
+// Pending Force measurements, the new effects reserve 50, 200 or 800 basis points (25 §§13–14).
 const FxDesc kDescs[kFxTypes] = {
     {"off", "OFF", "", kFxInsert | kFxReturn | kFxMaster, 0, false, 0,
      {}, {kNoField, kNoField, kNoField, kNoField, kNoField, kNoField}, {}, 0},
@@ -60,6 +61,11 @@ const FxDesc kDescs[kFxTypes] = {
      {"TIME", "FDBK", "TONE", "WIDTH", "", ""},
      {F(SendField::delay_seconds), C(FxCurve::unit), C(FxCurve::tone_hz), C(FxCurve::width), kNoField, kNoField},
      {70, 40, 90, 85, 0, 0}, 64},
+    {"mosaic", "MOSAIC", "DELAY", kFxReturn, 800, true, 6,
+     {"RATE", "MODE", "SPAN", "PITCH", "SPREAD", "FDBK"},
+     {C(FxCurve::slice_s), C(FxCurve::slices), C(FxCurve::unit), C(FxCurve::pitch_st),
+      C(FxCurve::unit), C(FxCurve::unit)},
+     {74, 89, 80, 64, 65, 24}, 64},
     {"hall", "HALL", "REVERB", kFxInsert | kFxReturn | kFxMaster, 131, true, 6,
      {"DECAY", "PRE", "TONE", "MOD", "SIZE", "SHIM"},
      {F(SendField::reverb_decay_s), C(FxCurve::pre_ms), C(FxCurve::unit), F(SendField::reverb_mod),
@@ -91,6 +97,16 @@ const FxDesc kDescs[kFxTypes] = {
      {C(FxCurve::release_s), C(FxCurve::release_s), C(FxCurve::thresh_db), C(FxCurve::unit), C(FxCurve::tone_hz),
       C(FxCurve::width)},
      {95, 30, 50, 60, 90, 85}, 48},
+    {"huge", "HUGE", "REVERB", kFxReturn, 800, true, 6,
+     {"DECAY", "PRE", "DARK", "MOD", "FREEZE", "WIDTH"},
+     {C(FxCurve::huge_decay_s), C(FxCurve::pre_ms), C(FxCurve::unit), C(FxCurve::unit),
+      C(FxCurve::on_off), C(FxCurve::width)},
+     {80, 34, 30, 65, 0, 85}, 48},
+    {"shimmer", "SHIMMER", "REVERB", kFxReturn, 800, true, 6,
+     {"DECAY", "PITCH", "DARK", "AMOUNT", "FREEZE", "MOD"},
+     {C(FxCurve::huge_decay_s), C(FxCurve::lift), C(FxCurve::unit), C(FxCurve::unit),
+      C(FxCurve::on_off), C(FxCurve::unit)},
+     {65, 127, 22, 74, 0, 40}, 48},
     {"chorus", "CHORUS", "MOD", kFxInsert | kFxReturn | kFxMaster, 92, false, 2,
      {"RATE", "DEPTH", "", "", "", ""},
      {F(SendField::chorus_rate), F(SendField::chorus_depth), kNoField, kNoField, kNoField, kNoField},
@@ -120,6 +136,16 @@ const FxDesc kDescs[kFxTypes] = {
      {"DELAY", "DETUNE", "SMEAR", "WIDTH", "TONE", ""},
      {C(FxCurve::double_s), C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::width), C(FxCurve::tone_hz), kNoField},
      {40, 50, 60, 85, 110, 0}, 64},
+    {"night", "NIGHT", "MOD", kFxReturn, 800, true, 6,
+     {"DECAY", "RATE", "DARK", "MOTION", "FREEZE", "AMOUNT"},
+     {C(FxCurve::huge_decay_s), F(SendField::delay_seconds), C(FxCurve::unit), C(FxCurve::motion),
+      C(FxCurve::on_off), C(FxCurve::unit)},
+     {67, 109, 52, 0, 0, 90}, 48},
+    {"rotary", "ROTARY", "MOD", kFxInsert | kFxMaster, 200, false, 5,
+     {"SPEED", "DEPTH", "HORN", "WIDTH", "DRIVE", ""},
+     {C(FxCurve::rotor), C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::width),
+      C(FxCurve::unit), kNoField},
+     {64, 87, 64, 96, 23, 0}, 127, true},
     {"drive", "DRIVE", "DRIVE", kFxInsert | kFxMaster, 36, false, 4,
      {"DRIVE", "TONE", "CHAR", "BIAS", "", ""},
      {C(FxCurve::drive_gain), C(FxCurve::tone_hz), C(FxCurve::unit), C(FxCurve::bipolar), kNoField, kNoField},
@@ -143,6 +169,16 @@ const FxDesc kDescs[kFxTypes] = {
      {"DRIVE", "TONE", "BUMP", "FLUTTER", "", ""},
      {C(FxCurve::unit), C(FxCurve::tone_hz), C(FxCurve::unit), C(FxCurve::unit), kNoField, kNoField},
      {50, 100, 40, 20, 0, 0}, 127, true},
+    {"folder", "FOLDER", "DRIVE", kFxInsert | kFxMaster, 200, false, 4,
+     {"DRIVE", "BIAS", "TONE", "SYMMETRY", "", ""},
+     {C(FxCurve::drive_gain), C(FxCurve::bipolar), C(FxCurve::tone_hz), C(FxCurve::unit),
+      kNoField, kNoField},
+     {41, 64, 88, 0, 0, 0}, 110, true},
+    {"cassette", "CASSETTE", "DRIVE", kFxInsert | kFxMaster, 200, false, 6,
+     {"WOW", "FLUTTER", "DROP", "HISS", "WEAR", "DRIVE"},
+     {C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::unit),
+      C(FxCurve::unit), C(FxCurve::unit)},
+     {38, 29, 22, 25, 48, 40}, 127, true},
     {"eq", "EQ", "FILTER", kFxInsert | kFxMaster, 41, false, 6,
      {"LOW", "MID", "FREQ", "HIGH", "LOCUT", "HICUT"},
      {C(FxCurve::gain_db), C(FxCurve::gain_db), C(FxCurve::mid_hz), C(FxCurve::gain_db), C(FxCurve::low_cut_hz),
@@ -158,6 +194,31 @@ const FxDesc kDescs[kFxTypes] = {
      {"NOTE", "FDBK", "TONE", "SPREAD", "", ""},
      {C(FxCurve::note61), C(FxCurve::bipolar), C(FxCurve::tone_hz), C(FxCurve::unit), kNoField, kNoField},
      {45, 96, 110, 20, 0, 0}, 100, true},
+    {"resonator", "RESONATOR", "FILTER", kFxInsert | kFxReturn, 200, false, 5,
+     {"DEGREE", "VOICES", "DECAY", "TONE", "WIDTH", ""},
+     {C(FxCurve::degree), C(FxCurve::chord_size), C(FxCurve::release_s), C(FxCurve::tone_hz),
+      C(FxCurve::width), kNoField},
+     {64, 0, 85, 111, 85, 0}, 68, true},
+    {"vocoder", "VOCODER", "FILTER", kFxInsert | kFxReturn, 800, true, 5,
+     {"NOTE", "RELEASE", "SHIFT", "NOISE", "BRIGHT", ""},
+     {C(FxCurve::note61), C(FxCurve::release_s), C(FxCurve::bipolar), C(FxCurve::unit),
+      C(FxCurve::unit), kNoField},
+     {26, 52, 64, 15, 80, 0}, 127, true},
+    {"vowel", "VOWEL", "FILTER", kFxInsert | kFxReturn, 200, false, 4,
+     {"VOWEL", "RES", "RATE", "SWEEP", "", ""},
+     {C(FxCurve::vowel), C(FxCurve::unit), F(SendField::delay_seconds), C(FxCurve::unit),
+      kNoField, kNoField},
+     {0, 85, 109, 91, 0, 0}, 106, true},
+    {"barber", "BARBER", "FILTER", kFxInsert | kFxReturn, 200, false, 4,
+     {"RATE", "DEPTH", "FDBK", "WIDTH", "", ""},
+     {C(FxCurve::bipolar), C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::unit),
+      kNoField, kNoField},
+     {92, 104, 53, 58, 0, 0}, 127, true},
+    {"spectral", "SPECTRAL", "FILTER", kFxInsert | kFxReturn, 800, true, 5,
+     {"BLUR", "SMEAR", "DARK", "WIDTH", "FREEZE", ""},
+     {C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::unit), C(FxCurve::width),
+      C(FxCurve::on_off), kNoField},
+     {75, 40, 25, 100, 0, 0}, 100, true},
     {"comp", "COMP", "DYNAMICS", kFxInsert | kFxMaster, 25, false, 6,
      {"THRESH", "RATIO", "ATTACK", "RELEASE", "GAIN", "SC"},
      {C(FxCurve::thresh_db), C(FxCurve::ratio), C(FxCurve::attack_s), C(FxCurve::release_s), C(FxCurve::makeup_db),
@@ -173,6 +234,21 @@ const FxDesc kDescs[kFxTypes] = {
      {"ATTACK", "SUSTAIN", "SPEED", "GAIN", "", ""},
      {C(FxCurve::bipolar), C(FxCurve::bipolar), C(FxCurve::release_s), C(FxCurve::gain_db), kNoField, kNoField},
      {96, 64, 60, 64, 0, 0}, 127, true},
+    {"squash", "SQUASH", "DYNAMICS", kFxInsert | kFxMaster, 200, false, 1,
+     {"AMOUNT", "", "", "", "", ""},
+     {C(FxCurve::unit), kNoField, kNoField, kNoField,
+      kNoField, kNoField},
+     {40, 0, 0, 0, 0, 0}, 127, true},
+    {"trance", "TRANCE", "DYNAMICS", kFxInsert | kFxMaster, 50, false, 5,
+     {"PAT", "RATE", "DEPTH", "FILTER", "SMOOTH", ""},
+     {C(FxCurve::trance_pat), F(SendField::delay_seconds), C(FxCurve::unit), C(FxCurve::unit),
+      C(FxCurve::unit), kNoField},
+     {8, 32, 115, 62, 18, 0}, 127, true},
+    {"midside", "MID SIDE", "DYNAMICS", kFxInsert | kFxMaster, 50, false, 5,
+     {"WIDTH", "MONO", "LOW", "MID", "SIDE", ""},
+     {C(FxCurve::width), C(FxCurve::low_cut_hz), C(FxCurve::unit), C(FxCurve::gain_db),
+      C(FxCurve::gain_db), kNoField},
+     {110, 61, 127, 64, 64, 0}, 127, true},
     // FX13: the signal replayed at a half, a quarter or an eighth of its speed, an octave down each time.
     {"half", "HALF", "SPECIAL", kFxInsert | kFxReturn | kFxMaster, 129, false, 5,
      {"SPEED", "SIZE", "TONE", "WOW", "FDBK", ""},
@@ -462,11 +538,25 @@ FxType fx_type_step(FxType type, int delta, uint8_t where) {
     return FxType(t);
 }
 
+static int slice_index(uint8_t b) { return int(b > 127 ? 127 : b) * 6 / 128; }
+
 float fx_param_value(uint8_t field, uint8_t byte, float beat_seconds) {
     if (field < kFxCurveFirst) return send_value_from_byte(field, byte, beat_seconds);
     const float u = curve_unit(byte);
     switch (FxCurve(field)) {
         case FxCurve::unit:          return u;
+        case FxCurve::chord_size:    return 3 + int(byte > 127 ? 127 : byte) * 3 / 128;
+        case FxCurve::trance_pat:    return 1 + int(byte > 127 ? 127 : byte) / 16;
+        case FxCurve::vowel:         return 4 * u;
+        case FxCurve::rotor:         return int(byte > 127 ? 127 : byte) * 3 / 128;
+        case FxCurve::huge_decay_s:  return 4.0f * ed::exp2(4.9069f * u);
+        case FxCurve::lift:          return byte < 64 ? 7.0f : 12.0f;
+        case FxCurve::motion:        return byte < 64 ? 0.0f : 1.0f;
+        case FxCurve::slices:        return float(int(byte > 127 ? 127 : byte) * 5 / 128);
+        case FxCurve::slice_s: {
+            const int i = slice_index(byte);
+            return i == 0 ? beat_seconds / 16.0f : delay_division_seconds(delay_division_byte(i - 1), beat_seconds);
+        }
         case FxCurve::pre_ms:        return 0.25f * u * u;                       // seconds
         case FxCurve::tone_hz:       return 500.0f * ed::exp2(5.1699f * u);      // log2(36) octaves
         case FxCurve::space_decay_s: return 2.0f * ed::exp2(4.9069f * u);        // log2(30) octaves
@@ -501,6 +591,7 @@ float fx_param_value(uint8_t field, uint8_t byte, float beat_seconds) {
         case FxCurve::flange_s:      return 0.0002f * ed::exp2(5.3219f * u);     // 0.2 ms to 8 ms
         case FxCurve::key13:         return float((int(byte > 127 ? 127 : byte) * 13) / 128);
         case FxCurve::scale_sel:     return float((int(byte > 127 ? 127 : byte) * kScaleCount) / 128);
+        case FxCurve::degree:
         case FxCurve::interval15:    return float((int(byte > 127 ? 127 : byte) * 15) / 128 - 7);
         case FxCurve::taps:          return float(2 + (int(byte > 127 ? 127 : byte) * 7) / 128);
         case FxCurve::pattern4:
@@ -525,7 +616,11 @@ float fx_param_value(uint8_t field, uint8_t byte, float beat_seconds) {
 
 int fx_curve_steps(uint8_t field) {
     switch (FxCurve(field)) {
-        case FxCurve::on_off: return 2;
+        case FxCurve::lift: case FxCurve::motion: case FxCurve::on_off: return 2;
+        case FxCurve::slices: return 5;
+        case FxCurve::trance_pat: return 8;
+        case FxCurve::chord_size: case FxCurve::rotor: return 3;
+        case FxCurve::slice_s: return 6;
         case FxCurve::voices: case FxCurve::mode3: case FxCurve::speed3: return 3;
         case FxCurve::mode4: case FxCurve::pattern4: case FxCurve::cab4: case FxCurve::wave4: return 4;
         case FxCurve::pitch_st: return 49;
@@ -535,7 +630,7 @@ int fx_curve_steps(uint8_t field) {
         case FxCurve::taps: return 7;
         case FxCurve::key13: return 13;
         case FxCurve::scale_sel: return kScaleCount;
-        case FxCurve::interval15: return 15;
+        case FxCurve::degree: case FxCurve::interval15: return 15;
         default: return 0;
     }
 }
@@ -611,7 +706,7 @@ bool fx_field_stepped(uint8_t field) {
 bool fx_field_bipolar(uint8_t field) {
     return field == uint8_t(FxCurve::gain_db) || field == uint8_t(FxCurve::bipolar) ||
            field == uint8_t(FxCurve::interval15) || field == uint8_t(FxCurve::shift_hz) ||
-           field == uint8_t(FxCurve::pitch_st);
+             field == uint8_t(FxCurve::degree) || field == uint8_t(FxCurve::pitch_st);
 }
 
 bool fx_slot_turn(FxSlot &slot, int field, int detents, float size, uint8_t where) {
@@ -682,7 +777,19 @@ void fx_param_text(uint8_t field, uint8_t byte, float beat_seconds, char *out, i
             std::snprintf(out, std::size_t(n), v < 0.00995f ? "%.1fms" : "%.0fms", double(v) * 1000.0);
             return;
         case FxCurve::tone_hz: case FxCurve::mid_hz: case FxCurve::cutoff_hz: hz_text(v, out, n); return;
-        case FxCurve::space_decay_s: seconds_text(v, out, n); return;
+        case FxCurve::huge_decay_s: case FxCurve::space_decay_s: seconds_text(v, out, n); return;
+        case FxCurve::lift: std::snprintf(out, std::size_t(n), "+%dst", int(v)); return;
+        case FxCurve::motion: std::snprintf(out, std::size_t(n), "%s", v > 0 ? "RANDOM" : "STEPS"); return;
+        case FxCurve::slices: {
+            constexpr const char *names[] = {"LOOP", "GLITCH", "REVERSE", "MOSAIC", "CLOUD"};
+            std::snprintf(out, std::size_t(n), "%s", names[int(v)]);
+            return;
+        }
+        case FxCurve::slice_s: {
+            const int i = slice_index(byte);
+            std::snprintf(out, std::size_t(n), "%s", i == 0 ? "1/64" : delay_division_name(delay_division_byte(i - 1)));
+            return;
+        }
         case FxCurve::voices: case FxCurve::stages: std::snprintf(out, std::size_t(n), "%d", int(v)); return;
         case FxCurve::on_off: std::snprintf(out, std::size_t(n), "%s", v > 0.5f ? "ON" : "OFF"); return;
         case FxCurve::gain_db: case FxCurve::thresh_db:
@@ -717,8 +824,8 @@ void fx_param_text(uint8_t field, uint8_t byte, float beat_seconds, char *out, i
         case FxCurve::scale_sel:
             std::snprintf(out, std::size_t(n), "%s", kScaleShort[int(v) < 0 ? 0 : (int(v) >= kScaleCount ? kScaleCount - 1 : int(v))]);
             return;
-        case FxCurve::interval15:
-            if (int(v) == 0) std::snprintf(out, std::size_t(n), "OFF");
+        case FxCurve::degree: case FxCurve::interval15:
+            if (int(v) == 0) std::snprintf(out, std::size_t(n), "%s", field == C(FxCurve::degree) ? "ROOT" : "OFF");
             else std::snprintf(out, std::size_t(n), "%+d", int(v));
             return;
         case FxCurve::taps: std::snprintf(out, std::size_t(n), "%d", int(v)); return;
@@ -743,6 +850,20 @@ void fx_param_text(uint8_t field, uint8_t byte, float beat_seconds, char *out, i
         case FxCurve::shift_hz: std::snprintf(out, std::size_t(n), v > -0.5f && v < 0.5f ? "0Hz" : "%+.0fHz", double(v)); return;
         case FxCurve::grain_s: std::snprintf(out, std::size_t(n), "%.0fms", double(v) * 1000.0); return;
         case FxCurve::pitch_st: std::snprintf(out, std::size_t(n), int(v) == 0 ? "0st" : "%+dst", int(v)); return;
+        case FxCurve::chord_size: std::snprintf(out, std::size_t(n), "%d", int(v)); return;
+        case FxCurve::vowel: {
+            constexpr char names[] = "AEIOU";
+            const int a = int(v);
+            if (a == 4 || v - a < 0.02f) std::snprintf(out, std::size_t(n), "%c", names[a]);
+            else std::snprintf(out, std::size_t(n), "%c-%c %d%%", names[a], names[a+1], int((v-a)*100));
+            return;
+        }
+        case FxCurve::rotor: {
+            constexpr const char *names[] = {"BRAKE", "SLOW", "FAST"};
+            std::snprintf(out, std::size_t(n), "%s", names[int(v)]);
+            return;
+        }
+        case FxCurve::trance_pat:
         case FxCurve::gate_pat:
             if (int(v) == 0) std::snprintf(out, std::size_t(n), "GATE");
             else std::snprintf(out, std::size_t(n), "PAT %d", int(v));
@@ -810,9 +931,17 @@ FxPool::FxPool() {
     add_p2(kShift, FxType::shifter);
     add_p2(kStutter, FxType::stutter);
     add_p2(kGrain, FxType::grain);
+    for (FxType t : {FxType::huge, FxType::shimmer, FxType::night, FxType::mosaic})
+        for (int i = 0; i < kAtmosPerType; ++i) (engines_[k++] = make_atmos_fx(t))->type = t;
+    for (FxType t : {FxType::rotary, FxType::folder, FxType::cassette, FxType::resonator, FxType::vocoder,
+                     FxType::vowel, FxType::barber, FxType::spectral, FxType::squash, FxType::trance, FxType::midside}) {
+        const int copies = t == FxType::spectral ? kSpectral : t == FxType::vocoder ? kVocoder : kStudioPerType;
+        for (int i = 0; i < copies; ++i) (engines_[k++] = make_studio_fx(t))->type = t;
+    }
     for (FxEngine *e : engines_) {
         e->sidechain = &sidechain_;
         e->key = key_;
+        e->clock = &clock_;
     }
 }
 
@@ -904,9 +1033,11 @@ float glide(float now, float to) {
 // How far a slot's parameters move in one block: the counts of the continuous bytes added up. A stepped
 // byte of an FxCurve (a mode, a count of voices or taps, a switch) that changes counts a whole kJump: the
 // engines cut from one to the other. A division of TIME counts nothing: the engines glide a time themselves.
-int param_jump(const FxDesc &d, const uint8_t *to, const uint8_t *from) {
+int param_jump(FxType type, const uint8_t *to, const uint8_t *from) {
+    const FxDesc &d = fx_desc(type);
     int jump = 0;
     for (int i = 0; i < d.nparams && i < kFxParams; i++) {
+        if (i == 4 && fx_has_hold(type)) continue;   // latch the current tail without a wet dip
         const int delta = to[i] > from[i] ? to[i] - from[i] : from[i] - to[i];
         if (d.field[i] >= kFxCurveFirst && fx_field_stepped(d.field[i])) jump += delta != 0 ? kJump : 0;
         else if (!fx_field_stepped(d.field[i])) jump += delta;
@@ -947,7 +1078,6 @@ void FxUnit::set(const FxSlot &slot, float beat_seconds, FxPool &pool, bool retu
     }
     on_ = engine_ != nullptr && engine_->type == want && slot.bypass == 0;
     if (engine_ != nullptr && on_) {
-        const FxDesc &d = fx_desc(want);
         if (dip_) {
             // The wet is out: the new bytes go in all at once, unheard, and the wet comes back.
             if (wet_now_ == 0.0f) {
@@ -955,7 +1085,7 @@ void FxUnit::set(const FxSlot &slot, float beat_seconds, FxPool &pool, bool retu
                 std::memcpy(heard_p_, slot.p, sizeof heard_p_);
                 dip_ = false;
             }
-        } else if (heard_ && param_jump(d, slot.p, heard_p_) >= kJump) {
+        } else if (heard_ && param_jump(want, slot.p, heard_p_) >= kJump) {
             dip_ = true;   // a preset, or a drag across the knob: not to be given to the engine in one block
         } else if (!heard_ || !(slot == want_) || beat_seconds != beat_s_) {
             engine_->set(slot.p, beat_seconds, tail_ == 0);
@@ -970,6 +1100,10 @@ void FxUnit::set(const FxSlot &slot, float beat_seconds, FxPool &pool, bool retu
     want_ = slot;
     beat_s_ = beat_seconds;
     const int mix = slot.mix > 127 ? 127 : slot.mix;
+    if (!on_ && engine_ != nullptr && engine_->type == want && fx_has_hold(want) && heard_p_[4]) {
+        heard_p_[4] = 0;   // let the frozen tail decay, keeping the project's switch
+        engine_->set(heard_p_, beat_seconds, false);
+    }
     if (!on_ && return_slot && engine_ != nullptr && engine_->type == want) {
         // A return bypassed: its feed stops and what it holds rings out at its LEVEL.
         dry_to_ = 1.0f;

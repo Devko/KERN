@@ -92,6 +92,16 @@ struct RecBadgeText {
     bool erase = false, erased = false, count_in = false;
 };
 bool rec_badge_text(const Model& m, RecBadgeText& out);
+// A multi-track erase cannot be represented by one destination lane.
+inline int record_lane(const EngineView& v) {
+    if (!v.track_count) return -1;
+    if (v.rec_erase_count && !v.count_in_left && v.rec_erase_tracks) {
+        if (v.rec_erase_tracks & (v.rec_erase_tracks - 1)) return -1;
+        const int track = __builtin_ctzll(v.rec_erase_tracks);
+        return track < v.track_count ? track : -1;
+    }
+    return v.rec_track < v.track_count && v.rec_track < kMaxTracks ? v.rec_track : -1;
+}
 
 // A value's text split into the number and its unit ("91Hz" -> "91" + "Hz", "2 ST" -> "2" + "ST");
 // text that does not start with a number ("LP24", "-inf", "L20") or has no unit stays whole.

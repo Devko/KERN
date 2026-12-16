@@ -80,6 +80,16 @@ int kind(int parent, const char* name) {
         return 1;
     return -1;
 }
+// A cache hit skips only the type header. Playback always parses the file afresh.
+uint64_t fingerprint(const std::string& path, const struct stat& st) {
+    uint64_t hash = 14695981039346656037ull;
+    for (unsigned char c : path)
+        hash = (hash ^ c) * 1099511628211ull;
+    for (uint64_t n : {uint64_t(st.st_dev), uint64_t(st.st_ino), uint64_t(st.st_size),
+                       uint64_t(st.st_mtim.tv_sec), uint64_t(st.st_mtim.tv_nsec)})
+        hash = (hash ^ n) * 1099511628211ull;
+    return hash & ~uint64_t(1);
+}
 bool before(const SampleEntry& a, const SampleEntry& b) {
     const int cmp = strcasecmp(a.name, b.name);
     return cmp ? cmp < 0 : std::strcmp(a.name, b.name) < 0;
@@ -109,7 +119,12 @@ bool ExpansionIndex::enter(int parent, const char* name, const std::string& path
     return true;
 }
 
-void ExpansionIndex::begin(const char* root) {
+void ExpansionIndex::begin(const char* root, bool force) {
+    cached_ = false;
+    prior_.clear();
+    current_.clear();
+    if (!force)
+        load_cache();
     while (scanning())
         leave();
     for (auto& items : rows_)
@@ -165,8 +180,17 @@ void ExpansionIndex::step() {
         }
         int type = 2;
         if (xpm_path(path.c_str())) {
-            --headers;
-            type = kind(fd, name);
+            uint64_t key = fingerprint(path, st);
+            auto it = std::lower_bound(prior_.begin(), prior_.end(), key);
+            if (it != prior_.end() && (*it >> 1) == (key >> 1)) {
+                cached_ = true;
+                type = int(*it & 1);
+            } else {
+                --headers;
+                type = kind(fd, name);
+            }
+            if (type >= 0)
+                current_.push_back(key | uint64_t(type));
             if (type < 0) {
                 ++unsupported_;
                 continue;
@@ -185,6 +209,7 @@ void ExpansionIndex::step() {
             row.flags |= kSampleEntryKeys;
     }
     if (!scanning()) {
+        save_cache();
         for (auto& items : rows_) {
             std::sort(items.begin(), items.end(), before);
             for (const auto& entry : items) {
@@ -245,6 +270,7 @@ void ExpansionIndex::show(SampleListData& out, int filter, int page) const {
     out.dir[0] = 0;
     out.count = out.total = out.page = out.more = 0;
     out.scanning = scanning();
+    out.cached = cached_;
     out.unsupported = unsupported_;
     out.overlong = overlong_;
     out.filter = uint8_t(filter);

@@ -125,6 +125,33 @@ void test_overflow_drops_whole() {
     CHECK(q.push(on, 3) && q.dropped() == 10);
 }
 
+// Complete a partial message, silence the port ahead of its backlog and
+// discard obsolete note starts. A held clock barrier still protects SPP.
+void test_panic_stalled_port() {
+    Q q;
+    Port p;
+    Bytes old;
+    push(q, old, 0x90, 60, 110);
+    CHECK(p.flush(q, 1));
+    push(q, old, 0xF2, 8, 0);
+    push(q, old, 0xFB, 0, 0, 1);
+    while (!q.dropped()) push(q, old, 0x91, 62, 120);
+    q.panic();
+    CHECK(p.flush(q, 0));
+    CHECK(p.flush(q, 3)); // complete old note + first status of panic
+    q.panic();            // another panic during a partial CC
+    Bytes fresh;
+    push(q, fresh, 0x90, 67, 100);
+    while (!q.empty()) CHECK(p.flush(q, 5));
+    Bytes msgs;
+    int rt = 0;
+    CHECK(parse(p.got, &msgs, &rt) && rt == 1);
+    CHECK(msgs.size() == 3 + 3 + 96 + 3 + 3);
+    CHECK(msgs.size() >= 9 && msgs[0] == 0x90 && msgs[3] == 0xb0 && msgs[6] == 0xb0);
+    CHECK(msgs.size() >= 6 && msgs[msgs.size()-6] == 0xf2 && msgs[msgs.size()-2] == 67);
+    CHECK(p.got.size() >= 4 && p.got[p.got.size()-4] == 0xfb);
+}
+
 void test_write_error() {
     Q q;
     Port p;
@@ -253,7 +280,7 @@ struct FakeUsb final : MidiOutPort {
 struct RuntimeRig {
     FakePanel panel;
     FakeUsb usb;
-    SpscRing<MidiMsg, 512>* ring = new SpscRing<MidiMsg, 512>;
+    MidiOutbox* ring = new MidiOutbox;
     SurfaceRuntime* rt = make_surface_runtime();
     std::atomic<bool> quit{false};
     std::thread th;
@@ -331,6 +358,31 @@ void test_runtime_burst_and_routing() {
     CHECK(r.usb.got[1].empty() && r.usb.got[3].empty());
 }
 
+// Overflow a stalled DIN port while USB keeps playing. Each must get one panic.
+void test_panic_runtime() {
+    RuntimeRig r;
+    r.panel.din_budget = 0;
+    r.usb.present[0] = true;
+    r.start();
+    for (int batch = 0; batch < 2; ++batch) {
+        for (int i = 0; i < 512; ++i) CHECK(r.ring->push(msg(0x90, 60, 127, 3, kMidiDestBoth)));
+        CHECK(wait_for([&]{ return r.usb.got_n[0] == size_t(batch+1)*512*3; }, 2000));
+    }
+    r.ring->panic();
+    CHECK(wait_for([&]{ return r.usb.got_n[0] == 1024*3+96; }, 2000));
+    CHECK(r.panel.din_n == 0);
+    r.panel.din_budget = 3;
+    CHECK(wait_for([&]{ return r.panel.din_n >= 96; }, 2000));
+    r.quit = true;
+    r.th.join();
+    Bytes expected;
+    for (int ch = 0; ch < 16; ++ch)
+        for (uint8_t cc : {123,120}) expected.insert(expected.end(), {uint8_t(0xb0 | ch),cc,0});
+    CHECK(r.panel.din == expected);
+    CHECK(r.usb.got[0].size() == 1024*3+96 &&
+        !std::memcmp(r.usb.got[0].data()+1024*3, expected.data(), expected.size()));
+}
+
 // A USB device whose write fails is closed; the next scan (every 2 s) takes it again, with an
 // empty queue: what was waiting for the old device is not sent to the new one.
 void test_runtime_usb_error_reopens() {
@@ -362,10 +414,12 @@ int main() {
     test_whole_messages_in_order();
     test_partial_writes_resume();
     test_overflow_drops_whole();
+    test_panic_stalled_port();
     test_write_error();
     test_realtime_jumps_channel_messages();
     test_realtime_keeps_system_order();
     test_runtime_burst_and_routing();
+    test_panic_runtime();
     test_runtime_usb_error_reopens();
     if (g_fail) {
         std::fprintf(stderr, "%d check(s) failed\n", g_fail);

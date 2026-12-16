@@ -339,6 +339,7 @@ void Engine::project_result(const StorageResult& r) {
 // finds it (D1) until something else needs that buffer. Voices of the old project are cut (the
 // output is silent here), queued and pending state is dropped.
 void Engine::swap_in_storage() {
+    ++sample_project_;
     if (rs_phase_) rs_destination_ = kTakeChanged;
     fx_listen_clear();
     xp_cancel();
@@ -364,6 +365,7 @@ void Engine::swap_in_storage() {
     seq_extras_reset();   // the old project's VARISPEED, LIVE RND and tempo ramp do not go on (SQ9, LV24)
     preset_preview_clear();
     ++preset_sample_token_;
+    psample_track_ = audition_wait_ = -1;
     preview_gain_ = preview_target_ = 1.f;
     preview_gain_track_ = -1;
     preset_browsing_ = false;   // another project: a preset browse ends where it was (presets)

@@ -46,6 +46,9 @@ public:
 
     // ------------------------------------------------------------------------------------------ geometry
     float title_h() const { return 7 * U(); }
+    Rect slice_action(int i) const {
+        return {rect.x + rect.w * (.56f + i * .22f), rect.y, rect.w * .22f, title_h()};
+    }
     Rect wave() const { return {rect.x + 4 * U(), rect.y + title_h() + 3 * U(), float(kSmpWaveCols) * 4.f, 33 * U()}; }
     Rect ruler() const { const Rect w = wave(); return {w.x, w.y - 3 * U(), w.w, 3 * U()}; }
     float rows_y() const { return rect.y + title_h() + 3 * U() + 33 * U() + 3 * U(); }
@@ -122,6 +125,10 @@ public:
     }
     int proposal_at(const EngineView& v, float x, float y) const {
         if (v.sample_busy || !v.smp_frames || v.sample_track != v.selected_track) return 0;
+        if (cur_op(v) == int(SampleEditOp::Chop) && !edit_unavailable(v)) {
+            if (slice_action(0).contains(x, y)) return kEdSliceKit;
+            if (slice_action(1).contains(x, y)) return kEdSliceRemix;
+        }
         if (v.sample_audition == 2 && v.sample_audition_entry == -1 && result().contains(x, y)) return -1;
         if ((v.ed_points || v.ed_loop_end) && wave().contains(x, y)) return kEdListen;
         if (cur_op(v) == int(SampleEditOp::Chop) && result().contains(x, y)) return kEdPreview;
@@ -252,6 +259,18 @@ public:
             std::snprintf(s, sizeof s, "T%d TAKES NO SAMPLES", t + 1);
         } else {
             std::snprintf(s, sizeof s, "T%d \xC2\xB7 NO SAMPLE TO EDIT", t + 1);
+        }
+        if (cur_op(v) == int(SampleEditOp::Chop)) {
+            const float x = rect.x + 7 * u + adv;
+            g.text_fit(x, slice_action(0).cy(), slice_action(0).x - x - u, kSansBold, T.fs13,
+                       NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, ink2(), "TO AN EMPTY TRACK");
+            for (int i = 0; i < 2; ++i) {
+                const Rect r = slice_action(i);
+                g.ruled_cell(r.x, r.y, r.w, r.h);
+                g.text_fit(r.cx(), r.cy(), r.w - 2 * u, kSansBold, T.fs17, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
+                           v.sample_busy || edit_unavailable(v) ? ink4() : ink(), i ? "KIT + REMIX" : "SLICE KIT");
+            }
+            return;
         }
         g.legend(rect.x + 4 * u + adv + 3 * u, rect.y + title_h() * .5f - u * .5f, s, ink2());
         g.legend(rect.r() - 4 * u, rect.y + title_h() * .5f - u * .5f, "AN EDIT WRITES A NEW FILE  \xC2\xB7  ONE UNDO STEP", ink3(), NVG_ALIGN_RIGHT);

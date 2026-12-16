@@ -1400,7 +1400,7 @@ void StepMap::render_oleds(SurfaceOut& out, uint64_t now) {
             case 0: { const int q = v.rec_quantize > 2 ? 2 : v.rec_quantize;
                       c = choice("QUANTIZE", rec_q_name(q), 3, q, rec_q_name); break; }
             case 1: c = choice("COUNT-IN", count_in_name(count_in_), 3, count_in_, count_in_name); break;
-            case 2: c = choice("REC MODE", rec_mode_name(rec_overdub_), 2, rec_overdub_, rec_mode_name); break;
+            case 2: c = choice("NEXT REC", rec_mode_name(rec_overdub_), 2, rec_overdub_, rec_mode_name); break;
             case 3: {   // Record To: 0 follows the selected track, else track + 1
                 const int n = v.track_count ? v.track_count : kBankTracks;
                 if (v.rec_to) std::snprintf(val, sizeof val, "TRACK %d", int(v.rec_to));

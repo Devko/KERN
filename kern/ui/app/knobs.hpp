@@ -840,7 +840,7 @@ inline KnobInfo knob_info(const Model& m, int knob, int screen_held_step) {
                 if (m.ev.count_in) std::snprintf(k.text, sizeof k.text, "%d BAR%s", int(m.ev.count_in), m.ev.count_in > 1 ? "S" : "");
                 else std::snprintf(k.text, sizeof k.text, "OFF");
                 k.value = k.base = float(m.ev.count_in) / 2.f; break;
-        case 2: k.name = "REC MODE"; std::snprintf(k.text, sizeof k.text, "%s", m.sv.rec_overdub ? "OVERDUB" : "REPLACE");
+        case 2: k.name = "NEXT REC"; std::snprintf(k.text, sizeof k.text, "%s", m.sv.rec_overdub ? "OVERDUB" : "REPLACE");
                 k.value = k.base = m.sv.rec_overdub ? 1.f : 0.f; break;
         case 3: {   // rec_to: 0 follow the selected track, else track + 1 (named, in its colour)
             if (m.ev.version < 10) break;

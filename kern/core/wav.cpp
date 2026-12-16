@@ -15,21 +15,31 @@ constexpr uint16_t kFormatPcm = 1, kFormatFloat = 3, kFormatExtensible = 0xFFFE;
 }  // namespace
 
 bool wav_parse(const uint8_t* buf, size_t n, WavInfo& out) {
+    return wav_parse_reader([](const void* src, size_t at, uint8_t* dst, size_t size) {
+        if (!src) return false;
+        std::memcpy(dst, static_cast<const uint8_t*>(src) + at, size);
+        return true;
+    }, buf, n, out);
+}
+
+bool wav_parse_reader(WavReader read, const void* context, size_t n, WavInfo& out) {
     out = WavInfo{};
-    if (buf == nullptr || n < 12 || std::memcmp(buf, "RIFF", 4) != 0 || std::memcmp(buf + 8, "WAVE", 4) != 0) return false;
+    uint8_t id[12], p[4 + 24 * kWavMaxCues];
+    if (!read || n < 12 || !read(context, 0, id, 12) ||
+        std::memcmp(id, "RIFF", 4) || std::memcmp(id + 8, "WAVE", 4)) return false;
     bool have_fmt = false, have_data = false;
     uint16_t format = 0;
     int block = 0;
     size_t data_bytes = 0;
     size_t at = 12;
-    while (at + 8 <= n) {
-        const uint8_t* id = buf + at;
-        const uint32_t len = le32(buf + at + 4);
+    while (at <= n - 8) {
+        if (!read(context, at, id, 8)) return false;
+        const uint32_t len = le32(id + 4);
         const size_t body = at + 8;
         const size_t avail = n - body;
         const size_t have = len < avail ? len : avail;   // a cut chunk: what is there
-        const uint8_t* p = buf + body;
         if (std::memcmp(id, "fmt ", 4) == 0 && have >= 16) {
+            if (!read(context, body, p, have >= 26 ? 26 : 16)) return false;
             format = le16(p);
             out.channels = le16(p + 2);
             out.rate = int(le32(p + 4));
@@ -42,6 +52,7 @@ bool wav_parse(const uint8_t* buf, size_t n, WavInfo& out) {
             data_bytes = have;
             have_data = true;
         } else if (std::memcmp(id, "smpl", 4) == 0 && have >= 36) {
+            if (!read(context, body, p, have >= 60 ? 60 : 36)) return false;
             const uint32_t unity = le32(p + 12);
             if (unity < 128) out.root_note = int(unity);
             const uint32_t loops = le32(p + 28);
@@ -51,13 +62,14 @@ bool wav_parse(const uint8_t* buf, size_t n, WavInfo& out) {
                 out.loop_end = le32(p + 36 + 12);
             }
         } else if (std::memcmp(id, "cue ", 4) == 0 && have >= 4) {
+            if (!read(context, body, p, have < sizeof p ? have : sizeof p)) return false;
             const uint32_t count = le32(p);
-            for (uint32_t k = 0; k < count && 4 + (k + 1) * 24 <= have; k++) {
+            for (uint32_t k = 0; k < count && out.ncues < kWavMaxCues && 4 + (k + 1) * 24 <= have; k++) {
                 const uint32_t pos = le32(p + 4 + k * 24 + 20);   // sample offset
-                if (out.ncues < kWavMaxCues) out.cues[out.ncues++] = pos;
+                out.cues[out.ncues++] = pos;
             }
         }
-        if (len > avail) break;
+        if (len >= avail) break;
         at = body + len + (len & 1u);   // chunks are word-aligned
     }
     if (!have_fmt || !have_data) return false;

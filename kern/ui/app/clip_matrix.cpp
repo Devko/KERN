@@ -74,6 +74,7 @@ public:
 
     void update(Frame& f) override {
         const Model& m = f.m;
+        if (open_ && st_track_ >= m.ev.track_count) { open_ = false; clear_armed_ = false; }
         const int pl = pattern_letter(m.ev.pattern);
         if (pl != seen_letter_ || letter_ < 0) { letter_ = pl; seen_letter_ = pl; }
         for (int t = 0; t < 8; ++t) {
@@ -284,40 +285,43 @@ public:
     }
 
     bool press(Frame& f, Pointer& p) override {
-        (void)f;
+        down_[p.id] = {open_, f.m.bank_first_track(), letter_, st_track_, st_pat_};
         if (open_) { held_ = -1; return true; }
         held_ = cell_at(p.x, p.y);
         return held_ >= 0 || head_at(p.x, p.y) >= 0 || tab_lanes().contains(p.x, p.y) || pager(0).contains(p.x, p.y) || pager(1).contains(p.x, p.y);
     }
     void release(Frame& f, Pointer& p) override {
         const Model& m = f.m;
-        const int was = held_;
+        const int was = cell_at(p.x0, p.y0);
+        const Target start = down_[p.id];
         held_ = -1;
-        if (p.moved) return;
+        if (p.moved || inert || !visible || start.sheet != open_) return;
         if (open_) {
+            if (start.track != st_track_ || start.pattern != st_pat_ || st_track_ >= m.ev.track_count) return;
+            const auto tapped = [&](Rect r) { return r.contains(p.x0, p.y0) && r.contains(p.x, p.y); };
             if (sheet_close().contains(p.x, p.y) || !sheet().contains(p.x, p.y)) { open_ = false; clear_armed_ = false; return; }
-            if (sheet_act(0).contains(p.x, p.y)) {   // CL12: this track's clip to the next pattern slot
+            if (tapped(sheet_act(0))) {   // CL12: this track's clip to the next pattern slot
                 clear_armed_ = false;
                 if (st_pat_ + 1 < kPatternSlots) f.act.cmd(Cmd::ClipCopy, uint8_t(st_track_), 0, -1, st_pat_, st_pat_ + 1);
                 return;
             }
-            if (sheet_act(1).contains(p.x, p.y)) {
+            if (tapped(sheet_act(1))) {
                 if (clear_armed_) f.act.cmd(Cmd::ClipClear, uint8_t(st_track_), 0, 0, st_pat_);
                 clear_armed_ = !clear_armed_;
                 return;
             }
             clear_armed_ = false;
             for (int i = 0; i < kFollowActions; ++i)
-                if (sheet_cell(0, i).contains(p.x, p.y)) f.act.cmd(Cmd::FollowSet, uint8_t(st_track_), 0, 0, st_pat_, i);
+                if (tapped(sheet_cell(0, i))) f.act.cmd(Cmd::FollowSet, uint8_t(st_track_), 0, 0, st_pat_, i);
             for (int i = 0; i < kFollowBarsN; ++i)
-                if (sheet_cell(1, i).contains(p.x, p.y)) f.act.cmd(Cmd::FollowSet, uint8_t(st_track_), 0, 1, st_pat_, i);
+                if (tapped(sheet_cell(1, i))) f.act.cmd(Cmd::FollowSet, uint8_t(st_track_), 0, 1, st_pat_, i);
             return;
         }
-        if (p.long_fired) return;
+        if (p.long_fired || start.bank != m.bank_first_track() || start.letter != letter_) return;
         if (tab_lanes().contains(p.x, p.y)) { lanes_ = true; return; }
         for (int k = 0; k < 2; ++k)
             if (pager(k).contains(p.x, p.y)) { letter_ = std::clamp(letter_ + (k ? 1 : -1), 0, kPatternSlots / kRowsPer - 1); return; }
-        if (const int c = head_at(p.x, p.y); c >= 0) {
+        if (const int c = head_at(p.x, p.y); c >= 0 && c == head_at(p.x0, p.y0)) {
             const int t = track_of(m, c);
             if (t < m.ev.track_count) f.act.cmd(Cmd::ClipLaunch, uint8_t(t), 0, 0, -1, 0);
             return;
@@ -328,9 +332,10 @@ public:
         }
     }
     void long_press(Frame& f, Pointer& p) override {
-        if (open_) return;
+        const Target& start = down_[p.id];
+        if (open_ || start.sheet || inert || !visible || start.bank != f.m.bank_first_track() || start.letter != letter_) return;
         const int i = cell_at(p.x, p.y);
-        if (i < 0) return;
+        if (i < 0 || cell_at(p.x0, p.y0) != i) return;
         const int t = track_of(f.m, i % 8);
         if (t >= f.m.ev.track_count) return;
         st_track_ = t;
@@ -345,6 +350,9 @@ public:
     bool lanes_ = false;
 
 private:
+    // Opening the follow sheet changes what is under the finger. Only a fresh press may act there.
+    struct Target { bool sheet; int bank, letter, track, pattern; };
+    PerPointer<Target> down_;
     int letter_ = -1, seen_letter_ = -1, held_ = -1, st_track_ = 0, st_pat_ = 0;
     bool open_ = false, clear_armed_ = false;
 };

@@ -24,7 +24,7 @@ enum class UndoKind : uint8_t { None, Step, Param, Scene, TrackPat, Sound, Scene
                                  Kit,        // SQ10: the kit each pattern bank plays; appended
                                  Auto,       // SQ14: one song automation lane (core/songauto.hpp); appended
                                  Follow,     // LV37: a clip's follow action (TrackSlot::follow); appended
-                                 Fx };       // FX4b: an effect slot, the mastering bytes or a choke group; appended
+                                 Fx, KitPads };
 
 // What a group of records was, for UNDO's toast. None: derived from the records' kind.
 enum class UndoLabel : uint8_t {
@@ -119,6 +119,12 @@ struct UndoAuto { AutoLane before, after; };           // SQ14: r.param = the ta
 // hash of its file's path here: on undo or redo a zone whose index no longer holds that file
 // finds the file again by the hash, and is dropped when no index holds it any more.
 struct UndoSamples { SampleMap before, after; };
+// A recall adds two sparse sets of overrides to its Samples group. Split them
+// across fixed records so an empty kit costs one record per side.
+struct UndoPad { XpadEdit edit; uint32_t program, replacement; };
+constexpr int kUndoPads = (sizeof(UndoSamples) - 4) / sizeof(UndoPad);
+struct UndoKitPads { bool after; uint8_t count; UndoPad pads[kUndoPads]; };
+static_assert(sizeof(UndoKitPads) <= sizeof(UndoSamples) && kUndoPads >= 3);
 // SQ10: the kit each pattern bank plays. A kit made fresh by the edit stays in Project::kits.
 struct UndoKitMap { uint8_t before[kKitBanks], after[kKitBanks]; };
 
@@ -151,6 +157,7 @@ struct UndoRec {
         UndoChain chn;
         UndoMotion mot;
         UndoSamples smp;
+        UndoKitPads pads;
         UndoKitMap kits;
         UndoAuto aut;
         UndoFollow fol;
@@ -218,6 +225,7 @@ public:
     // the track's RackPad within `window` frames, takes `after`. false: push a new one (then mark_samples).
     bool merge_samples(const Project& p, int track, const SampleMap& after, uint64_t frame, uint64_t window);
     void mark_samples(uint64_t frame);
+    void push_kit_pads(const Project& p, int track, bool after);
     // A preset's samples arriving after its load (13 §3): when the newest record is a
     // Preset-labelled Sound record of `track` (nothing undone since), the zones join that step,
     // under the Sound record, so the next load of the same browse still merges (merge_sound) and
@@ -269,6 +277,7 @@ public:
 
 private:
     UndoRec& push(UndoKind kind);
+    bool restore_kit_pads(Project& p, int first, int n, bool after) const;
     static void apply(Project& p, const UndoRec& r, bool forward);
 
     UndoRec recs_[kSize];

@@ -466,6 +466,87 @@ void test_clip_copy_and_clear() {
     delete e;
 }
 
+void test_copy_under_pressure() {
+    auto* p = new Project;
+    project_init(*p);
+    p->track_count = kMaxTracks;
+    auto put = [&](int pattern, int track, int step) {
+        step_at(*p, pattern, track, step).flags = kStepTrig;
+    };
+    put(0, 0, 0);
+    put(0, 0, 16);
+    p->patterns[0].tracks[0].length = 32;
+    put(0, 1, 7); // CopyTrack destination
+    put(1, 0, 5); // ClipCopy and CopyPattern destination
+    p->patterns[1].tracks[0].follow = follow_make(kFollowNext, 2);
+    p->patterns[1].swing = .72f;
+    CHECK(motion_set(*p, 1, 0, 0, 46));
+    for (int pat = 2; pat < kPatternSlots && pool_free_pages(*p); ++pat)
+        for (int t = 0; t < kMaxTracks && pool_free_pages(*p); ++t) put(pat, t, 0);
+    CHECK(pool_valid(*p) && !pool_free_pages(*p));
+    auto* e = make_engine(false);
+    auto refuse = [&](Command c, const char* message) {
+        e->set_project(*p);
+        const auto before = project_bytes(e->project(), g_buf);
+        static uint8_t after[kProjectFileMax];
+        const bool dirty = view(*e).project_dirty;
+        g_allocs = 0;
+        g_forbid = true;
+        e->command(c);
+        g_forbid = false;
+        CHECK(g_allocs == 0);
+        const auto& v = view(*e);
+        CHECK(std::strstr(v.toast, message) != nullptr && !std::strstr(v.toast, "copied"));
+        CHECK(e->undo_depth() == 0 && v.project_dirty == dirty);
+        CHECK(before > 0 && project_bytes(e->project(), after) == before && !std::memcmp(g_buf, after, before));
+        CHECK(pool_valid(e->project()) && motion_valid(e->project()));
+    };
+    refuse(cmd(Cmd::ClipCopy, 0, 0, -1, 0, 1), "Pattern memory full");
+    refuse(cmd(Cmd::CopyTrack, 0, 0, 0, 1), "Pattern memory full");
+    refuse(cmd(Cmd::CopyPattern, 0, 0, 0, 0, 1), "Pattern memory full");
+    // A full pool can still replace a clip using only its destination page.
+    e->command(cmd(Cmd::ClipCopy, 1, 0, 0, 0, 1));
+    CHECK(clip_trigs(*e, 1, 0) == (1u << 7));
+    e->command(cmd(Cmd::Undo));
+    CHECK(clip_trigs(*e, 1, 0) == (1u << 5));
+    CHECK(e->project().patterns[1].tracks[0].follow == follow_make(kFollowNext, 2));
+    // A formerly occupied page can be reclaimed even though the bitmap is full.
+    step_at(*p, 2, 0, 0) = {};
+    e->set_project(*p);
+    e->command(cmd(Cmd::ClipCopy, 0, 0, -1, 0, 1));
+    CHECK(clip_trigs(*e, 1, 0) == ((1u << 16) | 1u) && pool_valid(e->project()));
+    // Plenty of step pages, insufficient motion pages: still refuse the whole pattern.
+    for (int t = 0; t < kMaxTracks; ++t) track_slot_clear(*p, 2, t);
+    CHECK(motion_set(*p, 0, 0, 0, 31) && motion_set(*p, 0, 0, kMotionPageSlots, 32));
+    for (int pat = 2; pat < kPatternSlots && motion_free_pages(*p); ++pat)
+        for (int bar = 0; bar < kMotionBars && motion_free_pages(*p); ++bar)
+            CHECK(motion_set(*p, pat, 0, bar * kMotionPageSlots, 1));
+    CHECK(motion_valid(*p) && !motion_free_pages(*p));
+    refuse(cmd(Cmd::CopyPattern, 0, 0, 0, 0, 1), "Motion");
+    // Both pools full, but the destination has enough pages in later tracks
+    // and different lanes. Undo and redo must release pages before reuse too.
+    motion_lane_clear(*p, 1, 0);
+    motion_lane_clear(*p, 2, 0);
+    CHECK(motion_set(*p, 1, 3, 0, 47) && motion_set(*p, 1, 3, kMotionPageSlots, 48));
+    for (int bar = 0; bar < kMotionBars && motion_free_pages(*p); ++bar)
+        CHECK(motion_set(*p, 2, 0, bar * kMotionPageSlots, 1));
+    put(1, 3, 4);
+    put(1, 3, 20);
+    for (int t = 0; t < kMaxTracks && pool_free_pages(*p); ++t) put(2, t, 0);
+    CHECK(!pool_free_pages(*p) && !motion_free_pages(*p));
+    e->set_project(*p);
+    e->command(cmd(Cmd::CopyPattern, 0, 0, 0, 0, 1));
+    CHECK(clip_trigs(*e, 1, 0) == ((1u << 16) | 1u) && motion_lanes(e->project(), 1) == 1u);
+    e->command(cmd(Cmd::Undo));
+    CHECK(clip_trigs(*e, 1, 0) == (1u << 5) && motion_lanes(e->project(), 1) == (1u << 3));
+    CHECK(clip_trigs(*e, 1, 3) == ((1u << 4) | (1u << 20)));
+    e->command(cmd(Cmd::Redo));
+    CHECK(clip_trigs(*e, 1, 0) == ((1u << 16) | 1u) && motion_lanes(e->project(), 1) == 1u);
+    CHECK(pool_valid(e->project()) && motion_valid(e->project()));
+    delete e;
+    delete p;
+}
+
 // CL10: a gate's release (ClipLaunch a = -3) sends the track back to the clip before the launch, at the line;
 // a launch that had not landed is only dropped.
 void test_gate_release() {
@@ -538,6 +619,7 @@ int main() {
     test_record_into_the_clip();
     test_mutate_refused_off_the_row();
     test_clip_copy_and_clear();
+    test_copy_under_pressure();
     test_gate_release();
     test_follow_waits_for_the_take();
     test_noalloc_view();

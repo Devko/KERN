@@ -2,6 +2,7 @@
 // page state (operation, chop mode, AMOUNT), the request to the storage thread (which reads the
 // sample from the bank, edits it and writes a new file: storage_sample_edit.cpp) and its answer,
 // put on the track as one undo step. Nothing here allocates or touches a file.
+#include <algorithm>
 #include <cmath>
 #include "../machines/loop.hpp"
 #include <cstdio>
@@ -32,6 +33,99 @@ int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 constexpr int kSamplerStart = 4, kSamplerLength = 5;
 
 }  // namespace
+
+// A silent but programmed lane is still somebody's instrument. Only use an
+// untouched sound, with no scene overrides, clip settings or events in any bank.
+int Engine::sample_free_track(int source) const {
+    const auto& p = *live_;
+    for (int n = 1; n < p.track_count; ++n) {
+        const int t = (source + n) % p.track_count;
+        const auto& tr = p.tracks[t];
+        Track init{};
+        track_init(init, MachineId(tr.machine), t);
+        if (std::memcmp(&tr, &init, sizeof tr)) continue;
+        bool free = true;
+        for (const auto& scene : p.scenes)
+            if (scene.mask[t] || scene.fx_mask[t] || scene.machine[t]) { free = false; break; }
+        if (!free) continue;
+        for (int pat = 0; pat < kPatternSlots; ++pat) {
+            const auto& clip = p.patterns[pat].tracks[t];
+            if (clip.length != 16 || clip.mode || clip.speed || clip.follow || !track_empty(p, pat, t)) {
+                free = false;
+                break;
+            }
+        }
+        if (free) return t;
+    }
+    return -1;
+}
+
+bool Engine::sample_instrument(const SampleResult& r, int dst, bool sliced, bool remix) {
+    auto& p = *live_;
+    if (dst < 0 || dst >= p.track_count || r.n != 1 || (sliced && !r.ncues)) return false;
+    const auto& z = r.z[0];
+    const auto* audio = bank_->samples().table().get(z.slot);
+    if (!audio || audio->serial != z.serial || expansion_path(z.path)) return false;
+    const int pat = p.pattern;
+    TrackPattern before{}, after{};
+    if (remix) {
+        // One 16-step page. Anchor beat one, displace the middle hits and
+        // repeat the final pickup. All notes address the actual cue count.
+        if (p.pool.used >= kStepPages && !p.patterns[pat].tracks[dst].page[0]) return false;
+        track_get(p, pat, dst, before);
+        after = before;
+        const int slices = std::min(64, sample_slice_count(*audio, 0));
+        constexpr int rhythms[][11] = {
+            {0, 2, 3, 4, 6, 8, 10, 11, 12, 14, 15},
+            {0, 1, 3, 4, 7, 8,  9, 10, 12, 13, 15},
+            {0, 2, 4, 5, 6, 8,  9, 11, 12, 13, 14},
+        };
+        constexpr int orders[][11] = {
+            {0, 2, 1, 3, 1, 4, 6, 5, 7, 2, 2},
+            {0, 1, 1, 4, 3, 0, 7, 6, 4, 2, 3},
+            {0, 6, 2, 3, 2, 4, 5, 1, 6, 7, 7},
+        };
+        const int variant = (pat + dst) % 3;
+        const auto& rhythm = rhythms[variant];
+        const auto& order = orders[variant];
+        for (int i = 0; i < 11; ++i) {
+            Step& s = after.steps[rhythm[i]];
+            s.flags = kStepTrig;
+            s.note = uint8_t(60 + (order[i] * std::max(1, slices / 8)) % slices);
+            s.velocity = uint8_t(rhythm[i] % 4 == 0 ? 116 : rhythm[i] % 2 ? 76 : 96);
+            s.length = 1;
+            s.prob = 100;
+        }
+    }
+    const int index = project_sample_add(p, z.path);
+    if (index < 0) return false;
+    p.sample_slot[index] = z.slot;
+    p.sample_serial[index] = z.serial;
+    auto& tr = p.tracks[dst];
+    SoundState old_sound, new_sound;
+    sound_capture(tr, old_sound);
+    const SampleMap old_map = tr.smap;
+    track_init(tr, MachineId::Sampler, dst);
+    if (sliced) tr.params[2] = .5f;   // SLICE with AUTO, reading the file's cue marks
+    tr.smap.nzones = 1;
+    tr.smap.zones[0] = SampleZone{uint8_t(index), 60, 0, 127, 1, 127, 0, {}};
+    sound_capture(tr, new_sound);
+    undo_->begin_group(sliced ? UndoLabel::SampleEdit : UndoLabel::SampleAssign);
+    undo_->push_sound(dst, old_sound, new_sound);
+    undo_->push_samples(p, dst, old_map, tr.smap);
+    if (remix) {
+        track_put(p, pat, dst, after);   // only the preflighted page above
+        undo_->push_track_pattern(pat, dst, before, after);
+        used_dirty_ = true;
+    }
+    p.selected = uint8_t(dst);
+    apply_machine(dst);
+    edited_ = true;
+    ++edit_seq_;
+    resolve_dirty();
+    toast("T%d: %s", dst + 1, remix ? "SLICE REMIX" : sliced ? "SLICE KIT" : "NEW INSTRUMENT");
+    return true;
+}
 
 int Engine::ed_amount_now() const {
     const SampleEditOp op = SampleEditOp(ed_op_);
@@ -73,7 +167,7 @@ void Engine::sample_edit_command(const Command& c) {
         toast("%s takes no samples", track_shown(p, t).s);
         return;
     }
-    if (sample_busy_) {
+    if (sample_busy_ || kit_busy_) {
         toast("Still working on samples");
         return;
     }
@@ -98,7 +192,14 @@ void Engine::sample_edit_command(const Command& c) {
     auto& q = ed_preview_;
     const bool valid = q.token && q.token == c.b && q.track == t && p.selected == t &&
                        q.slot == m.zones[z].slot && q.serial == d->serial && z == 0;
-    if (c.param == kEdListen || c.param == kEdUseBpm || c.param == kEdUseLoop) {
+    const bool slice = c.param == kEdSliceKit || c.param == kEdSliceRemix;
+    if (slice) {
+        if (op != SampleEditOp::Chop || z || p.selected != t || (c.b && !valid)) {
+            toast("Select CHOP on the source track");
+            return;
+        }
+        if (sample_free_track(t) < 0) { toast("No empty track for slices"); return; }
+    } else if (c.param == kEdListen || c.param == kEdUseBpm || c.param == kEdUseLoop) {
         if (!valid) { toast("Preview changed, try again"); return; }
         if (c.param == kEdListen) {
             uint32_t first = q.start, end = q.end;
@@ -184,8 +285,12 @@ void Engine::sample_edit_command(const Command& c) {
         return;
     }
     q = {};
+    ed_slice_kit_ = slice;
+    ed_slice_remix_ = c.param == kEdSliceRemix;
+    ed_slice_edit_ = edit_seq_;
+    sample_target_set(t);
     ed_analysis_ = r.edit.preview || op == SampleEditOp::Bpm;
-    if (ed_analysis_) {
+    if (ed_analysis_ || slice) {
         q.slot = r.edit.bank_slot;
         q.serial = d->serial;
         q.track = uint8_t(t);
@@ -198,11 +303,20 @@ void Engine::sample_edit_command(const Command& c) {
 void Engine::sample_edit_result(const SampleResult& r) {
     Project& p = *live_;
     sample_busy_ = false;
+    const bool slice = ed_slice_kit_;
+    ed_slice_kit_ = false;
     const bool trim = ed_trim_;
     ed_trim_ = false;
     const bool analysis = ed_analysis_;
     ed_analysis_ = false;
     auto& q = ed_preview_;
+    if (!sample_target_matches(sample_target_, r.track)) {
+        q = {};
+        ed_text_[0] = 0;
+        toast("Sample target changed");
+        preset_samples_send();
+        return;
+    }
     if (analysis && q.serial == 0) {
         ed_text_[0] = 0;
         preset_samples_send();
@@ -220,6 +334,18 @@ void Engine::sample_edit_result(const SampleResult& r) {
         }
         std::snprintf(ed_text_, sizeof ed_text_, "FAILED");
         toast("%s: %.24s", sample_edit_op_name(SampleEditOp(r.op)), why);
+        preset_samples_send();
+        return;
+    }
+    if (slice) {
+        SampleMap current{};
+        if (r.track < p.track_count) project_sample_map(p, r.track, current);
+        const bool same = ed_slice_edit_ == edit_seq_ && r.track == p.selected && current.nzones &&
+                          q.serial && current.zones[0].serial == q.serial && current.zones[0].slot == q.slot;
+        const bool made = same && sample_instrument(r, sample_free_track(r.track), true, ed_slice_remix_);
+        if (!made) toast("Saved to Edited only: check track and space");
+        std::snprintf(ed_text_, sizeof ed_text_, "%s", made ? "DONE" : "FILE ONLY");
+        q = {};
         preset_samples_send();
         return;
     }

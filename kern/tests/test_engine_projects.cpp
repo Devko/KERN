@@ -1003,6 +1003,23 @@ void test_autosave_retry_and_acknowledgment() {
     {
         RecoveryRig r;
         r.save("GIG", 90.0f);
+        const std::string tmp = std::string(r.dir) + "/session.cfg.tmp";
+        CHECK(::mkdir(tmp.c_str(), 0700) == 0);
+        r.save("ENCORE", 95.0f);  // the new recovery identity cannot reach session.cfg
+        r.autosave(101.0f);      // snapshot on disk, session still points to GIG
+        r.e->build_view(*r.v);
+        CHECK(std::strstr(r.v->toast, "Autosave failed"));
+        CHECK(::rmdir(tmp.c_str()) == 0);
+        r.interval();         // no further edits
+        CHECK(r.st->poll(*r.e));
+        run_blocks(*r.e, 2);
+        r.boot(true);
+        CHECK(r.st->restart_autosave() && r.e->project().bpm == 101.0f);
+        CHECK(std::strcmp(r.e->project_name(), "ENCORE") == 0);
+    }
+    {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
         file_fault_inject(1);
         r.autosave(101.0f);
         CHECK(r.st->autosave_count() == 0);

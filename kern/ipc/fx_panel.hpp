@@ -82,7 +82,7 @@ constexpr FxKnob fx_panel_knob(int s, int k, bool stock) {
 // The type picker (Q1 held on a slot bank): rows 1-7 the categories, a type a pad in the registry's
 // order; row 8 pad 1 BYPASS, pad 8 OFF (STOCK on RETURN A-C).
 constexpr int kFxCategories = 7;   // DELAY REVERB MOD DRIVE FILTER DYNAMICS SPECIAL
-constexpr int kFxTypesMax = 40;    // EngineView.fx_type_*: 38 types with FX9's, 2 to spare
+constexpr int kFxTypesMax = 56;    // EngineView.fx_type_* and the user preset library
 constexpr uint8_t kFxNoCategory = 255;
 constexpr int kFxPickBypassPad = 56, kFxPickOffPad = 63;
 // FX7: row 8's pads 2-7 (57-62) load the current type's factory presets 1-6.

@@ -6,6 +6,7 @@
 #pragma once
 #include <atomic>
 #include "../ipc/shm.hpp"
+#include "../core/midi_outbox.hpp"
 
 namespace kern {
 
@@ -23,7 +24,7 @@ struct SurfaceLinks {
     // written there; null: none. MidiMsg.dest says where each goes: the rear MIDI port (the panel's
     // DIN port, kMidiDestDin), USB MIDI (usb_midi, kMidiDestUsb) or both. The rear port's incoming
     // clock goes to to_audio.
-    SpscRing<MidiMsg, 512>* midi_out = nullptr;
+    MidiOutbox* midi_out = nullptr;
     MidiOutPort* usb_midi = nullptr;   // USB MIDI devices; null: none. Scanned from the surface thread.
 };
 

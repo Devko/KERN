@@ -1,11 +1,15 @@
 // KERN: the sample bank (engine/samples.hpp).
 #include "samples.hpp"
 #include "expansion.hpp"
+#include "sample_stream.hpp"
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <ctime>
 
 #include "../core/sample_zones.hpp"
 #include "../core/wav.hpp"
@@ -69,7 +73,53 @@ bool sample_name_ok(const char* name) {
     return true;
 }
 
-int SampleStore::acquire(const char* dir, const char* name, SampleLoad& why) {
+void SampleStore::publish_retained(const SampleUse& keep) {
+    refresh_.store(false, std::memory_order_release);
+    retained_seq_.fetch_add(1);
+    for (int w = 0; w < kSampleSlots / 32; ++w) retained_[w].store(keep.bits[w]);
+    retained_seq_.fetch_add(1);
+}
+
+void SampleStore::touch(int slot) {
+    const uint32_t seq = retained_seq_.load();
+    touched_[slot] = seq + (seq & 1u);   // exclude a publication already in progress
+    refresh_.store(true, std::memory_order_release);
+}
+
+bool SampleStore::reclaim(bool need_bytes) {
+    refresh_.store(true, std::memory_order_release);
+    const uint32_t seq = retained_seq_.load();
+    if (!seq || (seq & 1u)) return false;
+    SampleUse keep{};
+    for (int w = 0; w < kSampleSlots / 32; ++w)
+        keep.bits[w] = retained_[w].load() | use_[w].load() | preview_pins_[w].load() | preview_deferred_[w].load();
+    if (seq != retained_seq_.load()) return false;
+    int count = 0;
+    for (int slot = 0; slot < kSampleSlots; ++slot) {
+        if (!owned_[slot] || keep.has(slot) || slot == aud_slot_ || touched_[slot] == seq) continue;
+        retire(slot);
+        if (!owned_[slot]) ++count;
+    }
+    // Slot reuse is immediate. Byte credit waits for the audio reader's two-block
+    // grace period. Bound the wait even if audio has stopped or a voice persists.
+    if (need_bytes && nretired_) {
+        const timespec pause{0, 1000000};
+        for (int i = 0; i < 12 && !collect(); ++i) nanosleep(&pause, nullptr);
+        collect();
+    }
+    return count != 0;
+}
+
+int SampleStore::acquire(const char* dir, const char* name, SampleLoad& why, bool may_evict) {
+    int slot = acquire_once(dir, name, why);
+    if (slot < 0 && may_evict && (why == SampleLoad::NoSlot || why == SampleLoad::OverBudget) &&
+        reclaim(why == SampleLoad::OverBudget))
+        slot = acquire_once(dir, name, why);
+    if (slot >= 0) touch(slot);
+    return slot;
+}
+
+int SampleStore::acquire_once(const char* dir, const char* name, SampleLoad& why) {
     why = SampleLoad::Ok;
     if (!sample_name_ok(name)) {
         why = SampleLoad::NoFile;
@@ -107,24 +157,10 @@ int SampleStore::acquire(const char* dir, const char* name, SampleLoad& why) {
 
 SampleLoad SampleStore::load_file(int slot, const char* path, const char* name) {
     if (slot < 0 || slot >= kSampleSlots) return SampleLoad::NoSlot;
-    std::FILE* f = std::fopen(path, "rb");
-    if (f == nullptr) return SampleLoad::NoFile;
-    SampleLoad r = SampleLoad::Ok;
-    uint8_t* buf = nullptr;
-    long n = -1;
-    if (std::fseek(f, 0, SEEK_END) == 0) n = std::ftell(f);
-    if (n < 12 || std::fseek(f, 0, SEEK_SET) != 0) {
-        r = SampleLoad::NotWav;
-    } else if (uint64_t(n) > kBudgetBytes) {
-        r = SampleLoad::OverBudget;
-    } else if ((buf = static_cast<uint8_t*>(std::malloc(size_t(n)))) == nullptr) {
-        r = SampleLoad::NoMemory;
-    } else if (std::fread(buf, 1, size_t(n), f) != size_t(n)) {
-        r = SampleLoad::NotWav;
-    }
-    std::fclose(f);
-    if (r == SampleLoad::Ok) r = install(slot, buf, size_t(n), name ? name : path);
-    std::free(buf);
+    const int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return SampleLoad::NoFile;
+    const auto r = install(slot, nullptr, 0, name ? name : path, fd);
+    close(fd);
     return r;
 }
 
@@ -133,13 +169,19 @@ SampleLoad SampleStore::load_memory(int slot, const uint8_t* buf, size_t n, cons
     return install(slot, buf, n, name ? name : "");
 }
 
-SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const char* name) {
+SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const char* name, int fd) {
     WavInfo w;
-    if (!wav_parse(buf, n, w)) return SampleLoad::NotWav;
-    if (uint64_t(w.frames) > uint64_t(w.rate) * kMaxSeconds) return SampleLoad::TooLong;
-    const uint64_t need = uint64_t(w.frames) * uint64_t(w.channels) * sizeof(float);
+    uint64_t need;
+    if (fd >= 0) {
+        const auto r = sample_header(fd, w, need);
+        if (r != SampleLoad::Ok) return r;
+    } else {
+        if (!wav_parse(buf, n, w)) return SampleLoad::NotWav;
+        if (uint64_t(w.frames) > uint64_t(w.rate) * kMaxSeconds) return SampleLoad::TooLong;
+        need = uint64_t(w.frames) * uint64_t(w.channels) * sizeof(float);
+    }
     collect();
-    if (bytes_ + need > kBudgetBytes) return SampleLoad::OverBudget;
+    if (bytes() + need > kBudgetBytes) return SampleLoad::OverBudget;
     if (owned_[slot] != nullptr && nretired_ == kMaxRetired) return SampleLoad::NoSlot;   // nowhere to retire to
     float* data = static_cast<float*>(std::malloc(size_t(need)));
     SampleData* d = data ? new (std::nothrow) SampleData : nullptr;
@@ -147,7 +189,12 @@ SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const ch
         std::free(data);
         return SampleLoad::NoMemory;
     }
-    wav_decode(buf, w, data);
+    if (fd < 0) wav_decode(buf, w, data);
+    else if (!sample_decode(fd, w, data)) {
+        std::free(data);
+        delete d;
+        return SampleLoad::NotWav;
+    }
     // Compare the same number of frames even when one file is stereo.
     double square = 0;
     const size_t count = size_t(w.frames) * size_t(w.channels);
@@ -173,6 +220,7 @@ SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const ch
     owned_[slot] = d;
     std::snprintf(names_[slot], kSamplePathLen, "%s", name ? name : "");
     table_.slot[slot].store(d, std::memory_order_seq_cst);
+    touch(slot);
     return SampleLoad::Ok;
 }
 

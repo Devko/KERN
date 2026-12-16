@@ -17,6 +17,7 @@
 #include "../../ipc/palette.hpp"
 #include "../../ipc/views.hpp"
 #include "accel.hpp"
+#include "layouts.hpp"
 #include "bindings.hpp"
 
 namespace kern::step {
@@ -179,13 +180,20 @@ public:
     int key_layout() const {
         return peek_ == Mode::Note && xpm_kind() != 1 && !xpm_preview() ? note_layout_ : 0;
     }
+    bool slice_keys() const {
+        return have_view_ && selected_ >= 0 && selected_ < kMaxTracks && key_track() == selected_ &&
+               view_.sample_track == selected_ && view_.selected_track == selected_ &&
+               view_.tracks[selected_].machine == uint8_t(MachineId::Sampler) &&
+               !view_.xpm_kind && !view_.xpm_preview && view_.sample_slices &&
+               key_layout() == 0 && param_byte(param_def(MachineId::Sampler, 2), view_.params[2].base) * 3 / 128 == 1;
+    }
     bool xpm_upper() const {
         for (int i = 64; i < 128; ++i) if (view_.xpm_notes[i] < 128) return true;
         return false;
     }
     int xpm_page_ = 0;
     int xpm_pad(int rfb, int col) const {
-        return xpm_page_ * 64 + (rfb / 4 * 2 + col / 4) * 16 + (rfb % 4) * 4 + col % 4;
+        return program_slot(xpm_page_, rfb, col);
     }
     // LV39 / LV40: the notes the key pad (row from bottom, column) plays: out[0] is the pad's own note
     // (a progression's chord root), then the rest of its chord; returns the count (1 for most layouts).
@@ -387,6 +395,9 @@ private:
     // presets: the browser is open (SHIFT + LOAD, or the screen's sheet: on_view follows the engine)
     bool browse_ = false, v_browsing_ = false;
     bool smp_level_ = false;                  // the browser's third level is SAMPLES (browse_samples.cpp)
+    uint16_t xp_turn_ = 0, xp_push_ = 0;
+    uint32_t xp_wheel_gen_ = 0;
+    uint8_t xp_wheel_track_ = 0;
     int smp_cursor_ = 0;                      // the jog's entry in EngineView.sample[]
     int smp_machine_ = -1;                    // the track's machine when the level was picked
     char smp_dir_[kSampleDirLen] = {};        // the folder the cursor is in

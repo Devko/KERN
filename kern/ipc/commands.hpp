@@ -660,7 +660,7 @@ enum class Cmd : uint16_t {
     Expansion, // kXpHear / kXpSwap: entry a, generation b. Pad ops: note a, field step, delta b
     MusicCreate, // param MusicOp. Groove/bass: a source track, step strength. Vary: step level, a/b/f protected steps.
 };
-enum ExpansionOp { kXpHear, kXpCancel, kXpKeep, kXpPad, kXpReset, kXpSwap, kXpSelect, kXpGroove, kXpShape, kXpSave, kXpLoad };
+enum ExpansionOp { kXpHear, kXpCancel, kXpKeep, kXpPad, kXpReset, kXpSwap, kXpSelect, kXpGroove, kXpShape, kXpSave, kXpLoad, kXpPerformance };
 enum MusicOp : int16_t { kMusicGroove, kMusicVary, kMusicBass, kMusicPhrase, kMusicBefore, kMusicAfter, kMusicCopyGroove };
 enum StageOp { kStageStore, kStageRecall, kStageLaunch, kStageCancel, kStageLevel, kStageDelay,
                kStageReverb, kStageEnergy, kStageVariation, kStageGestures, kStageTouchFill };
@@ -712,7 +712,8 @@ constexpr int32_t note_edit_b(int length_index, int velocity) {
 }
 constexpr int kEdOp = 0, kEdAmount = 1, kEdChop = 2;
 // SampleEdit param (0 runs the operation). b carries the preview token. f is a position in the waveform.
-constexpr int kEdPreview = 1, kEdListen = 2, kEdUseBpm = 3, kEdUseLoop = 4;
+constexpr int kEdPreview = 1, kEdListen = 2, kEdUseBpm = 3, kEdUseLoop = 4, kEdSliceKit = 5, kEdSliceRemix = 6;
+constexpr int kResampleInstrument = 1;
 constexpr int kSongHold = 0, kSongNext = 1, kSongBack = 2, kSongArrRec = 3;
 constexpr int kSongAutoRec = 4, kSongAutoPoint = 5, kSongAutoRemove = 6, kSongAutoClear = 7;   // SQ14
 constexpr int kSongAutoMove = 8;   // SQ14a: a point moved: track = target, step = old slot, a = old position, b = new key, f = value (one undo step)

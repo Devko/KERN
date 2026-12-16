@@ -219,6 +219,68 @@ void settle_workflow(RecoveryRig& r) {
     r.e->build_view(*r.v);
 }
 
+// Exercise the audio thread's partial snapshots, not just the project codec.
+// The active kit's insert must match the stored scene type after reopening.
+void test_performance_snapshots() {
+    RecoveryRig r;
+    auto* p = new Project;
+    auto setup = [&](int value) {
+        factory_project(*p);
+        p->kit_live = 3;
+        p->bank_kit[0] = 3;
+        p->chain_len = 1;
+        p->chain[0] = 0;
+        p->tracks[0].fx[0].type = uint8_t(mach::FxType::drive);
+        if (value) {
+            p->xf_side[0] = uint8_t(1 + value % 2);
+            CHECK(auto_put(*auto_take(p->song_auto, 0), 0, uint8_t(value)));
+            auto& sc = p->scenes[0];
+            sc.fx_mask[0] = 1;
+            sc.fx_type[0][0] = p->tracks[0].fx[0].type;
+            sc.fx_val[0][0] = uint8_t(value);
+        }
+        r.e->set_project(*p);
+    };
+    auto verify = [&](const char* path, int value, float bpm) {
+        CHECK(project_load_file(*p, path, g_buf, kProjectFileMax));
+        CHECK(p->bpm == bpm && p->kit_live == 3 && p->tracks[0].fx[0].type == uint8_t(mach::FxType::drive));
+        CHECK(p->xf_side[0] == (value ? 1 + value % 2 : 0));
+        const auto* lane = auto_find(p->song_auto, 0);
+        CHECK(value ? lane && lane->n == 1 && lane->pt[0].v == value : lane == nullptr);
+        auto& sc = p->scenes[0];
+        CHECK(sc.fx_mask[0] == (value ? 1 : 0));
+        CHECK(!value || (sc.fx_type[0][0] == p->tracks[0].fx[0].type && sc.fx_val[0][0] == value));
+    };
+    char path[512];
+    // A non-default live kit and longer path tables can span several
+    // snapshot slices. Exercise the normal render/storage handoff until settled.
+    setup(91);
+    r.tempo(101.f);
+    send_name(*r.e, "GIG");
+    r.e->command(cmd(Cmd::ProjectSaveAs));
+    settle_workflow(r);
+    CHECK(!std::strcmp(r.e->project_name(), "GIG"));
+    CHECK(r.st->project_path("GIG", path, sizeof path));
+    verify(path, 91, 101.f);
+    setup(0); // a reused snapshot must also forget assignments that were cleared
+    r.tempo(102.f);
+    r.e->command(cmd(Cmd::ProjectSave));
+    settle_workflow(r);
+    verify(path, 0, 102.f);
+    setup(92);
+    r.autosave(103.f);
+    r.st->autosave_path(0, path, sizeof path);
+    verify(path, 92, 103.f);
+    setup(93);
+    r.tempo(104.f);
+    r.e->command(cmd(Cmd::ProjectNew));
+    settle_workflow(r);
+    const auto files = stage_edits::list(r.dir);
+    CHECK(files.size() == 1);
+    if (!files.empty()) verify(files[0].path, 93, 104.f);
+    delete p;
+}
+
 void write_two_song_list(RecoveryRig& r) {
     char path[512];
     std::snprintf(path, sizeof path, "%s/setlist.txt", r.dir);
@@ -327,6 +389,7 @@ void test_stage_restore_and_discard() {
 }  // namespace
 
 int main() {
+    test_performance_snapshots();
     test_history_and_restore();
     test_interrupted_save_and_fallback();
     test_history_follows_rename();

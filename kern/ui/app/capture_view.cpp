@@ -245,7 +245,10 @@ public:
             if (st == 2) g.rec_lamp(t.x + 3 * u, t.cy(), true, 1.f);
             g.text_cap(t.cx(), t.cy() - T.fs22 * T.cap_h * .5f, kSansBold, T.fs22, NVG_ALIGN_CENTER, lit ? hex(T.ink) : st == 1 ? amber() : ink(), tl);
             g.ruled_cell(d.x, d.y, d.w, d.h);
-            g.text_cap(d.cx(), d.cy() - T.fs22 * T.cap_h * .5f, kSansBold, T.fs22, NVG_ALIGN_CENTER, st == 1 || st == 2 ? ink2() : ink4(), "DROP");
+            char label[32];
+            std::snprintf(label, sizeof label, "T%02d > INST", int(v.selected_track) + 1);
+            g.text_fit(d.cx(), d.cy(), d.w - 8, kSansBold, T.fs17, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE,
+                       st == 3 ? ink4() : ink2(), st ? "DROP" : label);
             const int tr = active ? v.rs_track : v.selected_track;
             const bool valid_track = tr < v.track_count && tr < kMaxTracks;
             const MachineId machine = valid_track ? MachineId(v.tracks[tr].machine) : MachineId::Count;
@@ -422,6 +425,8 @@ public:
     }
     bool press(Frame& f, Pointer& p) override {
         down_ = hit(p.x, p.y);
+        pressed_track_ = f.m.ev.selected_track;
+        pressed_state_ = f.m.ev.rs_state;
         if (down_ == kLpLevel) { drag_ = kLpLevel; f.act.cmd(Cmd::InLooperSet, 0, 0, kInLoopLevel, int16_t(level_at(p.x)), 0); }
         return down_ != kNone;
     }
@@ -449,7 +454,9 @@ public:
         } else if (h >= kRsLength && h < kRsLength + kResampleLengths) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleLength, int16_t(h - kRsLength), 0);
         else if (h >= kRsStart && h < kRsStart + kResampleStarts) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleStart, int16_t(h - kRsStart), 0);
         else if (h == kRsTake && v.rs_state != 3) f.act.cmd(Cmd::Resample, v.rs_state ? v.rs_track : sel, 0, 0, 1);
-        else if (h == kRsDrop && (v.rs_state == 1 || v.rs_state == 2)) f.act.cmd(Cmd::Resample, v.rs_track, 0, 0, 2);
+        else if (h == kRsDrop && !pressed_state_ && !v.rs_state && sel == pressed_track_)
+            f.act.cmd(Cmd::Resample, sel, 0, kResampleInstrument, 1);
+        else if (h == kRsDrop && pressed_state_ && (v.rs_state == 1 || v.rs_state == 2)) f.act.cmd(Cmd::Resample, v.rs_track, 0, 0, 2);
         else if (h == kRsDest && !v.rs_state) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleDestination, !v.rs_file_only, 0);
         else if (h == kRsFreeze) f.act.cmd(Cmd::TrackFreeze, sel, 0, 0, v.freeze_state == kFreezeIdle ? 1 : 0, 0);
         else if (h >= kLpPress && h <= kLpExport) {
@@ -460,7 +467,7 @@ public:
     }
 
 private:
-    int down_ = -1, drag_ = -1;
+    int down_ = -1, drag_ = -1, pressed_track_ = -1, pressed_state_ = -1;
 };
 
 }  // namespace

@@ -195,7 +195,7 @@ int main() {
 
     // Built-in theme: constant-initialised from tokens.def and the pads' palette.
     {
-        UCHECK(T.text.rgb == 0xECE6D8u && T.text.a == 1.f);   // the instrument panel's ink (graphite.theme: 0xEEF0F3)
+        UCHECK(T.text.rgb == 0xECE6D8u && T.text.a == 1.f);   // the instrument panel's ink (graphite-light.theme: 0xEEF0F3)
         UCHECK(T.look_panel == 1 && T.glow_k == 0 && T.bg.rgb == 0x12110Fu && T.queue.rgb != T.rec.rgb);
         UCHECK(T.r12 == 0 && T.sheen == 0 && T.shadow_a == 0 && T.float_a == 0);
         UCHECK(T.id[0].rgb == 0xCF966Eu);                    // track 0 printed at half chroma; the pads keep theirs
@@ -227,11 +227,17 @@ int main() {
         if (log.unknown || log.errors) std::fprintf(stderr, "%s: %s\n", name, log.first_error);
         UCHECK(log.unknown == 0 && log.errors == 0 && log.set > 0);
     }
-    // graphite.theme is complete (every key) and is Graphite & Light; classic.theme sits on it.
+    // The live Graphite treatment keeps the panel's full control layout.
+    {
+        Theme t;
+        UCHECK(theme_load_file((root + "/ui/theme/graphite.theme").c_str(), t));
+        UCHECK(t.look_panel == 1 && t.glow_k == 0 && t.strip_band_h == T.strip_band_h);
+    }
+    // graphite-light.theme is complete (every key) and is Graphite & Light; classic.theme sits on it.
     {
         Theme t;
         ThemeLog log;
-        UCHECK(theme_load_file((root + "/ui/theme/graphite.theme").c_str(), t, &log));
+        UCHECK(theme_load_file((root + "/ui/theme/graphite-light.theme").c_str(), t, &log));
         UCHECK(log.set == theme_key_count());
         UCHECK(t.look_panel == 0 && t.text.rgb == 0xEEF0F3u && t.glow_k == 1 && t.id_chroma == 1);
         UCHECK(std::strcmp(t.font_sans_bold, "Inter-Bold.ttf") == 0 && std::strcmp(t.font_mono, "JetBrainsMono-Medium.ttf") == 0);
@@ -332,6 +338,8 @@ int main() {
             for (auto bg : {t.bg, t.panel})
                 for (auto fg : {t.text2, t.text3})
                     UCHECK((luminance(fg.rgb) + .05) / (luminance(bg.rgb) + .05) >= 4.5);
+            if (!std::strcmp(name, "graphite.theme"))
+                UCHECK((luminance(t.faint.rgb) + .05) / (luminance(t.bg.rgb) + .05) >= 4.5);
             const float cap = t.cap_h;
             const bool ok = t.live_min / px_mm >= 3.5f && t.live_min_text / px_mm >= 1.85f &&
                             t.fs_next * cap >= t.live_min && t.fs96 * cap >= t.live_min &&

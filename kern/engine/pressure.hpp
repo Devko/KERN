@@ -57,7 +57,7 @@ public:
     bool command(const Command& c);
     // Once per block per track while resolving: advances the track's smoothing and adds the
     // modulation to v (the track's resolved parameters, 0..1).
-    void apply(int t, MachineId m, float* v);
+    void apply(int t, MachineId m, float* v, bool route_pressure = false, bool route_wheel = false);
     // Around the beat repeat: pre() keeps the dry block while a repeat is heard at less than
     // full level, post() mixes it back. Both advance the repeat level once per block.
     void repeat_pre(const float* out, int frames, bool repeat_active);
@@ -69,7 +69,14 @@ public:
     // A MIDI controller's pressure (mod wheel, channel pressure; Cmd::PadPressure a = 2) is held
     // apart: it stays where the hand left the wheel through key-ups, STOP and patterns, and the
     // larger of it and the pads' pressure moves the destination. Back to rest: MIDI IN changed.
-    void clear_ext() { for (float& e : ext_) e = 0.0f; }
+    void clear_ext() {
+        for (int i = 0; i < kMaxTracks; ++i)
+            ext_[i] = after_[i] = wheel_[i] = key_after_[i] = key_wheel_[i] = 0.f;
+    }
+    float aftertouch(int t) const { return after_[t]; }
+    float wheel(int t) const { return wheel_[t]; }
+    float key_after(int t) const { return key_after_[t]; }
+    float key_wheel(int t) const { return key_wheel_[t]; }
     float ext(int t) const { return (t >= 0 && t < kMaxTracks) ? ext_[t] : 0.0f; }
 
     float amount(int t) const { return (t >= 0 && t < kMaxTracks) ? amount_[t] : 0.0f; }
@@ -82,6 +89,8 @@ public:
 private:
     float step(float& v, float target) const;
 
+    float after_[kMaxTracks]{}, wheel_[kMaxTracks]{};
+    float key_after_[kMaxTracks]{}, key_wheel_[kMaxTracks]{};
     float ext_[kMaxTracks] = {};      // a MIDI controller's shaped pressure 0..1 (see clear_ext)
     float target_[kMaxTracks] = {};   // shaped pressure 0..1
     float stage_[kMaxTracks] = {};    // first pole's output (modulation, knob units)

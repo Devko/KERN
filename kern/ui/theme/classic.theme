@@ -4,9 +4,9 @@
 # old colours and the 64 / 128 px header and strip back. New tokens keep their Graphite & Light value.
 # KERN UI theme (kern/ui/theme/README.md). key = value; '#' starts a comment.
 # Colours #RRGGBB or #RRGGBB/alpha, springs "omega zeta", sizes in logical px.
-# Keys left out keep their graphite.theme value (base, below).
+# Keys left out keep their graphite-light.theme value (base, below).
 
-base = graphite.theme                # Graphite & Light underneath: this file lists what differs
+base = graphite-light.theme                # Graphite & Light underneath: this file lists what differs
 
 # ---- colour: text
 colour.text                      = #E8EAED            # primary text, values, selected tab

@@ -159,6 +159,8 @@ bool rec_badge_text(const Model& m, RecBadgeText& o) {
         std::snprintf(o.sub, sizeof o.sub, "%s", rec_quantize_name(ev.rec_quantize));
         if (ev.rec_pass_notes) std::snprintf(o.notes, sizeof o.notes, "+%d", int(ev.rec_pass_notes));
     }
+    if (o.erase && (ev.rec_erase_count > 8 || std::strlen(o.sub) > 12))
+        std::snprintf(o.sub, sizeof o.sub, "%d NOTES", int(ev.rec_erase_count));
     // Keep the edited destination visible when the screen shows another track.
     char detail[sizeof o.sub];
     std::memcpy(detail, o.sub, sizeof detail);

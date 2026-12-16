@@ -35,6 +35,7 @@ struct Gest {
     NoteData was;              // the note then
     Edit start, cur;           // as it was, as the gesture has it now
     int add_step = -1, add_note = 0;
+    int track = -1, pattern = -1;
     int aud = -1;              // the note sounding for audition, -1 none
     float vx0 = 0;             // the view when the finger went down
     int vtop0 = 0;
@@ -52,6 +53,12 @@ public:
         const Model& m = f.m;
         App& app = f.act.app();
         up_ = app.roll_up() && app.page() == Page::Step && m.engine;
+        // A clip landing or a panel switch ends the old audition, never an edit on the new lane.
+        if (seen_track_ >= 0 && (!up_ || m.ev.selected_track != seen_track_ ||
+                                 m.edit_pattern(seen_track_) != seen_pattern_)) {
+            for (Gest& gs : gest_) cancel(f, gs);
+            ov_ = {};
+        }
         if (!up_) { seen_track_ = -1; return; }
         const int t = m.ev.selected_track;
         const int len = track_len(m, t);
@@ -125,6 +132,8 @@ public:
         const Geo ge = geo(m);
         Gest& gs = gest_[p.id];
         gs = {};
+        gs.track = t;
+        gs.pattern = m.edit_pattern(t);
         gs.vx0 = x0_;
         gs.vtop0 = top_;
         // Keys: the title row's and the band's.
@@ -191,6 +200,7 @@ public:
 
     void drag(Frame& f, Pointer& p) override {
         Gest& gs = gest_[p.id];
+        if (!current(f, gs)) { cancel(f, gs); return; }
         const Model& m = f.m;
         const int t = m.ev.selected_track, len = track_len(m, t);
         const Geo ge = geo(m);
@@ -241,6 +251,7 @@ public:
         Gest gs = gest_[p.id];
         gest_[p.id] = {};
         audition(f, gs, -1);
+        if (!current(f, gs)) return;
         const Model& m = f.m;
         const int t = m.ev.selected_track, len = track_len(m, t);
         const Geo ge = geo(m);
@@ -359,9 +370,18 @@ private:
         if (!gs.lock_y) top_ = clamp_top(gs.vtop0 + int(std::lround((p.y - p.y0) / ge.row_h)), ge.rows);
     }
 
+    bool current(Frame& f, const Gest& gs) const {
+        return up_ && f.act.app().roll_up() && f.act.app().page() == Page::Step && f.m.engine &&
+               gs.track == f.m.ev.selected_track && gs.pattern == f.m.edit_pattern(gs.track);
+    }
+    void cancel(Frame& f, Gest& gs) {
+        audition(f, gs, -1);
+        gs = {};
+    }
+
     // The note a finger sounds (Cmd::NoteOn / NoteOff); not while REC records, which would write it.
     void audition(Frame& f, Gest& gs, int note) {
-        const int t = f.m.ev.selected_track;
+        const int t = gs.track;
         if (gs.aud == note) return;
         if (gs.aud >= 0) f.act.cmd(Cmd::NoteOff, t, 0, 0, gs.aud);
         gs.aud = -1;

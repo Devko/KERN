@@ -332,14 +332,18 @@ public:
         // M and S columns ruled through every row, so the table reads as one.
         for (int i = 0; i < 3; ++i) g.vrule(r.x + T.pp_ms_x + T.pp_ms_w * float(i), r.y + 1, r.h - 1, hex(T.rule_faint));
         if (exists) {
-            // The selected track: an ink tab on the panel's edge, its name in Bold.
-            if (sel) g.rect(r.x, r.y + U, U * .5f, r.h - 2 * U, pn::ink());
+            // The selected strip gets a solid number tab in its pad colour.
+            if (sel) {
+                g.rect(r.x + 1, r.y + 1, T.pp_ms_x - 1, r.h - 1, hex(T.field));
+                g.rect(r.x + U, r.y + U, 3 * U, r.h - 2 * U, muted ? pn::ink3() : tc);
+            }
             // A lane under 64 px (the live-state row's room) lifts its name; the data line keeps to
             // the foot.
             const float lift = std::clamp((8 * U - r.h) * .25f, 0.f, U);
             char id[4];
             std::snprintf(id, sizeof id, "%02d", (t + 1) % 100);
-            g.text_cap(r.x + 2 * U, r.y + 15 - lift, kSansBold, T.fs13, NVG_ALIGN_LEFT, muted ? pn::ink4() : tc, id);
+            g.text_cap(r.x + 2.5f * U, pn::cap_mid(r.y, r.h, T.fs18), kSansBold, T.fs18,
+                       NVG_ALIGN_CENTER, sel ? pn::ground() : muted ? pn::ink4() : tc, id);
             const float nx = r.x + 5 * U, nw = T.pp_ms_x - 6 * U;
             g.text_fit(nx, r.y + 12 - lift + T.fs24 * T.cap_h, nw, sel ? kSansBold : kSansSemi, T.fs24,
                        NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, muted ? pn::ink4() : pn::ink(), tv.name);
@@ -366,7 +370,7 @@ public:
                 const float x = ms_x(i == 1);
                 if (on) g.reversed(x + 1, r.y + 1, T.pp_ms_w - 1, r.h - 1);
                 g.text_cap(x + T.pp_ms_w * .5f, pn::cap_mid(r.y, r.h, T.fs18), kSansBold, T.fs18, NVG_ALIGN_CENTER,
-                           on ? hex(T.ink) : pn::ink4(), i ? "S" : "M");
+                           on ? hex(T.ink) : pn::ink3(), i ? "S" : "M");
             }
         }
         // Steps.
@@ -1037,11 +1041,11 @@ public:
         const float name_w = cd_x - 2 * U - x0;
         // LP19: NEXT's legend line and the data line in type.size.live, the name in type.size.next
         // (never fitted below type.live_min), the countdown's unit in type.size.live.
-        const float now_cap = r.y + 5 * U;
+        const float now_cap = r.y + 4.5f * U;
         const float next_leg = r.y + (returning ? 12 : 15) * U;
         const float next_cap = r.y + (returning ? 14.5f : 18.f) * U + 2;
         const float data_cap = r.y + (returning ? 18.5f : 23.f) * U;
-        const float now_fs = T.fs96 * (returning ? .76f : 1.f);
+        const float now_fs = T.fs96 * (returning ? .69f : .94f);
         const float next_fs = T.fs_next * (returning ? .80f : 1.f);
         const float next_min = T.live_min, words_min = T.live_min_text;
         const bool count_in = m.ev.count_in_left > 0;
@@ -1163,11 +1167,19 @@ public:
             size = T.fs64;
             bc = pn::ink3();
         }
-        live_text(g, xr, r.y + 2 * U, cd_w, kSansSemi, T.fs_live, words_min, NVG_ALIGN_RIGHT, hot ? bc : pn::ink3(), unit);
-        g.text_cap(xr + 2, now_cap + (now_fs - size) * T.cap_h, kMonoBold, size, NVG_ALIGN_RIGHT, bc, big);
+        // Keep the landing beat fixed in the right column. Invert only the
+        // countdown, leaving the beat divisions and the song-return row clear.
+        const float cx = cd_x + (r.r() - cd_x) * .5f;
+        const float box_h = (returning ? 15 : 20) * U;
+        if (hot) g.rect(cd_x + U, r.y + U, r.r() - cd_x - 2 * U, box_h, bc);
+        const auto count_ink = hot ? pn::ground() : pn::ink3();
+        const float unit_fs = live_size(g, cd_w, kSansSemi, T.fs_live, words_min, unit);
+        g.text_cap(cx, r.y + 2.5f * U, kSansSemi, unit_fs, NVG_ALIGN_CENTER, count_ink, unit);
+        const float count_fs = fit_size(g, kMonoBold, size, cd_w, big);
+        g.text_cap(cx, pn::cap_mid(r.y + 5 * U, box_h - 4 * U, count_fs), kMonoBold, count_fs, NVG_ALIGN_CENTER, count_ink, big);
         // Cells under it: one per beat of the launch bar (or per bar), the ones still to play lit,
         // the one playing draining with the clock.
-        const float cells_w = 76, cell_y = r.y + (returning ? 134 : 176), ch = 12, gap = U * .5f;
+        const float cells_w = r.r() - cd_x - 2 * U, cell_y = r.y + (returning ? 134 : 176), ch = 12, gap = U * .5f;
         int n = beat_dots(m.beats_per_bar());   // SQ13: a cell a beat of the bar (4 in 4/4)
         float ahead = 0;
         if (count_in) ahead = float(std::min(n, int(m.ev.count_in_left)));
@@ -1176,7 +1188,7 @@ public:
         else n = std::min(bars, 8);
         const float cw = (cells_w - gap * float(n - 1)) / float(n);
         for (int i = 0; i < n; ++i) {
-            const float x = Gfx::snap(xr - cells_w + float(i) * (cw + gap)), w = std::floor(cw);
+            const float x = Gfx::snap(xr + U - cells_w + float(i) * (cw + gap)), w = std::floor(cw);
             g.rect(x, cell_y, w, ch, hex(T.field));
             if (hot) {
                 const float a = std::clamp(ahead - float(n - 1 - i), 0.f, 1.f);   // this cell's share still ahead

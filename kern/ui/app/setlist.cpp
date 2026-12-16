@@ -97,11 +97,13 @@ public:
         }
         if (f.now - land_t_ < 0.6 || holding_ >= 0 || f.now - tap_any_ < 0.6) f.keep_alive();
         if (set_change_waits(ev)) f.keep_alive();
+        if (pressed_ >= 0 && pressed_ < kBtnCount && (inert || !same_target(ev, pressed_)))
+            pressed_ = holding_ = -1;
         // REMOVE held long enough: the entry goes (the engine's toast says so).
         if (holding_ == kRemove && f.now - hold_t0_ >= kHoldS) {
             holding_ = -1;
             if (set_valid(ev, sel_)) {
-                f.act.cmd(Cmd::SetListRemove, 0, 0, 0, sel_);
+                f.act.cmd(Cmd::SetListRemove, 0, 0, 0, press_row_);
                 tap(kRemove, f.now);
             }
         }
@@ -120,6 +122,8 @@ public:
     // ---------------------------------------------------------------- input
 
     bool press(Frame& f, Pointer& p) override {
+        if (pointer_ >= 0) return false;
+        pointer_ = p.id;
         if (projects_.contains(p.x, p.y)) { pressed_ = kBtnCount; return true; }
         if (list_.contains(p.x, p.y)) {
             dragging_ = true;
@@ -129,21 +133,23 @@ public:
         }
         const int b = button_at(p.x, p.y);
         if (b >= 0) {
-            pressed_ = b;
-            if (b == kEnding) {
-                ending_gen_ = f.m.ev.setlist_gen;
-                ending_row_ = sel_;
-            }
-            if (b == kRemove && enabled(f.m.ev, b)) {
+            pressed_ = enabled(f.m.ev, b) ? b : -1;
+            press_gen_ = b == kAdd ? f.m.ev.proj_gen : f.m.ev.setlist_gen;
+            press_row_ = b == kAdd ? f.m.ev.proj_current : sel_;
+            if (pressed_ == kRemove) {
                 holding_ = kRemove;
                 hold_t0_ = f.now;
             }
             return true;
         }
+        pointer_ = -1;
         return false;
     }
 
     void drag(Frame& f, Pointer& p) override {
+        if (pointer_ != p.id) return;
+        if (pressed_ != kBtnCount && (p.moved || button_at(p.x, p.y) != pressed_))
+            pressed_ = holding_ = -1;
         if (!dragging_) return;
         const float dy = p.y - drag_y_;
         drag_y_ = p.y;
@@ -154,6 +160,13 @@ public:
     }
 
     void release(Frame& f, Pointer& p) override {
+        if (p.id != pointer_) return;
+        pointer_ = -1;
+        if (inert || !visible) {
+            pressed_ = holding_ = -1;
+            dragging_ = false;
+            return;
+        }
         const EngineView& ev = f.m.ev;
         if (dragging_) {
             dragging_ = false;
@@ -177,8 +190,8 @@ public:
             if (b == kRemove) f.act.toast("Hold REMOVE to take it out of the set");
             return;
         }
-        if (b < 0 || b != was || !enabled(ev, b)) return;
-        if (b == kEnding && (p.moved || p.long_fired || sel_ != ending_row_ || ev.setlist_gen != ending_gen_)) return;
+        if (b < 0 || b != was || !same_target(ev, b)) return;
+        if (b == kEnding && p.long_fired) return;
         tap(b, f.now);
         switch (b) {
         case kNext: f.act.cmd(Cmd::SetListNext); break;   // again while a change waits: cancels
@@ -187,7 +200,7 @@ public:
         case kEnding: {
             const int current = setlist_ending_choice(ev.setlist_end[sel_], ev.setlist_end_bars[sel_]);
             const SetEnding ending = kSetEndingChoices[(current + 1) % kSetEndingChoiceCount];
-            f.act.cmd(Cmd::SetListEnd, 0, ending.bars, ending.mode, sel_, int32_t(ending_gen_));
+            f.act.cmd(Cmd::SetListEnd, 0, ending.bars, ending.mode, sel_, int32_t(press_gen_));
             break;
         }
         case kUp:
@@ -204,6 +217,12 @@ public:
 
 private:
     // ---------------------------------------------------------------- state
+
+    bool same_target(const EngineView& ev, int b) const {
+        if (!enabled(ev, b)) return false;
+        if (b == kAdd) return press_gen_ == ev.proj_gen && press_row_ == ev.proj_current;
+        return press_gen_ == ev.setlist_gen && (b == kNext || press_row_ == sel_);
+    }
 
     void select(const EngineView& ev, int i) {
         sel_ = i;
@@ -661,8 +680,8 @@ private:
     bool dragging_ = false;
     float drag_y_ = 0;
     int pressed_ = -1, holding_ = -1;
-    int ending_row_ = -1;
-    uint32_t ending_gen_ = 0;
+    int pointer_ = -1, press_row_ = -1;
+    uint32_t press_gen_ = 0;
     double hold_t0_ = 0, land_t_ = -10, tap_any_ = -10;
     double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10};
 };

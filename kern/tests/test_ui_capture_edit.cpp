@@ -54,6 +54,9 @@ int main() {
     tap(100, take_y);
     Command c = receive();
     UCHECK(c.type == Cmd::Resample && c.a == 1 && c.track == 5);
+    tap(th::W * .41f, take_y);
+    c = receive();
+    UCHECK(c.type == Cmd::Resample && c.param == kResampleInstrument && c.a == 1 && c.track == 5);
     v.rs_track = 5;
     v.selected_track = 2;
     v.rs_state = 2;
@@ -120,6 +123,17 @@ int main() {
     empty();
     v.selected_track = 0;
 
+    v.ed_op = uint8_t(SampleEditOp::Chop);
+    tap(th::W * .68f, pane.y + 3 * u);
+    c = receive();
+    UCHECK(c.type == Cmd::SampleEdit && c.param == kEdSliceKit);
+    tap(th::W * .9f, pane.y + 3 * u);
+    c = receive();
+    UCHECK(c.type == Cmd::SampleEdit && c.param == kEdSliceRemix);
+    v.sample_busy = 1;
+    tap(th::W * .9f, pane.y + 3 * u);
+    empty();
+    v.sample_busy = 0;
     v.ed_op = uint8_t(SampleEditOp::Normalise);
     drag_start();
     empty();

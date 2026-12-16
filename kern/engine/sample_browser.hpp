@@ -21,6 +21,9 @@ struct SampleListData {
     uint8_t scanning;
     uint16_t page;
     uint32_t total;
+    int16_t estimate_entry;
+    uint64_t estimate_bytes, free_bytes;
+    uint8_t load_percent, cached;
     uint32_t overlong;
     uint32_t unsupported;            // skipped program headers in this index
     char query[24], pack[96], slot_names[32][32];

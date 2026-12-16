@@ -32,9 +32,16 @@ void TapeStop::set(float stop_frames) {
     stop_frames_ = stop_frames < low ? low : (stop_frames > high ? high : stop_frames);
 }
 
-void TapeStop::hold(bool held) {
+void TapeStop::hold(bool held, float spin_frames) {
     if (held == held_) return;
     held_ = held;
+    spin_step_ = 0;
+    if (!held && running_ && spin_frames > 1 && speed_ < 1) {
+        // A stopped deck can start from the current write without a jump
+        // (its level is zero). A partial brake continues from its read head.
+        if (speed_ == 0) lag_ = 0;
+        spin_step_ = 1.0f / spin_frames;
+    }
     if (held && running_) {
         // Pressed again during the release's fade (review WK-10): the stop goes on from where
         // it is and the wet side comes back up (process), instead of jumping to a new stop.
@@ -53,6 +60,12 @@ void TapeStop::hold(bool held) {
 
 void TapeStop::process(float *interleaved, int frames) {
     if (!running_ || frames <= 0) return;
+    if (spin_step_ > 0) {
+        kmach_tape_stop(interleaved, frames, ring_, ring_frames_, &write_, &lag_, &speed_,
+                        -spin_step_, &wet_, 0);
+        if (speed_ >= 1) spin_step_ = 0;
+        return;
+    }
     const float fade = 1.0f / float(kTapeStopFadeFrames);
     const float wet_step = held_ ? (wet_ < 1.0f ? fade : 0.0f) : -fade;
     kmach_tape_stop(interleaved, frames, ring_, ring_frames_, &write_, &lag_, &speed_,

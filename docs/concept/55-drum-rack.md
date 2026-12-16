@@ -150,3 +150,11 @@ track, -1 = the first track after it that has no steps in any pattern and no sam
   JOG PUSH still says sample edit: it is generated from `bindings.cpp`, whose row is unchanged.
 - Not done: the choke group stays in the split pad's flags (nothing else shares it); no per-pad send to a group bus.
 
+## 8. Expansion sounds
+
+On **DRUM RACK**, **SHIFT + LOAD** > **EXPANSIONS** opens the WAV list.
+Preview a hit with the jog or by touch, choose a pad from 1 to 16, then tap
+**ASSIGN PAD** or **REPLACE PAD**. For a full XPM kit with its own pad map
+and velocity layers, use **SAMPLER** > **EXPANSIONS** > **DRUMS**.
+See [Expansion browsing](sm32-expansions.md) for search and scrolling.
+

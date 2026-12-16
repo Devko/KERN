@@ -122,8 +122,9 @@ public:
             if (!panel().contains(p.x, p.y)) down_[id].kind = Hit::Outside;
             return true;
         }
-        if (go(false).contains(p.x, p.y)) { down_[id].kind = Hit::Quantize; return true; }
-        if (go(true).contains(p.x, p.y)) { down_[id].kind = Hit::Humanize; return true; }
+        const int t = f.m.ev.selected_track;
+        if (go(false).contains(p.x, p.y)) { down_[id] = {Hit::Quantize, 0, t, f.m.edit_pattern(t)}; return true; }
+        if (go(true).contains(p.x, p.y)) { down_[id] = {Hit::Humanize, 0, t, f.m.edit_pattern(t)}; return true; }
         for (int i = 0; i < kQuantGrids; ++i)
             if (grid_cell(i).contains(p.x, p.y)) { down_[id] = {Hit::Grid, i}; return true; }
         for (int s = 0; s < kSliders; ++s) {
@@ -150,6 +151,8 @@ public:
         if (p.moved) return;
         App& app = f.act.app();
         const int t = f.m.ev.selected_track;
+        if ((k.kind == Hit::Quantize || k.kind == Hit::Humanize) &&
+            (create_ || !visible || inert || k.track != t || t >= f.m.ev.track_count || k.pat != f.m.edit_pattern(t))) return;
         if (k.kind == Hit::Tab && create_tab().contains(p.x, p.y)) {
             create_ = !create_;
             if (create_ && source_ != 255 && (source_ == t || source_ >= f.m.ev.track_count)) source_ = t == 0 ? 1 : 0;

@@ -14,6 +14,7 @@
 #include "engine/sample_browser.hpp"
 
 #include "core/project_samples.hpp"
+#include "core/sample_edit.hpp"
 #include "core/projfile.hpp"
 #include "core/undo.hpp"
 #include "engine/machine_bank.hpp"
@@ -76,6 +77,9 @@ void test_table() {
     Project* p = new Project;
     project_init(*p);
     CHECK(project_sample_add(*p, "") == -1 && project_sample_add(*p, nullptr) == -1);
+    char full[kSamplePathLen];
+    std::memset(full, 'x', sizeof full);
+    CHECK(project_sample_add(*p, full) == -1);   // a fixed field with no terminator
     const int a = project_sample_add(*p, "Keys/C3.wav");
     CHECK(a == 0 && project_sample_add(*p, "Keys/C3.wav") == a && project_sample_add(*p, "b.wav") == 1);
     CHECK(!project_sample_used(*p, a));
@@ -96,6 +100,17 @@ void test_table() {
     CHECK(project_sample_add(*p, "new.wav") == 1);   // all but the used one dropped, first free
     CHECK(std::strcmp(p->sample_path[a], "Keys/C3.wav") == 0 && p->sample_path[2][0] == 0);
     CHECK(!edit.active);
+    // Duplicate incoming zones share one new path. Keep a requested orphan during collection.
+    for (int i = 2; i < kProjectSamples; ++i) {
+        char name[16];
+        std::snprintf(name, sizeof name, "x%d.wav", i);
+        CHECK(project_sample_add(*p, name) == i);
+    }
+    const char* batch[] = {"first.wav", "x127.wav", "first.wav"};
+    uint8_t ids[3]{};
+    CHECK(project_samples_add(*p, batch, 3, ids));
+    CHECK(ids[0] == ids[2] && ids[1] == 127 && ids[0] != ids[1]);
+    CHECK(!std::strcmp(p->sample_path[ids[0]], batch[0]) && !std::strcmp(p->sample_path[ids[1]], batch[1]));
     // The machine's map: bank slots, silent where not loaded.
     SampleMap m{};
     project_sample_map(*p, 3, m);
@@ -315,6 +330,22 @@ void test_browse_assign() {
     CHECK(v.sample_nzones == 2);
     CHECK(std::strcmp(v.sample_zone_name[0], "Rhodes C3.wav") == 0 && v.sample_zone_root[0] == 60);
     CHECK(v.sample_zone_key_hi[0] == 66 && v.sample_zone_key_lo[1] == 67 && v.sample_zone_root[1] == 72);
+    e->command(cmd(Cmd::Expansion,0,0,kXpSave,7));
+    serve();
+    CHECK(v.xp_slots & (1u<<6));
+    e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "break.WAV"), -1, int32_t(v.sample_gen)));
+    serve();
+    CHECK(v.sample_nzones==1);
+    e->command(cmd(Cmd::Expansion,0,0,kXpLoad,7));
+    serve();
+    CHECK(v.sample_nzones==2 && v.sample_zone_key_hi[0]==66 && v.sample_zone_root[1]==72);
+    CHECK(e->project().tracks[0].params[2]>.66f);
+    e->command(cmd(Cmd::Undo));
+    serve();
+    CHECK(v.sample_nzones==1 && e->project().tracks[0].params[2]<.34f);
+    e->command(cmd(Cmd::Redo));
+    serve();
+    CHECK(v.sample_nzones==2 && e->project().tracks[0].params[2]>.66f);
     // A file into zone 2 keeps that zone's keys.
     e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "break.WAV"), 1, int32_t(v.sample_gen)));
     serve();
@@ -367,6 +398,79 @@ void test_browse_assign() {
     e->command(cmd(Cmd::SampleAssign, 1, 0, find_entry(v, "break.WAV"), -1, int32_t(v.sample_gen)));
     serve();
     CHECK(v.sample_track == 1 && v.sample_nzones == 1 && std::strcmp(v.sample_zone_name[0], "break.WAV") == 0);
+    // Hold the answer across a project replacement, a live kit change and an intervening clear.
+    // The target may still be a SAMPLER with exactly the same track number.
+    auto* loaded = new Project;
+    project_init(*loaded);
+    track_init(loaded->tracks[0], MachineId::Sampler, 0);
+    const auto request = [&] {
+        e->command(cmd(Cmd::SampleAssign, 0, 0, find_entry(v, "Rhodes"), -1, int32_t(v.sample_gen)));
+        run_blocks(*e, 1);
+        e->build_view(v);
+        CHECK(v.sample_busy);
+    };
+    e->set_project(*loaded);
+    request();
+    e->set_project(*loaded);   // even an identical project in the same live buffer is a new target
+    serve();
+    CHECK(!v.sample_busy && !e->project().tracks[0].smap.nzones && !e->undo_depth());
+    e->set_project(*loaded);
+    request();
+    e->command(cmd(Cmd::KitSet, 0, 0, 0, 0, 1));
+    serve();
+    CHECK(!v.sample_busy && e->project().kit_live == 1 && !e->project().tracks[0].smap.nzones);
+    add_zone(*loaded, 0, "before.wav", 60, 0, 127);
+    e->set_project(*loaded);
+    request();
+    e->command(cmd(Cmd::SampleClear, 0));
+    serve();
+    CHECK(!v.sample_busy && !e->project().tracks[0].smap.nzones);
+    request();
+    serve();
+    CHECK(!v.sample_busy && e->project().tracks[0].smap.nzones == 2);
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, int(SampleEditOp::Reverse)));
+    e->command(cmd(Cmd::SampleEdit, 0));
+    run_blocks(*e, 1);
+    e->build_view(v);
+    CHECK(v.sample_busy);
+    e->set_project(*loaded);
+    serve();
+    CHECK(!v.sample_busy && e->project().tracks[0].smap.nzones == 1 && !e->undo_depth());
+    CHECK(!std::strcmp(e->project().sample_path[e->project().tracks[0].smap.zones[0].slot], "before.wav"));
+    serve();   // finish any refresh of the Edited/ folder before the next browser request
+
+    // Every existing path is still referenced. Index 127 must not be assigned to
+    // both new files when garbage collection runs before the new map is visible.
+    for (int used : {126, 127, 128}) {
+        project_init(*loaded);
+        loaded->track_count = 9;
+        for (int t = 0; t < 9; ++t) track_init(loaded->tracks[t], MachineId::Sampler, t);
+        for (int i = 0; i < used; ++i) {
+            char name[32];
+            std::snprintf(name, sizeof name, "old%d.wav", i);
+            add_zone(*loaded, i / kSampleZones, name, 60, 0, 127);
+        }
+        // Include an inactive entry so success can require a collection.
+        if (used == 126) CHECK(project_sample_add(*loaded, "orphan.wav") == 126);
+        e->set_project(*loaded);
+        request();
+        serve();
+        const auto& live = e->project();
+        const auto& map = live.tracks[0].smap;
+        if (used == 126) {
+            CHECK(map.nzones == 2 && map.zones[0].slot != map.zones[1].slot);
+            CHECK(!std::strcmp(live.sample_path[map.zones[0].slot], "Rhodes/Rhodes C3.wav"));
+            CHECK(!std::strcmp(live.sample_path[map.zones[1].slot], "Rhodes/Rhodes C4.wav"));
+            e->command(cmd(Cmd::Undo));
+            serve();
+            CHECK(map.nzones == kSampleZones && map.zones[0].slot == 0);
+        } else {
+            CHECK(!v.sample_busy && !e->undo_depth() && std::strstr(v.toast, "no room"));
+            CHECK(!std::memcmp(&map, &loaded->tracks[0].smap, sizeof map));
+            CHECK(!std::memcmp(live.sample_path, loaded->sample_path, sizeof live.sample_path));
+        }
+    }
+    delete loaded;
     delete e;
 }
 

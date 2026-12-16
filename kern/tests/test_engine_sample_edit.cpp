@@ -335,6 +335,43 @@ int main() {
     e->command(cmd(Cmd::Undo));
     CHECK(e->project().tracks[0].params[3] == previous_beats);
 
+    // A playable slice kit never changes the source sound. The rearrangement is a separate choice.
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdOp, int(SampleEditOp::Chop)));
+    e->command(cmd(Cmd::SampleEditSet, 0, 0, kEdChop, int(ChopMode::Transient)));
+    for (int action : {kEdSliceKit, kEdSliceRemix}) {
+        e->command(cmd(Cmd::SampleEdit, 0, 0, action));
+        serve();
+        const auto& project = e->project();
+        const auto& dst = project.tracks[1];
+        CHECK(project.tracks[0].smap.nzones == 1);
+        CHECK(!std::strcmp(project.sample_path[project.tracks[0].smap.zones[0].slot], "loop.wav"));
+        CHECK(dst.machine == uint8_t(MachineId::Sampler) && dst.smap.nzones == 1);
+        CHECK(dst.params[2] == .5f && dst.params[3] < .1f);
+        CHECK(track_empty(project, 0, 1) == (action == kEdSliceKit));
+        CHECK(v.selected_track == 1 && v.sample_slices > 1);
+        TrackPattern pat{};
+        track_get(project, 0, 1, pat);
+        for (const Step& step : pat.steps)
+            if (step.trig()) CHECK(step.note >= 60 && step.note < 60 + v.sample_slices && step.velocity > 0);
+        if (action == kEdSliceRemix) {
+            CHECK(pat.steps[0].trig() && pat.steps[0].note == 60);
+            e->command(cmd(Cmd::SelectTrack, 0));
+            e->command(cmd(Cmd::SampleEdit, 0, 0, action));
+            serve();
+            TrackPattern next{};
+            track_get(project, 0, 2, next);
+            CHECK(next.steps[0].trig() && next.steps[0].note == 60);
+            CHECK(std::memcmp(&next, &pat, sizeof pat));
+            e->command(cmd(Cmd::Undo));
+            serve();
+            CHECK(track_empty(project, 0, 2) && !track_empty(project, 0, 1));
+        }
+        e->command(cmd(Cmd::Undo));
+        serve();
+        CHECK(dst.machine == uint8_t(MachineId::Snare) && !dst.smap.nzones && track_empty(project, 0, 1));
+        e->command(cmd(Cmd::SelectTrack, 0));
+        serve();
+    }
     // The original file is untouched.
     std::snprintf(p, sizeof p, "%s/Samples/loop.wav", dir);
     struct stat sb;

@@ -33,7 +33,7 @@ int main() {
     put(pack + "ignored.xpj", "project");
     put(pack + "opaque.xpm", "unrecognized");
     put(pack + "bad.xpm", "<MPCVObject><Signature/><Program type='Drum'/>");
-    put(pack + "long" + std::string(80, 'a') + ".wav", "");
+    put(pack + "long" + std::string(224, 'a') + ".wav", "");
     put(pack + "kit.XPM", "<?xml version='1.0'?><MPCVObject><Program type=\"Drum\"/></MPCVObject>");
     put(pack + "Keys.xpm", "<Program type='Keygroup'/>");
     CHECK(!symlink((base + pack).c_str(), (base + pack + "alias").c_str()));

@@ -21,6 +21,7 @@ void PadPressure::init(float rate, int block) {
             if (std::strcmp(param_def(MachineId(m), i).name, "CUTOFF") == 0) { cutoff_[m] = int8_t(i); break; }
     }
     for (int t = 0; t < kMaxTracks; ++t) { amount_[t] = kAmountDefault; target_[t] = ext_[t] = stage_[t] = value_[t] = 0.0f; }
+    clear_ext();
     rep_target_ = rep_value_ = rep_from_ = 1.0f;
 }
 
@@ -39,7 +40,12 @@ bool PadPressure::command(const Command& c) {
     if (c.type == Cmd::PadPressure) {
         const float f = shape(c.f);
         if (c.a == 1) rep_target_ = c.b ? 1.0f : f;            // repeat route: released = full loop
-        else if (c.a == 2) { if (c.track < kMaxTracks) ext_[c.track] = c.b ? 0.0f : f; }   // a MIDI controller's
+        else if (c.a == 2) {
+            if (c.track < kMaxTracks) {
+                ext_[c.track] = c.b ? 0.f : f;
+                (c.step == 1 ? wheel_ : after_)[c.track] = ext_[c.track];
+            }
+        }
         else if (c.track < kMaxTracks) target_[c.track] = c.b ? 0.0f : f;
         return true;
     }
@@ -50,12 +56,19 @@ bool PadPressure::command(const Command& c) {
     return false;
 }
 
-void PadPressure::apply(int t, MachineId m, float* v) {
+void PadPressure::apply(int t, MachineId m, float* v, bool route_pressure, bool route_wheel) {
     if (t < 0 || t >= kMaxTracks) return;
     // Both poles run on the modulation (amount x pressure), so a squeeze, a release and an amount
     // turned while squeezing all glide. Rise and fall are by size: a negative amount closes the
     // filter with the same feel.
-    const float goal = amount_[t] * (ext_[t] > target_[t] ? ext_[t] : target_[t]);
+    // Preserve last-controller-wins on tracks without independent keygroup routes.
+    const float at = after_[t] > target_[t] ? after_[t] : target_[t];
+    step(key_after_[t], at);
+    step(key_wheel_[t], wheel_[t]);
+    float control = ext_[t] > target_[t] ? ext_[t] : target_[t];
+    if (route_pressure) control = route_wheel ? 0.f : wheel_[t];
+    else if (route_wheel) control = at;
+    const float goal = amount_[t] * control;
     float& s1 = stage_[t];
     s1 += (goal - s1) * (std::fabs(goal) > std::fabs(s1) ? rise_ : fall_);
     if (std::fabs(goal - s1) < 1e-5f) s1 = goal;

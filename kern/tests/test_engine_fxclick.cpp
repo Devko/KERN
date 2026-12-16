@@ -138,6 +138,12 @@ void switches() {
             check(name, measure(on, [&](Engine& e) { e.command(fx(w.target, kTypeField, 0)); }));
             std::snprintf(name, sizeof name, "%s: %s bypass", w.name, tn);
             check(name, measure(on, [&](Engine& e) { e.command(fx(w.target, kBypassField, 1)); }));
+            if (mach::fx_has_hold(mach::FxType(t))) {
+                std::snprintf(name, sizeof name, "%s: %s freeze", w.name, tn);
+                check(name, measure(on, [&](Engine& e) {
+                    e.command(fx(w.target, int(mach::FxField::p0) + 4, 127));
+                }));
+            }
         }
     }
 }

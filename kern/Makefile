@@ -212,15 +212,30 @@ info:
 	@echo "TARGET=$(TARGET) TOOLCHAIN=$(TOOLCHAIN) BUILD=$(BUILD) BUILD_ID=$(BUILD_ID)"
 	@echo "engine: $(words $(ENGINE_SRCS)) sources, ui: $(words $(UI_SRCS)), vsurface: $(words $(VSURF_SRCS)), tests: $(words $(TEST_SRCS))"
 
+# Re-evaluate the exact options once per object family. An unchanged stamp
+# keeps its mtime. Switching back to an older configuration must rebuild too.
+.PHONY: check-config
+quote = '$(subst ','"'"',$(1))'
+$(addprefix $(BUILD)/flags/,engine ui vsurface test link fetch): $(BUILD)/flags/%: check-config
+	@mkdir -p $(@D)
+	@set -e; temp=$@.$$$$; printf '%s\n' $(call quote,$(config_$*)) > "$$temp"; \
+	  if cmp -s "$$temp" "$@"; then rm -f "$$temp"; else mv -f "$$temp" "$@"; fi
+
+common_config = $(TARGET) $(TOOLCHAIN) $(CC) $(CXX) $(CPPFLAGS) $(SDL3_CFLAGS)
+config_link = $(CXX) $(LDFLAGS) $(ENGINE_LDLIBS) $(UI_LDLIBS) $(VSURF_LDLIBS)
+config_fetch = $(CC) $(UPD_CC) $(WARN) $(FETCH_TLS) $(FETCH_LIB) $(LDFLAGS)
+$(BUILD)/kern-fetch: $(BUILD)/flags/fetch
+
 # Per-binary compile flags. -DKERN_BUILD_ID only on the files that need it, so a new commit does not
 # rebuild everything.
 define compile_rules
-$(OBJ)/$(1)/%.cpp.o: $(ROOT)/%.cpp
+config_$(1) := $(common_config) $(2) $(3) $(4) $(if $(filter ui vsurface,$(1)),$(NANOVG_CC))
+$(OBJ)/$(1)/%.cpp.o: $(ROOT)/%.cpp $(BUILD)/flags/$(1)
 	@mkdir -p $$(@D)
 	@$(if $(filter 0,$(V)),echo "  CXX  [$(1)] $$*.cpp")
 	$(Q)$(CXX) $(CPPFLAGS) $(2) $(SDL3_CFLAGS) $(3) \
 	    $$(if $$(filter platform/posix/shm%,$$*),-DKERN_BUILD_ID='"$(BUILD_ID)"') -c $$< -o $$@
-$(OBJ)/$(1)/%.c.o: $(ROOT)/%.c
+$(OBJ)/$(1)/%.c.o: $(ROOT)/%.c $(BUILD)/flags/$(1)
 	@mkdir -p $$(@D)
 	@$(if $(filter 0,$(V)),echo "  CC   [$(1)] $$*.c")
 	$(Q)$(CC) $(CPPFLAGS) $(2) $(SDL3_CFLAGS) $$(if $$(filter third_party/nanovg/%,$$*),$(NANOVG_CC),$(4)) -c $$< -o $$@
@@ -229,7 +244,7 @@ endef
 # -DKERN_<binary> lets shared files know which process they are in; -DKERN_TARGET_<target> the platform.
 TGT_DEF := -DKERN_TARGET_$(shell echo $(TARGET) | tr a-z A-Z)=1
 # BENCH_DEFS: the poly bench's larger pools (tools/bench-poly.sh: BENCH_DEFS='-DKERN_POLYWERK_POOL=16 -DKERN_SUBWERK_POOL=32'),
-# built into a BUILD of their own: objects do not depend on it.
+# included in the engine configuration stamp.
 $(eval $(call compile_rules,engine,$(TGT_DEF) -DKERN_ENGINE=1 $(BENCH_DEFS),$(ENGINE_CXX),$(ENGINE_C)))
 $(eval $(call compile_rules,ui,$(TGT_DEF) -DKERN_UI=1,$(UI_CXX),$(C_FLAGS)))
 $(eval $(call compile_rules,vsurface,$(TGT_DEF) -DKERN_VSURFACE=1,$(UI_CXX),$(C_FLAGS)))
@@ -263,7 +278,7 @@ COMPAT_SRCS := $(filter %_compat.c,$(PLAT_COMMON))
 
 # A binary whose main.cpp does not exist yet is skipped with a note, so `make` works on a partial tree.
 define link_rule
-$(BUILD)/$(1): $(if $(wildcard $(2)),$(call objs,$(1:kern-%=%),$(2) $(COMPAT_SRCS))) $(3)
+$(BUILD)/$(1): $(BUILD)/flags/link $(if $(wildcard $(2)),$(call objs,$(1:kern-%=%),$(2) $(COMPAT_SRCS))) $(3)
 	@$(if $(wildcard $(2)),echo "  LD   $(1)",echo "  SKIP $(1): $(patsubst $(ROOT)/%,%,$(2)) does not exist yet")
 	$(Q)$(if $(wildcard $(2)),$(CXX) $(LDFLAGS) -o $$@ $$(filter %.o,$$^) $(3) $(4))
 endef
@@ -319,7 +334,7 @@ test_dep  = $(if $(filter test_ui_%,$(1)),$(UI_LIB),$(if $(filter test_vsurface_
 test_bin  = $(if $(filter test_ui_%,$(1)),ui,$(if $(filter test_vsurface_%,$(1)),vsurface,engine))
 
 define test_rule
-$(BUILD)/tests/$(1): $(OBJ)/test/tests/$(1).cpp.o $(call objs,$(call test_bin,$(1)),$(COMPAT_SRCS)) $(call test_dep,$(1))
+$(BUILD)/tests/$(1): $(BUILD)/flags/link $(OBJ)/test/tests/$(1).cpp.o $(call objs,$(call test_bin,$(1)),$(COMPAT_SRCS)) $(call test_dep,$(1))
 	@mkdir -p $$(@D)
 	@echo "  LD   tests/$(1)"
 	$(Q)$(CXX) $(LDFLAGS) -o $$@ $$(filter %.o,$$^) $(call test_lib,$(1))
@@ -334,11 +349,13 @@ endif
 # shards, separate processes that each take every n-th case (KERN_TEST_SHARD=i/n, engine_check.hpp
 # shard_take). Under qemu-arm the suite took 20-25 min one by one, test_werk_clicks alone ~11 min.
 # Each process writes its own log (bin.log, or bin.i.log for a shard) and a .status file; failures
-# print their log tail at the end.
+# print their log tail at the end. Status files live in a private directory for this invocation.
 TEST_JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 TEST_SHARDS ?= test_werk_clicks=12 test_engine_clicks=6 test_surface_audit=4
 TEST_PLAN = for t in $(TEST_BINS); do n=1; for s in $(TEST_SHARDS); do \
 	  [ "$${s%%=*}" = "$$(basename $$t)" ] && n=$${s\#*=}; done; \
+	  case "$$n" in ''|*[!0-9]*) echo "Invalid shard count $$n" >&2; exit 1;; esac; \
+	  [ "$$n" -gt 0 ] || exit 1; \
 	  i=0; while [ $$i -lt $$n ]; do echo "$$t $$i $$n"; i=$$((i+1)); done; done
 # The complete desktop checkout verifies the published guide and emits a fresh copy.
 # Card cross-builds and standalone kern/ source bundles need no browser or host test runner.
@@ -348,6 +365,7 @@ ifneq ($(wildcard $(ROOT)/../docs/tools/cheatsheet.py),)
 all: guide-build
 test: guide-test
 guide-test: guide-build
+	$(Q)python3 "$(ROOT)/tools/test-build.py"
 	$(Q)python3 "$(ROOT)/../docs/tools/test_cheatsheet.py"
 guide-build: $(BUILD)/tests/test_surface_binding_dump
 	$(Q)$<
@@ -359,13 +377,17 @@ endif
 endif
 
 test: $(TEST_BINS) $(if $(filter desktop,$(TARGET)),test-update)
-	@$(TEST_PLAN) | xargs -P $(TEST_JOBS) -n 3 sh -c \
+	@set -eu; run=$$(mktemp -d); export run; \
+	trap 'rm -f "$$run"/*; rmdir "$$run"' EXIT; \
+	{ $(TEST_PLAN); } > "$$run/plan"; \
+	test -s "$$run/plan" || { echo "Empty test plan" >&2; exit 1; }; \
+	xargs -P $(TEST_JOBS) -n 3 sh -c \
 	  'b=$$0; i=$$1; n=$$2; if [ $$n = 1 ]; then o=$$b; else o=$$b.$$i; fi; \
 	   if KERN_TEST_SHARD=$$i/$$n KERN_SHM_PREFIX=kern-test-$$$$ $(TEST_RUNNER) $$b > $$o.log 2>&1; \
-	   then echo PASS > $$o.status; echo "  PASS $$(basename $$o)"; \
-	   else echo FAIL > $$o.status; echo "  FAIL $$(basename $$o) (log: $$o.log)"; fi'; \
-	fail=0; for o in $$($(TEST_PLAN) | while read b i n; do if [ $$n = 1 ]; then echo $$b; else echo $$b.$$i; fi; done); do \
-	  if [ "$$(cat $$o.status)" != PASS ]; then fail=1; echo "--- $$(basename $$o)"; tail -n 20 $$o.log; fi; done; \
+	   then status=PASS; else status=FAIL; fi; \
+	   echo "  $$status $$(basename $$o)"; echo $$status > "$$run/$${o##*/}.status"' < "$$run/plan"; \
+	fail=0; while read -r b i n; do if [ $$n = 1 ]; then o=$$b; else o=$$b.$$i; fi; \
+	  if [ "$$(cat "$$run/$${o##*/}.status")" != PASS ]; then fail=1; echo "--- $$o.log"; tail -n 20 "$$o.log" || :; fi; done < "$$run/plan"; \
 	[ $$fail = 0 ] && echo "all $(words $(TEST_BINS)) test binaries passed"; exit $$fail
 
 run: all

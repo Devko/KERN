@@ -439,6 +439,7 @@ public:
     FxListen& listen_meter() { return listen_; }
     // Once a block: the project's key, for the effects that follow it (TUNE, HARMONY).
     void set_key(uint8_t root, uint8_t scale) { fx_pool_.set_key(root, scale); }
+    void set_fx_clock(FxClock clock) { fx_pool_.set_clock(clock); }
     // Any slot whose type found its pool spent this block (a toast's cue, 25 §4).
     bool fx_refused() const;
 

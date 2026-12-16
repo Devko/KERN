@@ -27,6 +27,10 @@ FxEngine *make_colour_fx(FxType type);
 FxEngine *make_vocal_fx(FxType type);
 // FX9's (fxphase2.cpp): DUB ... GRAIN.
 FxEngine *make_phase2_fx(FxType type);
+FxEngine *make_atmos_fx(FxType type);
+FxEngine *make_studio_fx(FxType type);
+FxEngine *make_spectral_fx();
+bool gate_step(int pattern, int step);
 // Where a TUNE or HARMONY engine's pitch analysis falls in its hop, in decimated samples (-1 for another type): a test's.
 int vocal_tracker_phase(const FxEngine *e);
 

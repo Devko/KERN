@@ -17,19 +17,26 @@ namespace kern::mach {
 // FX2 (Mixer::set_return), so a project from before the slots renders as it did.
 enum class FxType : uint8_t {
     off = 0,
-    digital, tape, long_delay, multitap, dub, reverse_delay,   // DELAY
-    hall, plate, space, room, spring, gated,                   // REVERB
+    digital, tape, long_delay, multitap, dub, reverse_delay, mosaic, // DELAY
+    hall, plate, space, room, spring, gated, huge, shimmer,    // REVERB
     chorus, ensemble, flanger, phaser, tremolo,                // MOD
-    doubler,                                                   // MOD (FX12)
-    drive, distort, crush, amp, tape_sat,                      // DRIVE
-    eq, autofilt, comb,                                        // FILTER
-    comp, gate, transient,                                     // DYNAMICS
+    doubler, night, rotary,                                    // MOD
+    drive, distort, crush, amp, tape_sat, folder, cassette,    // DRIVE
+    eq, autofilt, comb, resonator, vocoder, vowel, barber, spectral, // FILTER
+    comp, gate, transient, squash, trance, midside,            // DYNAMICS
     half, vinyl, tune, harmony,                                // SPECIAL (FX12, FX13)
     ring, shifter, stutter, grain,                             // SPECIAL (FX9)
     count
 };
 constexpr int kFxTypes = int(FxType::count);
 constexpr int kFxParams = 6;
+
+constexpr bool fx_network_reverb(FxType type) {
+    return type == FxType::huge || type == FxType::shimmer || type == FxType::night;
+}
+constexpr bool fx_has_hold(FxType type) {
+    return fx_network_reverb(type) || type == FxType::spectral;   // Q6
+}
 
 // Where a type may go (25 §3).
 enum : uint8_t { kFxInsert = 1, kFxReturn = 2, kFxMaster = 4 };
@@ -99,6 +106,16 @@ enum class FxCurve : uint8_t {
     gate_pat,        // GATE: 0 level gate, 1-8 trance patterns
     wave4,           // RING: SINE, TRI, SQR, SAW
     note61,          // COMB: a MIDI note C2 to C7
+    huge_decay_s,    // 4 to 120 seconds
+    lift,            // SHIMMER: +7 or +12 semitones
+    motion,          // NIGHT: eight steps or random
+    slices,          // MOSAIC: loop, glitch, reverse, mosaic, cloud
+    slice_s,         // 1/64 to 1/8, seconds at the current tempo
+    trance_pat,      // 1..8, the patterns shared with GATE
+    vowel,           // continuous A E I O U sweep
+    rotor,           // brake, chorale, tremolo
+    chord_size,      // 3..5 notes
+    degree,          // -7..+7, zero is the project root
 };
 // How many values a stepped curve has (mode3 3, ...); 0 for a knob.
 int fx_curve_steps(uint8_t field);

@@ -304,6 +304,7 @@ struct XpadEdit {
     uint8_t active, kit, track, program, note;
     PadVoice pad;
     XpadShape shape;
+    KeyPerformance performance;
     uint8_t lo, replacement; // lo 0 disables the replacement
 };
 struct Project {

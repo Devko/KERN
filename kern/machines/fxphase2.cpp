@@ -31,6 +31,13 @@ namespace kern::mach {
 namespace ed = enaga::dsp;
 using namespace fxdsp;
 
+bool gate_step(int pattern, int step) {
+    static constexpr const char *patterns[] = {
+        "x.x.x.x.x.x.x.x.", "xxx.xxx.xxx.xxx.", "x..x..x..x..x...", "..x...x...x...x.",
+        "xx.xx.xx.xx.xx.x", "x.xxx.x.x.xxx.x.", "xxxxxxx.xxxxxxx.", "x...x...x.x.x..x"};
+    return patterns[(pattern - 1) & 7][step & 15] == 'x';
+}
+
 namespace {
 
 constexpr float kDelayMax = 2.0f;   // the longest line, seconds
@@ -615,9 +622,6 @@ public:
         smooth_ = 1.0f - pole_for_time(0.0005f + 0.02f * clampf(param(t, b, 5, beat_s), 0.0f, 1.0f), rate_);
     }
     void process(const float *in_l, const float *in_r, float *out_l, float *out_r, int n, float level) override {
-        static constexpr const char *kPat[8] = {"x.x.x.x.x.x.x.x.", "xxx.xxx.xxx.xxx.", "x..x..x..x..x...",
-                                                "..x...x...x...x.", "xx.xx.xx.xx.xx.x", "x.xxx.x.x.xxx.x.",
-                                                "xxxxxxx.xxxxxxx.", "x...x...x.x.x..x"};
         for (int i = 0; i < n; i++) {
             float target;
             if (pat_ == 0) {
@@ -633,7 +637,7 @@ public:
                     pos_ -= step_len_;
                     step_ = (step_ + 1) & 15;
                 }
-                const bool on = kPat[pat_ > 8 ? 7 : pat_ - 1][step_] == 'x';
+                const bool on = gate_step(pat_, step_);
                 target = on ? 1.0f : 1.0f - depth_;
                 gain_ += smooth_ * (target - gain_);
             }

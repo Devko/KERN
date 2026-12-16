@@ -10,7 +10,7 @@ and GRAIN will reuse. Paths without a folder are relative to `kern/`.
 
 - **Files.** WAV, PCM 16 / 24 / 32-bit or 32-bit float, mono or stereo, any sample rate, from
   `KERN-DATA/Samples/` and its folders (02 §8's card layout). A sample is named by its path below `Samples/`
-  (at most 95 characters), which is what projects and presets store. RESAMPLE's takes are written to
+  (at most 255 bytes), which is what projects and presets store. RESAMPLE's takes are written to
   `Samples/Resample/` and named the same way ([22](22-resample.md)).
 - **Whole files in RAM, no streaming.** The card's random-read time is not measured [A24]; a sample read
   whole before it plays cannot stall the audio thread. The budget is the sample memory of
@@ -81,7 +81,29 @@ takes a second voice; voice stealing is as for any note.
 
 ## 3a. Samples from the panel
 
-For read-only drums, keygroups, pad edits and external WAVs see [SM32](sm32-expansions.md).
+For read-only drums, keygroups, performance controls, sample memory estimates
+and reusable multisample slots see [SM32](sm32-expansions.md).
+
+### Create an instrument on a free track
+
+On a SAMPLER track using your own WAV, open SAMPLE EDIT and choose CHOP.
+Use TRANSIENT to detect hits, or choose THRESHOLD, BEATS or EQUAL. Check the
+markers before creating a kit. **SLICE KIT** creates a second SAMPLER track in
+SLICE mode with AUTO markers. The STEP surface maps up to 64 slices starting
+at MIDI note 60. **KIT + REMIX** also creates a 16-step phrase on the new
+track. The destination and pattern select one of three variations. Each puts
+the first slice on the downbeat. Undo removes the target changes together.
+
+To play a recorded track as a pitched instrument, select the source, open
+CAPTURE and use **Txx > INST** while idle. The current start and duration
+settings apply. A completed take goes to a free SAMPLER track. A free lane
+must have its initial sound settings, empty patterns and no scene overrides.
+If no lane is available the operation is refused. A take whose destination
+changes while recording can survive as a card file without replacing a track.
+
+Expansion material is read-only. For these operations use your own recordings.
+A master resample is blocked while any track references an expansion or a
+browser audition is active. Individual track taps check the selected source.
 
 The owner did not find the path to a sample without the screen (workflow review W5, WM8). Since 2026-12-13
 the browser does it on the panel (`personalities/step/browse_samples.cpp`). SHIFT + LOAD on a track whose

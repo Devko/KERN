@@ -1005,11 +1005,14 @@ size_t project_write(const Project& p, uint8_t* buf, size_t cap) {
         if (len >= kSamplePathLen || (x.lo && !len)) return 0;
         bool shaped = false;
         for (int f=0; f<XpadShape::fields; ++f) shaped |= x.shape.get(f) != 0;
-        auto at = w.begin(shaped ? "XPS2" : "XPAD");
+        bool performance = false;
+        for (int f=0; f<KeyPerformance::fields; ++f) performance |= x.performance.get(f) != 0;
+        auto at = w.begin(performance ? "XPS3" : shaped ? "XPS2" : "XPAD");
         w.u8(x.kit); w.u8(x.track); w.u8(x.note);
         w.u8(uint8_t(x.pad.tune)); w.u8(uint8_t(x.pad.fine)); w.u8(uint8_t(x.pad.level));
         w.u8(uint8_t(x.pad.pan)); w.u8(x.pad.decay); w.u8(x.pad.flags);
-        if (shaped) for (int f=0; f<XpadShape::fields; ++f) w.u8(uint8_t(x.shape.get(f)));
+        if (shaped || performance) for (int f=0; f<XpadShape::fields; ++f) w.u8(uint8_t(x.shape.get(f)));
+        if (performance) for (int f=0; f<KeyPerformance::fields; ++f) w.u8(uint8_t(x.performance.get(f)));
         w.u8(x.lo); w.u8(uint8_t(len)); w.bytes(path, len);
         w.end(at);
     }
@@ -1292,7 +1295,7 @@ bool project_read(Project& p, const uint8_t* buf, size_t n, ProjectReadNotes* no
                 if (bad || cnt < 2) continue;
                 step_set_notes(step_at(p, pat, t, s), notes, cnt);
             }
-        } else if (std::memcmp(tag, "XPAD", 4) == 0 || std::memcmp(tag, "XPS2", 4) == 0) {
+        } else if (std::memcmp(tag, "XPAD", 4) == 0 || std::memcmp(tag, "XPS2", 4) == 0 || std::memcmp(tag, "XPS3", 4) == 0) {
             XpadEdit x{};
             x.kit = c.u8(); x.track = c.u8(); x.note = c.u8();
             SampleZone z{};
@@ -1304,10 +1307,18 @@ bool project_read(Project& p, const uint8_t* buf, size_t n, ProjectReadNotes* no
                 if (value > XpadShape::limit(f)) return false;
                 x.shape.set(f, value);
             }
+            if (tag[3]=='3') {
+                if (x.note!=128) return false;
+                for (int f=0; f<KeyPerformance::fields; ++f) {
+                    const int value=c.u8();
+                    if (value>KeyPerformance::limit(f)) return false;
+                    x.performance.set(f,value);
+                }
+            }
             x.lo = c.u8();
             const auto len = c.u8();
             if (!c.ok || x.track >= p.track_count || x.kit >= kKits || x.note > (tag[2] == 'S' ? 128 : 127) || (x.note == 128 && x.lo) ||
-                x.lo > 127 || (len > 0) != (x.lo > 0) || len >= kSamplePathLen || c.at+len != c.n) return false;
+                x.lo > 127 || (len > 0) != (x.lo > 0) || c.at+len != c.n) return false;
             const auto& map = kit_track(p, x.kit, x.track).smap;
             if (map.nzones != 1 || map.zones[0].slot >= kProjectSamples) return false;
             x.program = map.zones[0].slot;

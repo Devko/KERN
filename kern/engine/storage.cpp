@@ -1075,7 +1075,7 @@ bool Storage::poll(Engine& e) {
         ok = write_autosave(e.storage_project(), req.dirty != 0);
         if (ok) {
             dirty_ = req.dirty != 0;
-            if (!write_session() && req.flag) ok = false;   // update checkpoint also needs the session identity
+            ok = write_session();   // ordinary recovery also needs durable session metadata
         } else {
             std::fprintf(stderr, "kern-engine: autosave failed\n");
         }

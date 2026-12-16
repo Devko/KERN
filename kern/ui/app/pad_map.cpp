@@ -54,7 +54,7 @@ Mod layer_mod(Modifier l) {
 }
 
 bool resample_page(const SurfaceView& sv, Mode m) { return m == Mode::Master && sv.knob_page == 11; }
-bool drum_layout(const SurfaceView& sv, Mode m) { return m == Mode::Note && sv.note_layout == 1; }
+bool drum_layout(const SurfaceView& sv, Mode m) { return m == Mode::Note && !sv.xpm_map && sv.note_layout == 1; }
 
 // The holds and states, apart from the layers, that give pads another meaning (step_map.cpp
 // collect_mods): LAUNCH 1 / 2 held (the length of a step page), a scene button held (pads 1-8 are the
@@ -81,6 +81,7 @@ int pad_mods(const SurfaceView& sv, Mode m, Modifier layer, Mod* out, bool with_
     if (steps_held(sv)) out[n++] = Mod::HoldStep;
     if (track_held(sv)) out[n++] = Mod::HoldTrack;
     if (slot_held(sv)) out[n++] = Mod::HoldSlot;
+    if (sv.xpm_audition) out[n++] = Mod::Browse;
     if (resample_page(sv, m)) out[n++] = Mod::ResamplePage;
     if (lm == Mod::Shift) out[n++] = Mod::Shift;
     if (with_none) out[n++] = Mod::None;
@@ -88,9 +89,15 @@ int pad_mods(const SurfaceView& sv, Mode m, Modifier layer, Mod* out, bool with_
 }
 
 const step::Binding* pad_binding(const SurfaceView& sv, Mode m, Modifier layer, int pad) {
-    Mod mods[8];
+    Mod mods[int(Mod::kCount)];
     const int n = pad_mods(sv, m, layer, mods);
-    return step::lookup(P(pad), step::Trig::Press, m, mods, n);
+    const auto* b = step::lookup(P(pad), step::Trig::Press, m, mods, n);
+    // Browser auditions temporarily take over plain pads even in STEP SEQ.
+    if (sv.xpm_audition && b && (b->act == Act::BrowsePad || b->mod == Mod::None)) {
+        const Mod none = Mod::None;
+        return step::lookup(P(pad), step::Trig::Press, Mode::Note, &none, 1);
+    }
+    return b;
 }
 
 // A project's colour on the pads (menu.cpp project_hue): its first pattern with content.
@@ -413,6 +420,24 @@ void plain_cell(const Model& md, Mode m, int pad, const step::Binding& b, PadCel
         put_caps(c.sub, b.label);
         c.tone = PadTone::Field;
     };
+    if (sv.xpm_map && (a == Act::KeyPad || a == Act::StepNote)) {
+        const int row = 7 - pad / 8, col = pad % 8;
+        if (sv.xpm_map == 1) {
+            const int slot = step::program_slot(sv.xpm_page, row, col);
+            const int note = ev.xpm_notes[slot];
+            if (note >= 128) { c.act = 0; return; }
+            std::snprintf(c.name, sizeof c.name, "%c%02d", 'A' + slot / 16, slot % 16 + 1);
+            std::snprintf(c.sub, sizeof c.sub, "MIDI %d", note);
+            c.colour = int8_t(1 + 3 * ((slot / 16) % 4)); // same hue as the physical pad
+        } else {
+            const int note = 12 * (sv.note_octave + 1) + sv.root + row * 5 + col;
+            if (note >= 128) { c.act = 0; return; }
+            note_name(c.name, sizeof c.name, note);
+            std::snprintf(c.sub, sizeof c.sub, "MIDI %d", note);
+        }
+        c.tone = PadTone::Item;
+        return;
+    }
     switch (a) {
     case Act::GenPad: gen_cell(md, pad, c); break;
     case Act::MenuPad: menu_cell(md, pad, c); break;
@@ -478,7 +503,7 @@ void plain_cell(const Model& md, Mode m, int pad, const step::Binding& b, PadCel
 // The SHIFT layer's word for a pad (nothing when SHIFT does what the plain press does).
 void shift_hint(const SurfaceView& sv, Mode m, int pad, PadCell& c) {
     if (c.tone == PadTone::Empty || c.tone == PadTone::Field) return;
-    Mod mods[8];
+    Mod mods[int(Mod::kCount)];
     const int n = pad_mods(sv, m, Modifier::Shift, mods, false);
     const step::Binding* b = step::lookup(P(pad), step::Trig::Press, m, mods, n);
     if (!b || b->mod != Mod::Shift || uint8_t(b->act) == c.act) return;
@@ -586,6 +611,8 @@ uint32_t pad_layout_key(const SurfaceView& sv) {
     uint32_t k = uint32_t(m) + 1;
     if (m == Mode::Menu) k |= uint32_t(sv.menu_page + 1) << 8;
     if (resample_page(sv, m)) k |= 1u << 16;
+    if (sv.xpm_map) return k | (uint32_t(sv.xpm_map) << 22) | (uint32_t(sv.xpm_page) << 24) |
+                           (uint32_t(sv.xpm_audition) << 25);
     if (drum_layout(sv, m)) k |= 1u << 17;
     if (m == Mode::Note && sv.note_layout > 1) k |= uint32_t(sv.note_layout) << 18;   // LV39, LV40: the layout the keys have
     return k;
@@ -598,7 +625,19 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
     out.layer = layer;
     // Title and the page's one line.
     namespace mp = step::mpads;
-    if (m == Mode::Menu) {
+    if (sv.xpm_map) {
+        const bool split = m == Mode::StepSeq && !sv.xpm_audition;
+        const char* lead = split ? "STEPS + " : sv.xpm_audition ? "PREVIEW " : "NOTE ";
+        if (sv.xpm_map == 1) {
+            const char* banks = split ? (sv.xpm_page ? "E-F" : "A-B") : (sv.xpm_page ? "E-H" : "A-D");
+            std::snprintf(out.title, sizeof out.title, "%sKIT %s", lead, banks);
+            put(out.note, sv.xpm_page ? "DOWN FOR LOWER BANKS" : sv.xpm_upper ? "UP FOR UPPER BANKS"
+                                                                           : "DARK PADS ARE UNASSIGNED");
+        } else {
+            std::snprintf(out.title, sizeof out.title, "%sCHROMATIC KEYS", lead);
+            put(out.note, "ROWS IN FOURTHS. UP AND DOWN CHANGE OCTAVE");
+        }
+    } else if (m == Mode::Menu) {
         static const char* const kTitle[mp::kPages] = {"MENU \xC2\xB7 PROJECTS", "MENU", "MENU \xC2\xB7 SETTINGS",
                                                        "MENU \xC2\xB7 AKAI MPC", "MENU \xC2\xB7 SET LIST",
                                                        "MENU \xC2\xB7 FIND"};
@@ -648,6 +687,7 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
         PadCell& c = out.cell[pad];
         const step::Binding* plain = pad_binding(sv, m, Modifier::None, pad);
         if (plain) plain_cell(md, m, pad, *plain, c);
+        if (sv.xpm_map && !c.act && c.tone == PadTone::Empty) continue;
         if (layer == Modifier::None) {
             shift_hint(sv, m, pad, c);
             continue;
@@ -673,7 +713,7 @@ void build_pad_map(const Model& md, Mode m, Modifier layer, PadMap& out) {
         L = PadMap::Layer{l, {}};
         std::size_t used = 0;
         for (int pad = 0; pad < 64; ++pad) {
-            Mod mods[8];
+            Mod mods[int(Mod::kCount)];
             const int n = pad_mods(sv, m, l, mods, false);
             const step::Binding* b = step::lookup(P(pad), step::Trig::Press, m, mods, n);
             if (!b || b->mod != layer_mod(l) || !layer_applies(b->act, sv, pad)) continue;

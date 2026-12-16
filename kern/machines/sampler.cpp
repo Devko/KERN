@@ -38,6 +38,70 @@ inline float hermite(const float* d, int64_t i, float f, int64_t last, int ch, i
     return ((c3 * f + c2) * f + c1) * f + x0;
 }
 
+// A shared bank of Hann-windowed sinc kernels, built once before rendering.
+// At higher playback speeds the input cutoff tracks the output Nyquist limit.
+// The tap count stays fixed even for extreme sample-rate or pitch ratios.
+constexpr int kTaps = 16, kPhases = 64, kBanks = 24;
+struct Lowpass {
+    alignas(16) float taps[kPhases + 1][kTaps];
+};
+struct Kernels {
+    Lowpass bank[kBanks];
+    Kernels() {
+        constexpr double pi = 3.141592653589793;
+        for (int b = 0; b < kBanks; ++b) {
+            const double scale = double(b + 1) / kBanks;
+            const double cutoff = scale * (.94 + .06 * scale);
+            for (int p = 0; p <= kPhases; ++p) {
+                auto& row = bank[b].taps[p];
+                double sum = 0.;
+                for (int i = 0; i < kTaps; ++i) {
+                    const double x = pi * (i - (kTaps/2 - 1) - double(p) / kPhases);
+                    const double sinc = x == 0. ? cutoff : std::sin(x * cutoff) / x;
+                    const double w = .5 + .5 * std::cos(x * (2. / kTaps));
+                    row[i] = float(w * sinc);
+                    sum += row[i];
+                }
+                for (float& tap : row) tap *= float(1. / sum); // unity DC gain
+            }
+        }
+    }
+};
+const Kernels kernels;
+
+inline const Lowpass* lowpass(double speed) {
+    if (speed <= 1.) return nullptr;
+    return &kernels.bank[std::max(1, int(kBanks / speed + .5)) - 1];
+}
+
+inline void filtered(const float* d, int64_t k, int64_t start, int64_t end, int ch,
+                     const float* taps, float& a, float& b) {
+    const int64_t first = k - (kTaps/2 - 1);
+    a = b = 0.f;
+    if (first < start || first + kTaps > end) {
+        for (int j = 0; j < kTaps; ++j) {
+            const auto idx = std::clamp(first + j, start, end - 1) * ch;
+            a += taps[j] * d[idx];
+            if (ch == 2) b += taps[j] * d[idx + 1];
+        }
+    } else {
+        const float* x = d + first * ch;
+        // Four independent accumulators keep the dot products vectorizable without fast-math.
+        float left[4]{}, right[4]{};
+        if (ch == 2) {
+            for (int j = 0; j < kTaps; ++j) {
+                left[j & 3] += taps[j] * x[2*j];
+                right[j & 3] += taps[j] * x[2*j + 1];
+            }
+            b = (right[0] + right[1]) + (right[2] + right[3]);
+        } else {
+            for (int j = 0; j < kTaps; ++j) left[j & 3] += taps[j] * x[j];
+        }
+        a = (left[0] + left[1]) + (left[2] + left[3]);
+    }
+    if (ch != 2) b = a;
+}
+
 }  // namespace
 
 void Sampler::init(float sample_rate) {
@@ -161,6 +225,8 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain, const Sampl
     v.edge_out = !v.loop && (v.dir > 0 ? en < s->frames : st > 0);
     v.pos = v.dir > 0 ? double(st) : double(en - 1);
     const float vel = float(t.velocity) * (1.0f / 127.0f);
+    v.pitched = keys;
+    v.velocity = vel;
     v.gain = (1.0f - vel_amt_ + vel_amt_ * vel * vel) * (t.accent ? 1.25f : 1.0f) * zone_gain;
     v.in = v.edge_in ? 0.0f : 1.0f;
     v.gain *= kit_trim_;
@@ -262,9 +328,50 @@ void Sampler::audition_region(const Trig& t, uint32_t first, uint32_t end) {
     preview_first_ = preview_end_ = 0;
 }
 
+void Sampler::schedule(const Trig& t, const SampleData& parent, const KeyPerformance& kp) {
+    if (t.note >= 128) return;
+    const auto& pad = parent.kit->notes[t.note];
+    // An unmapped note must not displace a playable note of the same chord.
+    bool playable = false;
+    for (int i = 0; i < pad.count && i < 4; ++i) {
+        const auto& layer = pad.layers[i];
+        if (layer.lo <= t.velocity && t.velocity <= layer.hi && layer.gain > 0.f &&
+            layer.sample && layer.sample->data && layer.sample->frames >= 2) playable = true;
+    }
+    if (!playable) return;
+    const uint16_t frame = uint16_t(std::min(t.frame, uint32_t(kWaitMax)));
+    int i = scheduled_;
+    while (i && strikes_[i - 1].frame >= frame) --i;
+    if (i == scheduled_ || strikes_[i].frame != frame) {
+        if (scheduled_ == KERN_BLOCK_FRAMES) return; // more distinct offsets than a block
+        for (int j = scheduled_; j > i; --j) strikes_[j] = strikes_[j - 1];
+        ++scheduled_;
+    }
+    strikes_[i] = {parent.serial, t.gate_frames, frame, map_.zones[0].slot, t.note, t.velocity,
+                   kp.mode, kp.glide, t.accent, t.held};
+    active_ = true;
+}
+
+void Sampler::activate(const Strike& s) {
+    if (!table_ || rack_ || map_.nzones != 1 || map_.zones[0].slot != s.slot) return;
+    const auto* parent = table_->get(s.slot);
+    const auto serial = map_.zones[0].serial;
+    if (!parent || !parent->kit || parent->serial != s.serial || (serial && serial != s.serial)) return;
+    KeyPerformance kp{};
+    kp.mode = s.mode;
+    kp.glide = s.glide;
+    Trig t{};
+    t.note = s.note;
+    t.velocity = s.velocity;
+    t.gate_frames = s.gate;
+    t.accent = s.accent;
+    t.held = s.held;
+    trigger_kit(t, *parent->kit, &kp);
+}
+
 // The bank owns all children of a kit until the last voice releases the
 // parent slot. The audio thread only visits this note's four possible layers.
-void Sampler::trigger_kit(const Trig& t, const SampleKit& kit) {
+void Sampler::trigger_kit(const Trig& t, const SampleKit& kit, const KeyPerformance* kp) {
     if (t.note >= 128) return;
     const auto& pad = kit.notes[t.note];
     Voice hits[4];
@@ -298,6 +405,10 @@ void Sampler::trigger_kit(const Trig& t, const SampleKit& kit) {
         hits[0] = hits[pick % unsigned(n)];
         n = 1;
     }
+    if (kit.keygroup) {
+        ++note_age_;
+        for (int i = 0; i < n; ++i) hits[i].age = note_age_;
+    }
     if (hits[0].choke_group) {
         for (auto& v : v_) {
             if (!v.busy() || v.note == int(t.note) || v.choke_group != hits[0].choke_group) continue;
@@ -305,7 +416,52 @@ void Sampler::trigger_kit(const Trig& t, const SampleKit& kit) {
             else v.choking = true;
         }
     }
-    make_room(t, n);
+    if (kp && (kp->mode || kp->glide)) {
+        Voice* last = nullptr;
+        for (auto& v : v_) {
+            if (!v.pitched || !v.busy() || v.choking || v.stage == release_) continue;
+            if (!last || note_age_ - v.age < note_age_ - last->age) last = &v;
+        }
+        if (last && kp->glide) {
+            const int frames = std::max(1, int(.005f * rate_ * std::exp2(8.f * unit(kp->glide))));
+            const double start = std::clamp(last->glide_ratio * std::exp2((last->note - int(t.note)) / 12.), 1./256., 256.);
+            const double mul = std::exp(-std::log(start) / frames);
+            for (int i = 0; i < n; ++i) {
+                hits[i].glide_left = frames;
+                hits[i].glide_ratio = start;
+                hits[i].glide_mul = mul;
+            }
+        }
+        if (kp->mode) {
+            // A linked strike keeps the sounding envelope. Continue the playhead
+            // only in the same region, otherwise crossfade into the new sample.
+            const bool link = kp->mode == 2 && last && !last->pending;
+            const bool resume = link && n == 1 && last->s == hits[0].s &&
+                last->start == hits[0].start && last->end == hits[0].end;
+            if (link) {
+                for (int i = 0; i < n; ++i) {
+                    hits[i].env = last->env;
+                    hits[i].stage = last->stage;
+                }
+            }
+            for (auto& v : v_) {
+                if (!v.pitched || !v.busy() || (&v == last && resume)) continue;
+                if (v.pending) v = Voice{};
+                else v.choking = true;
+            }
+            if (resume) {
+                auto& hit = hits[0];
+                hit.pos = last->pos;
+                hit.in = last->in;
+                hit.lp_l = last->lp_l;
+                hit.lp_r = last->lp_r;
+                hit.wrapped = last->wrapped;
+                *last = hit;
+                return;
+            }
+        }
+    }
+    make_room(t, n, kp ? kp->steal : 0);
     for (int i = 0; i < n; ++i) {
         Voice& v = v_[pick_slot()];
         v = hits[i];
@@ -320,7 +476,10 @@ void Sampler::trigger(const Trig& t) {
         const SampleZone& zone = map_.zones[0];
         const SampleData* parent = table_->get(zone.slot);
         if (parent && parent->kit) {
-            if (!zone.serial || zone.serial == parent->serial) trigger_kit(t, *parent->kit);
+            if (zone.serial && zone.serial != parent->serial) return;
+            const auto* kp = parent->kit->keygroup ? performance_ : nullptr;
+            if (kp && kp->mode && t.frame) schedule(t, *parent, *kp);
+            else trigger_kit(t, *parent->kit, kp);
             return;
         }
     }
@@ -358,7 +517,7 @@ void Sampler::trigger(const Trig& t) {
     active_ = true;
 }
 
-void Sampler::make_room(const Trig& t, int voices) {
+void Sampler::make_room(const Trig& t, int voices, int steal) {
     // Retrigger the whole pad once, so simultaneous layers do not choke one another.
     for (Voice& v : v_) {
         if (v.note != int(t.note) || v.choking || !v.busy()) continue;
@@ -368,7 +527,20 @@ void Sampler::make_room(const Trig& t, int voices) {
     const int excess = budget_voices() + voices - kVoices;
     for (int i = 0; i < excess; ++i) {
         float level = 0.0f;
-        const int q = quietest_voice(level);
+        int q = -1;
+        if (steal) {
+            for (int j = 0; j < kSlots; ++j) {
+                const auto& candidate = v_[j];
+                if (!candidate.busy() || candidate.choking || !candidate.pitched) continue;
+                const auto age = note_age_ - candidate.age;
+                if (q < 0 || (steal == 1 ? age > note_age_ - v_[q].age : age < note_age_ - v_[q].age)) q = j;
+            }
+            if (q >= 0 && v_[q].pending) {
+                v_[q] = Voice{};
+                continue;
+            }
+        }
+        if (q < 0) q = quietest_voice(level);
         if (q >= 0) v_[q].choking = true;
         else for (Voice& v : v_) if (v.pending) { v = Voice{}; break; }
     }
@@ -379,6 +551,7 @@ void Sampler::note_off(Voice& v) {
 }
 
 void Sampler::release(uint8_t note) {
+    for (int i = 0; i < scheduled_; ++i) if (strikes_[i].note == note) strikes_[i].gate = 1;
     for (Voice& v : v_) {
         if (v.note != int(note) || !v.busy() || v.choking) continue;
         v.loop_once = false;
@@ -389,6 +562,7 @@ void Sampler::release(uint8_t note) {
 }
 
 void Sampler::release_all() {
+    scheduled_ = 0;
     for (Voice& v : v_) {
         if (v.pending) v = Voice{};
         else note_off(v);
@@ -398,6 +572,7 @@ void Sampler::release_all() {
 void Sampler::kill_all() {
     for (Voice& v : v_) v = Voice{};
     active_ = false;
+    scheduled_ = 0;
 }
 
 void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo, int offset) {
@@ -405,13 +580,33 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
     const float* d = s.data;
     const int ch = s.channels;
     const int64_t last = int64_t(s.frames) - 1;
-    const double step = v.ratio * double(std::exp2(tune_ * (1.0f / 12.0f)) * pitch_mod_ratio());
+    double step = v.ratio * double(std::exp2(tune_ * (1.0f / 12.0f)) * pitch_mod_ratio());
+    float gain = v.gain, send = v.send, filter = v.filter;
+    float bright = 0.f;
+    if (v.pitched && performance_) {
+        const auto& kp = *performance_;
+        auto route = [&](int dst) {
+            return std::max(kp.pressure == dst ? pressure_ : 0.f, kp.wheel == dst ? wheel_ : 0.f);
+        };
+        gain *= 1.f - unit(kp.velocity_amp) * (1.f - v.velocity);
+        gain *= 1.f + .6f * std::max(unit(kp.swell), route(2));
+        if (kp.velocity_filter && v.velocity < 1.f) {
+            const float cutoff = 18000.f * std::exp2(-8.f * unit(kp.velocity_filter) * (1.f - v.velocity));
+            filter = std::min(filter > 0.f ? filter : 1.f, 1.f - std::exp(-6.2831853f * cutoff / rate_));
+        }
+        bright = std::max(unit(kp.bright), route(1));
+        if (filter > 0.f) filter += bright * (1.f - filter);
+        send = std::max(send, std::max(unit(kp.space), route(4)));
+        const float vibrato = route(3);
+        if (vibrato) step *= 1. + .015 * vibrato * std::sin(vibrato_phase_);
+    }
     const float fade_frames = 1.0f / fade_step_;
     const float atk = v.keygroup ? v.attack_step : atk_step_;
     const float dec = v.keygroup ? v.decay_coef : dec_coef_;
     const float sus = v.keygroup ? v.sustain_level : sus_;
     const float rel = v.keygroup ? v.release_coef : rel_coef_;
     const double loop_len = double(v.lend) - double(v.lstart);
+    const Lowpass* fixed = lowpass(step);
     for (int i = 0; i < frames; i++) {
         if (v.gate >= 0) {
             if (v.gate == 0) {
@@ -444,7 +639,7 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
             v = Voice{};
             return;
         }
-        float e = v.env * v.gain * v.in * v.cut;
+        float e = v.env * gain * v.in * v.cut;
         if (v.pdec) {
             v.pad_env *= v.pad_coef;
             if (v.pad_env < kEnvFloor) {
@@ -468,20 +663,34 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
         const double fl = std::floor(v.pos);
         const int64_t k = int64_t(fl);
         const float f = float(v.pos - fl);
-        float a = hermite(d, k, f, last, ch, 0);
-        float b = ch == 2 ? hermite(d, k, f, last, ch, 1) : a;
+        const Lowpass* kernel = v.glide_left ? lowpass(step * v.glide_ratio) : fixed;
+        auto read = [&](int64_t pos, float& a, float& b) {
+            if (kernel) {
+                const auto* taps = kernel->taps[int(f * kPhases + .5f)];
+                filtered(d, pos, v.start, v.end, ch, taps, a, b);
+            } else {
+                a = hermite(d, pos, f, last, ch, 0);
+                b = ch == 2 ? hermite(d, pos, f, last, ch, 1) : a;
+            }
+        };
+        float a, b;
+        read(k, a, b);
         if (v.seam != 0) {
             const int64_t n = int64_t(loop_len);
             if (v.seam == 1 && v.wrapped && v.pos - double(v.lstart) < v.xf) {
                 // After the wrap: the audio past the loop end goes on under the loop start, out.
                 const float t = float((v.pos - double(v.lstart)) / v.xf);
-                a = a * t + hermite(d, k + n, f, last, ch, 0) * (1.0f - t);
-                if (ch == 2) b = b * t + hermite(d, k + n, f, last, ch, 1) * (1.0f - t);
+                float l2, r2;
+                read(k + n, l2, r2);
+                a = a * t + l2 * (1.f - t);
+                b = b * t + r2 * (1.f - t);
             } else if (v.seam == 2 && double(v.lend) - v.pos <= v.xf) {
                 // Before the wrap: the audio before the loop start comes in, and goes on into it.
                 const float t = 1.0f - float((double(v.lend) - v.pos) / v.xf);
-                a = a * (1.0f - t) + hermite(d, k - n, f, last, ch, 0) * t;
-                if (ch == 2) b = b * (1.0f - t) + hermite(d, k - n, f, last, ch, 1) * t;
+                float l2, r2;
+                read(k - n, l2, r2);
+                a = a * (1.f - t) + l2 * t;
+                b = b * (1.f - t) + r2 * t;
             } else if (v.seam == 3) {
                 if (v.stepped) {   // the first frame after a wrap: start from where it was
                     v.jump[0] = v.prev[0] - a;
@@ -496,20 +705,29 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
                 v.prev[1] = b;
             }
         }
-        if (v.filter > 0.f) {
-            v.lp_l += v.filter * (a - v.lp_l);
+        if (bright > 0.f) {
+            // A gentle high shelf works even when the imported keygroup has no filter.
+            v.dark_l += .22f * (a - v.dark_l);
+            a += .6f * bright * (a - v.dark_l);
+            if (ch == 2) {
+                v.dark_r += .22f * (b - v.dark_r);
+                b += .6f * bright * (b - v.dark_r);
+            }
+        }
+        if (filter > 0.f) {
+            v.lp_l += filter * (a - v.lp_l);
             a = v.lp_l;
             if (ch == 2) {
-                v.lp_r += v.filter * (b - v.lp_r);
+                v.lp_r += filter * (b - v.lp_r);
                 b = v.lp_r;
             }
         }
-        if (v.send > 0.f && send_frames_) {
+        if (send > 0.f && send_frames_) {
             if (!send_live_) {
                 std::fill_n(send_, send_frames_, 0.f);
                 send_live_ = true;
             }
-            send_[i + offset] += .5f * e * v.send * (a * v.pgl + (ch == 2 ? b : a) * v.pgr);
+            send_[i + offset] += .5f * e * send * (a * v.pgl + (ch == 2 ? b : a) * v.pgr);
         }
         if (ch == 2) {
             if (stereo) {
@@ -522,7 +740,8 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
             l[i] += e * a * v.pgl;
             if (stereo) r[i] += e * a * v.pgr;
         }
-        v.pos += double(v.dir) * step;
+        v.pos += double(v.dir) * step * v.glide_ratio;
+        if (v.glide_left) v.glide_ratio = --v.glide_left ? v.glide_ratio * v.glide_mul : 1.;
         if (v.dir > 0) {
             if (v.loop) {
                 if (v.pos >= double(v.lend) && loop_len >= 1.0) {
@@ -550,53 +769,54 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
 }
 
 void Sampler::render_add(float* out, int frames) {
-    send_live_ = false;
-    send_frames_ = frames <= int(KERN_BLOCK_FRAMES) ? frames : 0;
-    if (!active_) return;
-    bool busy = false;
-    for (Voice& v : v_) {
-        if (!v.busy()) continue;
-        int off = 0;
-        if (v.pending) {
-            if (v.wait >= frames) {
-                v.wait -= frames;
-                busy = true;
-                continue;
-            }
-            off = v.wait;
-            v.pending = false;
-            v.wait = 0;
-            v.stage = attack;
-        }
-        render_voice(v, out + off, nullptr, frames - off, false, off);
-        busy = busy || v.busy();
-    }
-    active_ = busy;
+    render(out, nullptr, frames);
 }
 
 void Sampler::render_add_stereo(float* left, float* right, int frames) {
+    render(left, right, frames);
+}
+
+void Sampler::render(float* left, float* right, int frames) {
     send_live_ = false;
     send_frames_ = frames <= int(KERN_BLOCK_FRAMES) ? frames : 0;
-    if (!active_) return;
-    bool busy = false;
-    for (Voice& v : v_) {
-        if (!v.busy()) continue;
-        int off = 0;
-        if (v.pending) {
-            if (v.wait >= frames) {
-                v.wait -= frames;
-                busy = true;
-                continue;
-            }
-            off = v.wait;
-            v.pending = false;
-            v.wait = 0;
-            v.stage = attack;
-        }
-        render_voice(v, left + off, right + off, frames - off, true, off);
-        busy = busy || v.busy();
+    if (!active_ || frames <= 0) return;
+    if (performance_ && (performance_->pressure == 3 || performance_->wheel == 3)) {
+        vibrato_phase_ += 6.2831853f * 5.2f * float(frames) / rate_;
+        if (vibrato_phase_ >= 6.2831853f) vibrato_phase_ -= 6.2831853f;
     }
-    active_ = busy;
+    int pos = 0, taken = 0;
+    while (pos < frames) {
+        if (taken < scheduled_ && strikes_[taken].frame == pos) activate(strikes_[taken++]);
+        const int stop = taken < scheduled_ ? std::min(frames, int(strikes_[taken].frame)) : frames;
+        const int span = stop - pos;
+        bool busy = false;
+        for (auto& v : v_) {
+            if (!v.busy()) continue;
+            int off = pos;
+            if (v.pending) {
+                if (v.wait >= span) {
+                    v.wait -= span;
+                    busy = true;
+                    continue;
+                }
+                off += v.wait;
+                v.pending = false;
+                v.wait = 0;
+                if (v.stage == idle) v.stage = attack;
+            }
+            render_voice(v, left + off, right ? right + off : nullptr, pos + span - off, right != nullptr, off);
+            busy = busy || v.busy();
+        }
+        active_ = busy;
+        pos = stop;
+    }
+    // A caller may render the block in smaller pieces.
+    scheduled_ -= taken;
+    for (int i = 0; i < scheduled_; ++i) {
+        strikes_[i] = strikes_[i + taken];
+        strikes_[i].frame -= frames;
+    }
+    if (scheduled_) active_ = true;
 }
 
 int Sampler::budget_voices() const {
@@ -606,6 +826,7 @@ int Sampler::budget_voices() const {
 }
 
 bool Sampler::would_add_voice(uint8_t note) const {
+    if (performance_ && performance_->mode && budget_voices()) return false;
     for (const Voice& v : v_)
         if (!v.pending && v.note == int(note) && v.busy() && !v.choking) return false;   // replaces itself
     return budget_voices() < kVoices;
@@ -633,6 +854,7 @@ void Sampler::choke(int slot) {
 }
 
 void Sampler::add_use(SampleUse& use) const {
+    for (int i = 0; i < scheduled_; ++i) use.set(strikes_[i].slot);
     for (const Voice& v : v_)
         if (v.busy() && v.s != nullptr) use.set(v.slot);
 }

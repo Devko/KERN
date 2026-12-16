@@ -3,7 +3,7 @@
 // middle and the insert chain's PAN places it. Three modes (MODE): ONE plays zone 1 pitched from
 // its root, SLICE plays slice (note - 60) of zone 1 at its own pitch, MULTI the zone whose keys and
 // velocities hold the note. Four ways to play (PLAY): ONE SHOT to the end, GATE until the note's
-// length, LOOP until the note ends, REVERSE. 4-point Hermite read, an amp envelope (ADSR) and 2 ms
+// length, LOOP until the note ends, REVERSE. Hermite at or below unity, band-limited reads above, ADSR and 2 ms
 // fades where a voice starts or ends inside the audio, or is cut.
 //
 // TrackParams bytes (the SOUND and FILTER banks, core/params.cpp kSampler):
@@ -39,6 +39,9 @@ public:
     static constexpr float kDeclickMs = 1.0f;    // a seam with no audio either side: the step decays
 
     void init(float sample_rate) override;
+    void key_performance(const KeyPerformance* p) { performance_ = p; }
+    const KeyPerformance* key_performance() const { return performance_; }
+    void key_controls(float pressure, float wheel) { pressure_ = pressure; wheel_ = wheel; }
     void kit_shapes(const XpadShape* shapes) { shapes_ = shapes; }
     const float* kit_send() const { return send_live_ ? send_ : nullptr; }
     void kit_swaps(const KitSwap* swaps) { kit_swaps_ = swaps; }
@@ -108,6 +111,12 @@ private:
         bool keygroup = false;
         float attack_step = 1.f, decay_coef = 0.f, sustain_level = 1.f, release_coef = 0.f;
         float send = 0.f, filter = 0.f, lp_l = 0.f, lp_r = 0.f;
+        float dark_l = 0.f, dark_r = 0.f;
+        bool pitched = false;
+        uint32_t age = 0;
+        int glide_left = 0;
+        float velocity = 1.f;
+        double glide_ratio = 1., glide_mul = 1.;
         float gain = 1.0f;
         Stage stage = idle;
         float env = 0.0f;
@@ -124,12 +133,28 @@ private:
 
     uint32_t preview_first_ = 0, preview_end_ = 0;
     bool setup(Voice& v, const Trig& t, int zone, float zone_gain, const SampleKitLayer* layer = nullptr, bool keys = false);
-    void trigger_kit(const Trig& t, const SampleKit& kit);
-    void make_room(const Trig& t, int voices);
+    // Mono priority resolves a simultaneous chord to one key. Trig.frame is
+    // inside this block, so even one strike per frame fits without taking voices.
+    struct Strike {
+        uint32_t serial, gate;
+        uint16_t frame;
+        uint8_t slot, note, velocity, mode, glide;
+        bool accent : 1, held : 1;
+    };
+    Strike strikes_[KERN_BLOCK_FRAMES];
+    int scheduled_ = 0;
+    void schedule(const Trig& t, const SampleData& parent, const KeyPerformance& kp);
+    void activate(const Strike& strike);
+    void trigger_kit(const Trig& t, const SampleKit& kit, const KeyPerformance* kp);
+    void render(float* l, float* r, int frames);
+    void make_room(const Trig& t, int voices, int steal = 0);
     void note_off(Voice& v);
     void render_voice(Voice& v, float* l, float* r, int frames, bool stereo, int offset);
     int pick_slot(int avoid = -1);   // avoid: a slot just taken this trigger, never picked again
 
+    const KeyPerformance* performance_ = nullptr;
+    float pressure_ = 0.f, wheel_ = 0.f, vibrato_phase_ = 0.f;
+    uint32_t note_age_ = 0;
     const XpadShape* shapes_ = nullptr;
     float send_[KERN_BLOCK_FRAMES]{};
     bool send_live_ = false;

@@ -169,7 +169,11 @@ void StepMap::render(SurfaceOut& out, SurfaceView& sv, uint64_t now) {
     std::memcpy(sv.pad_hits, pt_hits_, sizeof sv.pad_hits);   // PAD TEST (WM9, settings_page.cpp)
     sv.pad_hit_seq = pt_seq_;
     sv.browse_samples = uint8_t(samples_level());   // the browser's SAMPLES level (WM8, browse_samples.cpp)
-    sv.sample_cursor = int16_t(samples_level() ? smp_cursor_ : -1);
+    sv.sample_cursor = int16_t(samples_level() && !view_.xp_filter ? smp_cursor_ : -1);
+    sv.xp_turn = xp_turn_;
+    sv.xp_push = xp_push_;
+    sv.xp_wheel_gen = xp_wheel_gen_;
+    sv.xp_wheel_track = xp_wheel_track_;
     {
         const bool armed = del_armed_live(now);
         sv.del_armed = uint8_t(armed ? del_armed_ : 0);
@@ -200,7 +204,12 @@ void StepMap::render(SurfaceOut& out, SurfaceView& sv, uint64_t now) {
     sv.saver_kind = saver_kind_;
     sv.last_control = last_control_;
     sv.press_seq = press_seq_;
-    sv.note_layout = uint8_t(note_layout_);   // LV31
+    sv.note_layout = uint8_t(note_layout_);   // Q8 preference survives temporary overrides
+    sv.xpm_audition = xpm_preview();
+    const bool key_pads = sv.xpm_audition || peek_ == Mode::Note || peek_ == Mode::StepSeq;
+    sv.xpm_map = key_pads && key_layout() == kLayKeys ? uint8_t(xpm_kind()) : 0;
+    sv.xpm_page = sv.xpm_map == 1 ? uint8_t(xpm_page_) : 0;
+    sv.xpm_upper = sv.xpm_map == 1 && xpm_upper();
     sv.held_slot = uint8_t(held_slot_ < 0 ? 255 : held_slot_);   // SQ7
     sv.note_page_bars = note_page_ && bars_page_ ? 1 : 0;       // WM14
     sv.rec_erase_held = 0;
@@ -272,6 +281,13 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
         const Scale& sc = kScales[scale_];
         const int t = selected_;
         const Rgb8 hue = track_hue(v, t);
+        if (slice_keys()) {
+            const int slice = rfb * 8 + col;
+            px[pad] = slice >= v.sample_slices ? Rgb{} :
+                      pads_[pad].active ? pad_light(mix(hue, kWhite, .55f), kFull) :
+                      pad_light(hue, col % 4 == 0 ? kFull : .55f);
+            return;
+        }
         if (xpm_kind() == 1) {
             const int slot = xpm_pad(rfb, col);
             const Rgb8 bank = palette::kTrack[1 + 3 * ((slot / 16) % 4)];

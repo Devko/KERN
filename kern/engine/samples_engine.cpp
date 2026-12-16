@@ -65,6 +65,38 @@ void Engine::sample_poll() {
         q.flag = 0;
         aud_end_due_ = !to_samples.push(q);   // full: again next block
     }
+    // The storage side must never inspect the live project. A snapshot only
+    // acknowledges acquisitions after the corresponding replies are consumed.
+    // Keep every named slot (including undo candidates), not just sounding zones.
+    auto& store = bank_->samples();
+    if (store.retention_requested() && !storage_busy_ && !sample_busy_ && !kit_busy_ &&
+        pl_state_ != 1 && rs_phase_ != 3 && aud_state_ != 1 && !(hear_.track >= 0 && !hear_.serial)) {
+        SampleUse keep{};
+        auto include = [&](const Project& p) {
+            for (int i = 0; i < kProjectSamples; ++i)
+                if (p.sample_serial[i]) keep.set(p.sample_slot[i]);
+        };
+        include(*live_);
+        if (alt_ || pq_state_ >= 2) include(*storage_);
+        if (pl_state_ == 2 || (pl_state_ == 4 && sl_alt_)) include(*preload_);
+        if (hear_.track >= 0 && hear_.serial) keep.set(hear_.slot);
+        if (pending_sound_.ready)
+            for (int z = 0; z < pending_sound_.result.n && z < kSampleZones; ++z)
+                keep.set(pending_sound_.result.z[z].slot);
+        store.publish_retained(keep);
+    }
+}
+
+void Engine::sample_target_set(int t) {
+    const auto& tr = live_->tracks[t];
+    sample_target_ = {sample_project_, t, live_->kit_live, int(tr.machine), tr.smap};
+}
+
+bool Engine::sample_target_matches(const SampleTarget& target, int t) const {
+    if (target.project != sample_project_ || target.kit != live_->kit_live ||
+        target.track != t || t < 0 || t >= live_->track_count) return false;
+    const auto& tr = live_->tracks[t];
+    return target.machine == int(tr.machine) && !std::memcmp(&target.map, &tr.smap, sizeof target.map);
 }
 
 void Engine::sample_command(const Command& c) {
@@ -73,7 +105,7 @@ void Engine::sample_command(const Command& c) {
         case Cmd::SampleBrowse: {
             StorageRequest r{};
             r.op = StorageOp::SampleScan;
-            r.flag = uint8_t(c.a >= 0 && c.a <= 12 ? c.a : 0);
+            r.flag = uint8_t(c.a >= 0 && c.a <= 13 ? c.a : 0);
             r.index = c.param;
             r.gen = uint32_t(c.b);
             if (!to_samples.push(r)) toast("Storage busy, try again");
@@ -115,6 +147,7 @@ void Engine::sample_command(const Command& c) {
                 toast("Storage busy, try again");
                 return;
             }
+            sample_target_set(t);
             if (slist_->filter && playing_ && c.step == 1 && c.a < 0) {
                 pending_sound_.waiting = true;
                 pending_sound_.cancelled = false;
@@ -237,7 +270,13 @@ void Engine::sample_command(const Command& c) {
 
 void Engine::sample_result(const SampleResult& r) {
     if (r.audition == 7 || r.audition == 8) { xp_kit_result(r); return; }
-    if (r.audition == 6 || (r.audition == 0 && r.zone == 126)) { xp_result(r); return; }
+    if (r.audition == 6) { xp_result(r); return; }
+    if (r.audition == 0 && r.zone == 126) {
+        xp_result(r);
+        bank_->samples().preview_release_deferred();
+        preset_samples_send();
+        return;
+    }
     if (r.audition == 4 || r.audition == 5) {   // WG1: a file deleted (4) or renamed (5)
         sample_file_busy_ = false;
         if (r.ok) toast(r.audition == 4 ? "%.24s moved to Trash" : "Renamed to %.24s", r.what);
@@ -251,6 +290,7 @@ void Engine::sample_result(const SampleResult& r) {
         return;
     }
     if (r.audition == 3) {   // a SAMPLE EDIT's answer (sample_edit.cpp)
+        bank_->samples().preview_release_deferred();
         sample_edit_result(r);
         return;
     }
@@ -270,10 +310,14 @@ void Engine::sample_result(const SampleResult& r) {
     sample_busy_ = false;
     bank_->samples().preview_release_deferred(); // the storage job finished before publishing this answer
     auto& q = pending_sound_;
-    if (q.waiting && !r.preset) {
+    if (!r.preset && !sample_target_matches(sample_target_, r.track)) {
+        q.waiting = false;
+        toast("Sample target changed");
+    } else if (q.waiting && !r.preset) {
         q.waiting = false;
         if (!q.cancelled && q.track == live_->selected && q.kit == live_->kit_live) {
             if (playing_ && r.ok) {
+                q.target = sample_target_;
                 q.result = r;
                 q.due = (std::floor(song_ticks_ / bar_ticks()) + 1.) * bar_ticks();
                 q.ready = true;
@@ -420,6 +464,7 @@ bool Engine::preset_samples(int t, const Preset& pr, bool factory) {
     preset_capture_samples(p, t, have);
     if (std::strcmp(have.sample, want) == 0) return false;   // the track plays them already
     psample_track_ = int8_t(t);
+    psample_kit_ = p.kit_live;
     psample_factory_ = factory;
     std::snprintf(psample_, sizeof psample_, "%s", want);
     preset_samples_send();
@@ -431,7 +476,8 @@ void Engine::preset_samples_send() {
     const int t = psample_track_;
     psample_track_ = -1;
     const Project& p = *live_;
-    if (!plays_samples(p, t) || (psample_factory_ && p.tracks[t].smap.nzones > 0)) return;   // filled meanwhile
+    if (p.kit_live != psample_kit_ || !plays_samples(p, t) || (psample_factory_ && p.tracks[t].smap.nzones > 0))
+        return;   // changed kit, machine or filled meanwhile
     StorageRequest r{};
     r.op = StorageOp::SampleAssignPath;
     r.gen = preset_sample_token_;
@@ -441,6 +487,7 @@ void Engine::preset_samples_send() {
         toast("Storage busy: the preset's samples did not load");
         return;
     }
+    sample_target_set(t);
     sample_busy_ = true;
 }
 
@@ -449,6 +496,10 @@ void Engine::sample_result_assign(const SampleResult& r) {
     Project& p = *live_;
     const bool audition = r.preset && audition_wait_ == int(r.track);   // SN14b: the preset's file is in: play it
     if (audition) audition_wait_ = -1;
+    if (r.preset && !sample_target_matches(sample_target_, r.track)) {
+        toast("Sample target changed");
+        return;
+    }
     if (!r.ok) {
         if (r.err == 255) toast("List changed, try again");
         else toast("%.24s: %s", r.what, sample_load_text(SampleLoad(r.err)));
@@ -481,14 +532,18 @@ int Engine::sample_place(const SampleResult& r) {
     const bool rack = MachineId(p.tracks[t].machine) == MachineId::Rack;
     // A rack keeps its other pads when one file comes in (the first free pad); a folder is a whole kit.
     SampleMap m = (r.zone < 0 && !(rack && r.n == 1)) ? SampleMap{} : p.tracks[t].smap;
+    if (!r.n || r.n > kSampleZones) return 0;
+    const char* paths[kSampleZones];
+    uint8_t indices[kSampleZones];
+    for (int i = 0; i < r.n; ++i) paths[i] = r.z[i].path;
+    if (!project_samples_add(p, paths, r.n, indices)) {
+        toast("%d samples in this project: no room", kProjectSamples);
+        return 0;
+    }
     int placed = 0;
-    for (int i = 0; i < r.n && i < kSampleZones; i++) {
+    for (int i = 0; i < r.n; i++) {
         const SampleResultZone& z = r.z[i];
-        const int idx = project_sample_add(p, z.path);
-        if (idx < 0) {
-            toast("%d samples in this project: no room", kProjectSamples);
-            break;
-        }
+        const int idx = indices[i];
         p.sample_slot[idx] = z.slot;
         p.sample_serial[idx] = z.serial;
         SampleZone zone{uint8_t(idx), z.root, z.key_lo, z.key_hi, z.vel_lo, z.vel_hi, 0, {}};
@@ -609,6 +664,11 @@ void Engine::build_view_samples(EngineView& v) {
     v.xp_scanning = L.scanning;
     v.xp_page = L.page;
     v.xp_total = L.total;
+    v.xp_progress = L.load_percent;
+    v.xp_cached = L.cached;
+    v.xp_estimate_entry = L.estimate_entry;
+    v.xp_estimate_bytes = L.estimate_bytes;
+    v.xp_free_bytes = L.free_bytes;
     std::memcpy(v.sample_query, L.query, sizeof v.sample_query);
     std::memcpy(v.sample_pack, L.pack, sizeof v.sample_pack);
     v.sample_pack_index = L.pack_index;

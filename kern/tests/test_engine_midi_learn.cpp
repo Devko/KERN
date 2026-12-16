@@ -241,8 +241,12 @@ void test_wheel_sustain_pressure() {
     CHECK(e->pressure().ext(0) == 0.f);
     e->command(in(0xD3, 64, 0));                       // channel pressure, any channel in SELECTED
     CHECK(e->pressure().ext(0) > 0.3f);
+    CHECK(e->pressure().aftertouch(0) > .3f && e->pressure().wheel(0) == 0.f);
+    e->command(in(0xB0, 1, 127));
+    CHECK(e->pressure().wheel(0) > .9f && e->pressure().aftertouch(0) < .6f);
     e->command(settings::command(settings::kMidiIn, midi_in::kOff));   // a mode change lets go
     CHECK(e->pressure().ext(0) == 0.f);
+    CHECK(e->pressure().wheel(0) == 0.f && e->pressure().aftertouch(0) == 0.f);
     e->command(settings::command(settings::kMidiIn, midi_in::kSelected));
     drain(0);
     // Sustain: the off waits for the pedal.

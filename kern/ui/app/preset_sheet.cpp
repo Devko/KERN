@@ -212,7 +212,7 @@ public:
             drag_list_ = -1;
             for (ListScroll& l : scroll_) l.dragging = false;
         }
-        xp_tab_ = mach == int(MachineId::Sampler);
+        xp_tab_ = mach == int(MachineId::Sampler) || mach == int(MachineId::Rack);
         xp_.update(f, op && xp_tab_ && track_ == ev.selected_track, track_);
         if (!op) leave_level(f, false);   // closed (KEEP, CANCEL, a mode button): an audition stops
         was_open_ = op;
@@ -1133,7 +1133,8 @@ private:
             if (sw_down_ == i) g.hand(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 1.f, -U * .5f, 2 * U, hex(T.light));
             char sub[40];
             if (i == 0) std::snprintf(sub, sizeof sub, "%d OF THIS MACHINE", psheet::count(ev));
-            else if (i == 2) std::snprintf(sub, sizeof sub, "DRUMS / KEYS / WAV");
+            else if (i == 2) std::snprintf(sub, sizeof sub, "%s",
+                ev.tracks[track_].machine == uint8_t(MachineId::Rack) ? "WAV TO PAD" : "DRUMS / KEYS / WAV");
             else if (const int miss = mbrowse::missing_count(ev, track_)) std::snprintf(sub, sizeof sub, "%d ZONES  \xC2\xB7  %d MISSING", nzones_, miss);
             else if (one_file()) std::snprintf(sub, sizeof sub, "%s", nzones_ ? "ONE FILE" : "NO FILE: SILENT");
             else std::snprintf(sub, sizeof sub, nzones_ ? "%d ZONES" : "NO ZONES: SILENT", nzones_);

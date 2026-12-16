@@ -95,6 +95,35 @@ struct Outside {
     }
 };
 
+// The surface can submit a clock and a panel command in one audio block.
+void test_follow_same_block() {
+    auto* e = make_engine();
+    e->command(cmd(Cmd::MidiClockMode, 0, 0, 0, kClockFollow));
+    auto midi = [&](int status, int stamp) {
+        e->command(cmd(Cmd::MidiClockIn, 0, 0, 0, status, stamp));
+    };
+    midi(0xF8, 1000000); // first callback, frame zero
+    const auto bpm = e->project().bpm;
+    e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 91.f));
+    e->command(cmd(Cmd::Play));
+    CHECK(!e->playing() && e->project().bpm == bpm);
+    run_blocks(*e, 14);
+    midi(0xFA, 1020800);
+    midi(0xF8, 1020833);
+    CHECK(e->playing());
+    e->command(cmd(Cmd::Stop));
+    CHECK(e->playing());
+    midi(0xFC, 1021000);
+    CHECK(!e->playing());
+    midi(0xFB, 1021100);
+    midi(0xF8, 1041666);
+    CHECK(e->playing());
+    run_blocks(*e, 345); // after half a second without F8 the panel can stop again
+    e->command(cmd(Cmd::Stop));
+    CHECK(!e->playing());
+    delete e;
+}
+
 void test_follow() {
     Engine* e = make_engine();
     e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 100.0f));
@@ -251,6 +280,7 @@ void test_session_keeps_the_mode() {
 
 int main() {
     test_send();
+    test_follow_same_block();
     test_follow();
     test_follow_phase();
     test_follow_spp();

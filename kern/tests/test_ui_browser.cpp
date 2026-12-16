@@ -478,6 +478,7 @@ int main() {
         xp(1, 1.5f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 0 && c.b == 24);
         v.xpm_preview = 1;
+        v.xp_preview_row = 1;
         f.now += .5;
         sheet->update(f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpKeep);
@@ -499,6 +500,11 @@ int main() {
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 9 && c.param == 0);
         xp(9, 7.5f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.a == -1 && c.param == 0 && c.b == 24);
+        xp(9.4f,1.5f); // SIZE queries storage without a preview.
+        xp(2,1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type==Cmd::SampleBrowse && c.a==13 && c.param==0);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        xp(9.4f,1.5f);
         xp(2.4f, .5f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 5);
         v.xp_filter = 5;
@@ -536,6 +542,9 @@ int main() {
         touch.move(f, 1, th::W * .45f, field_y);
         touch.up(f, 1, th::W * .45f, field_y);
         UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpShape && c.step == 0 && c.a == 128 && c.b == 64);
+        xp(5, 6.5f); // performance
+        xp(4.7f, 3.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpPerformance && c.step == 4 && c.a == 128 && c.b == 1);
         xp(9, .5f);
         xp(9, 5.5f);  // user kits
         xp(1.9f, 1.5f);  // slot 2
@@ -581,6 +590,35 @@ int main() {
         xp(3.5f, 7.5f);
         xp(1, 1.5f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 6);
+        m.sv.xp_wheel_gen = v.sample_gen;
+        v.xpm_preview = 1;
+        v.xp_preview_row = 7; // hearing row 6, moving to row 7 (zero-based)
+        v.playing = 1;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpKeep);
+        ++m.sv.xp_turn;
+        sheet->update(f);
+        UCHECK(!shm.ui_to_engine.pop(c)); // silent scroll
+        xp(9, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c)); // cannot assign over another preview
+        ++m.sv.xp_push;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 7);
+        v.xp_preview_row = 8;
+        xp(9, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.step == 1 && c.param == 7);
+        v.xpm_preview = 0;
+        v.xp_preview_row = 0;
+        v.playing = 0;
+        ++m.sv.xp_push;
+        --m.sv.xp_turn;
+        sheet->update(f);   // push coalesced with movement can only audition
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 6);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        ++m.sv.xp_push;
+        --m.sv.xp_wheel_gen;
+        sheet->update(f);
+        UCHECK(!shm.ui_to_engine.pop(c));
         touch.down(f, &root, 1, th::W*.9f, y+(th::kMainH-T.psh_title_h)*7.5f/8);
         ++v.sample_gen;
         sheet->update(f);
@@ -602,6 +640,134 @@ int main() {
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 0);
         xp(9.5f, .5f);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpCancel);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 3);
+
+        // Jog scrolls silently. Push acts like a tap, including across a storage page.
+        const auto open_expansions = [&] {
+            tap(T.brw_mach_w + (th::W - T.brw_mach_w - T.psh_act_w) * .83f, y + T.brw_tab_h + T.brw_view_h * .5f);
+        };
+        v.xp_filter = 0;
+        sheet->update(f);
+        open_expansions();
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 4);
+        v.xp_filter = 4;
+        v.xp_total = 258;
+        v.sample_count = kSampleListMax;
+        for (int i = 0; i < kSampleListMax; ++i) {
+            std::snprintf(v.sample[i].name, sizeof v.sample[i].name, "Kit%d.xpm", i);
+            v.sample[i].flags = kSampleEntryKit;
+        }
+        ++v.sample_gen;
+        m.sv.xp_wheel_gen = v.sample_gen;
+        m.sv.xp_turn += 9;
+        sheet->update(f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        ++m.sv.xp_push;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 9);
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 4);
+        m.sv.xp_turn += 125;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.param == 1);
+        m.sv.xp_turn += 8;
+        ++m.sv.xp_push;
+        sheet->update(f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        v.xp_page = 1;
+        ++v.sample_gen;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 9 && c.b == int(v.sample_gen));
+        m.sv.xp_wheel_gen = v.sample_gen;
+        --m.sv.xp_turn;
+        sheet->update(f);
+        xp(9, 7.5f);  // moving off the preview disables assignment
+        UCHECK(!shm.ui_to_engine.pop(c));
+        xp(7, 2.5f);
+        ++m.sv.xp_push;
+        sheet->update(f);
+        xp(9, 7.5f);  // exit search, no deferred selection
+        UCHECK(!shm.ui_to_engine.pop(c));
+
+        const float row_h = (th::kMainH - T.psh_title_h) / 8;
+        const auto swipe = [&](float from, float to, double elapsed) {
+            touch.down(f, &root, 1, th::W*.2f, y + from * row_h);
+            f.now += elapsed;
+            touch.move(f, 1, th::W*.2f, y + to * row_h);
+            touch.up(f, 1, th::W*.2f, y + to * row_h);
+            sheet->update(f);
+        };
+        swipe(6.5f, 2.5f, .08);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 36);
+        swipe(1.5f, 3.5f, .8);
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 34);
+        // The range slider requests only its final destination, including a short final page.
+        const float bar_y = y + row_h * 7.5f;
+        touch.down(f, &root, 1, th::W*.2f, bar_y);
+        touch.move(f, 1, th::W*.1f, bar_y);
+        touch.move(f, 1, th::W*.32f, bar_y);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        touch.up(f, 1, th::W*.32f, bar_y);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.param == 2);
+        v.xp_page = 2;
+        v.sample_count = 2;
+        ++v.sample_gen;
+        sheet->update(f);
+        m.sv.xp_wheel_gen = v.sample_gen;
+        m.sv.xp_turn += 8;
+        ++m.sv.xp_push;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 1);
+        m.sv.xp_turn -= 2;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.param == 1);
+        v.xp_page = 1;
+        v.sample_count = kSampleListMax;
+        ++v.sample_gen;
+        sheet->update(f);
+        xp(1, 6.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpHear && c.a == 127);
+        swipe(6.5f, 2.5f, .08);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.param == 2);
+        v.xp_page = 2;
+        v.sample_count = 2;
+        ++v.sample_gen;
+        sheet->update(f);
+        swipe(4.5f, 6.5f, .8);  // empty area below the two results
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.param == 1);
+        v.xp_page = 1;
+        v.sample_count = kSampleListMax;
+        ++v.sample_gen;
+        sheet->update(f);
+        xp(9.5f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpCancel);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 3);
+
+        // Rack opens straight on WAVs. Selecting never assigns until a pad is chosen.
+        v.tracks[0].machine = uint8_t(MachineId::Rack);
+        v.xp_page = v.xp_filter = v.xpm_drum = v.xpm_kind = 0;
+        sheet->update(f);
+        open_expansions();
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 6);
+        v.xp_filter = 6;
+        v.xp_total = v.sample_count = 1;
+        entry(v, 0, "USB/Test/Expansions/Pack/Hit.wav", false);
+        v.sample[0].flags = kSampleEntryReadOnly;
+        ++v.sample_gen;
+        m.sv.xp_wheel_gen = v.sample_gen;
+        ++m.sv.xp_push;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAudition && c.a == 1 && c.param == 0);
+        xp(9, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        xp(9.75f, 5.5f);
+        xp(9, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.a == 15 && c.param == 0 && c.step == 0);
+        xp(9.5f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAudition && c.a == 0);
         UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 3);
     }
     return uitest_result("test_ui_browser");

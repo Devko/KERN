@@ -106,7 +106,7 @@ bool theme_parse(const char* text, Theme& t, ThemeLog* log = nullptr);
 // theme_defaults() + the file. False (and `t` = defaults) if the file cannot be read; false too when
 // a line is bad (the rest still applies). A line `base = other.theme` (path relative to this
 // file's folder) applies that file first, so a theme can be written as the keys that differ from
-// another (classic.theme and stage.theme on graphite.theme).
+// another (classic.theme and stage.theme on graphite-light.theme).
 bool theme_load_file(const char* path, Theme& t, ThemeLog* log = nullptr);
 // Writes every token with its value and doc as a .theme file (the format default.theme uses).
 void theme_write(const Theme& t, std::FILE* out);

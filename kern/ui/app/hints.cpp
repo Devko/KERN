@@ -241,7 +241,7 @@ bool active(Held h, const Ctx& c) {
     case Held::Note: return sv.knob_page == 3 && !latched;
     case Held::Scene: return sv.held_scene == 0 || sv.held_scene == 1;
     case Held::StepTrig: return c.held_step >= 0 && sv.knob_page == 6;
-    case Held::StepDrums: return c.held_step >= 0 && sv.note_layout == 1;
+    case Held::StepDrums: return c.held_step >= 0 && !sv.xpm_map && sv.note_layout == 1;
     case Held::Step: return c.held_step >= 0;
     case Held::Track: return sv.held_track != 255;
     case Held::SlotEmpty: return c.ev.version >= 34 && c.ev.chain_len <= sv.held_slot && sv.held_slot < kChainLen;   // 255: none
@@ -446,6 +446,14 @@ ModeLine mode_line(const SurfaceView& sv) {
     // MENU's SETTINGS page (SurfaceView v36 menu_page 2): row 2 holds the sections (23 §4).
     if (sv.peek == Mode::Menu && sv.menu_page == 2) std::snprintf(l.pads, sizeof l.pads, "%s", "SETTINGS");
     if (sv.peek == Mode::Menu && sv.menu_page == 5) std::snprintf(l.pads, sizeof l.pads, "%s", "FIND");   // WM6
+    if (sv.xpm_map) {
+        const bool steps = sv.peek == Mode::StepSeq && !sv.xpm_audition;
+        const char* pads = sv.xpm_map == 1 ? (steps ? (sv.xpm_page ? "KIT E-F" : "KIT A-B")
+                                                  : (sv.xpm_page ? "KIT E-H" : "KIT A-D"))
+                                           : "CHROMATIC KEYS";
+        std::snprintf(l.pads, sizeof l.pads, "%s%s", steps ? "STEPS + " : "", pads);
+        return l;
+    }
     // LV31: NOTE's drum layout (SurfaceView v27 note_layout 1): a column per track of the bank, rows
     // = velocity.
     if (sv.peek == Mode::Note && sv.note_layout == 1) std::snprintf(l.pads, sizeof l.pads, "%s", "TRACKS \xC3\x97 VELOCITY");

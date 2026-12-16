@@ -112,6 +112,63 @@ void take_path(char* out, size_t n, const char* dir, const char* name) {
     std::snprintf(out, n, "%s/Samples/Resample/%s", dir, name);
 }
 
+void test_direct_instrument() {
+    char dir[] = "/tmp/kern-rs-inst-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    Storage st;
+    st.init(dir);
+    Engine* e = make_engine(false);
+    static EngineView v;
+    auto* p = new Project;
+    project_init(*p);
+    p->tracks[3].machine = uint8_t(MachineId::Sampler);
+    p->tracks[3].smap.nzones = 1;
+    std::strcpy(p->sample_path[0], "USB/Test/Expansions/Pack/Hit.wav");
+    track_set_name(p->tracks[1], "KEEP");
+    e->set_project(*p);
+    delete p;
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleStart, kResampleNow));
+    e->command(cmd(Cmd::ResampleSet, 0, 0, kResampleLength, 0));
+    e->command(cmd(Cmd::Resample, 3, 0, kResampleInstrument, 1));
+    e->build_view(v);
+    CHECK(v.rs_state == 0);
+    e->command(cmd(Cmd::Resample, 0, 0, 0, 1));   // master also contains the expansion
+    e->build_view(v);
+    CHECK(v.rs_state == 0);
+    e->command(cmd(Cmd::Resample, 0, 0, kResampleInstrument, 1));
+    e->command(cmd(Cmd::NoteOn, 0, 0, 0, 60, 110));
+    play(*e, st, 50, nullptr);
+    e->build_view(v);
+    CHECK(v.rs_state == 2 && v.rs_track == 2 && v.rs_take_source == kResampleTrack0);
+    e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+    settle(*e, st, v);
+    const auto& dst = e->project().tracks[2];
+    CHECK(v.selected_track == 2 && dst.machine == uint8_t(MachineId::Sampler) && dst.smap.nzones == 1);
+    CHECK(dst.params[2] < .34f && dst.smap.zones[0].root == 60);
+    e->command(cmd(Cmd::Undo));
+    CHECK(!dst.smap.nzones && dst.machine == uint8_t(MachineId::Hat));
+
+    // Reusing an empty lane while the take runs must leave our edits intact.
+    e->command(cmd(Cmd::Resample, 0, 0, kResampleInstrument, 1));
+    play(*e, st, 30, nullptr);
+    e->command(cmd(Cmd::SetParam, 2, 0, 0, 0, 0, .35f));
+    const auto changed = dst.params[0];
+    e->command(cmd(Cmd::Resample, 2, 0, 0, 1));
+    settle(*e, st, v);
+    CHECK(!dst.smap.nzones && dst.params[0] == changed && dst.machine == uint8_t(MachineId::Hat));
+
+    // Even otherwise empty tracks are reserved by user names.
+    p = new Project;
+    project_init(*p);
+    for (int t = 1; t < p->track_count; ++t) track_set_name(p->tracks[t], "KEEP");
+    e->set_project(*p);
+    delete p;
+    e->command(cmd(Cmd::Resample, 0, 0, kResampleInstrument, 1));
+    e->build_view(v);
+    CHECK(!v.rs_state && std::strstr(v.toast, "No empty track"));
+    delete e;
+}
+
 void test_take_view_and_grid_stop() {
     char dir[] = "/tmp/kern-rs-view-XXXXXX";
     CHECK(mkdtemp(dir) != nullptr);
@@ -528,6 +585,7 @@ void test_input_monitor() {
 }  // namespace
 
 int main() {
+    test_direct_instrument();
     test_take_view_and_grid_stop();
     test_destination();
     test_master_bar();

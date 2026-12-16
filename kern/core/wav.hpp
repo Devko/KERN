@@ -29,6 +29,11 @@ struct WavInfo {
 // chunk cut short (a cut file plays what it has, rounded down to whole frames).
 bool wav_parse(const uint8_t* buf, size_t n, WavInfo& out);
 
+// Same parser for seekable inputs. Read only the headers and bounded metadata,
+// including chunks after the audio data. The reader must supply exactly count bytes.
+using WavReader = bool (*)(const void* context, size_t offset, uint8_t* dst, size_t count);
+bool wav_parse_reader(WavReader read, const void* context, size_t n, WavInfo& out);
+
 // The data as float, interleaved by channel, info.frames * info.channels values into `out`.
 void wav_decode(const uint8_t* buf, const WavInfo& info, float* out);
 

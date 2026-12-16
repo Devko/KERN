@@ -45,6 +45,8 @@ void Engine::fx_return_heard(int k, mach::FxSlot& s) const {
     if (perf_->plan().delay_freeze) {
         if (type == mach::FxType::space) {
             s.p[5] = 127;   // SPACE's own FREEZE
+        } else if (mach::fx_has_hold(type)) {
+            s.p[4] = 127;   // FREEZE on Q6, also available on A-C
         } else if (k == 0 && is_delay(type)) {
             // The loop held: its feed stops (a bypassed return rings out at its LEVEL) and the
             // feedback goes to the top; TAPE at 1.0, where its saturation holds the loop level.

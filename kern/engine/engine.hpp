@@ -16,6 +16,7 @@
 
 #include "../core/favourites.hpp"
 #include "../core/midi_learn.hpp"
+#include "../core/midi_outbox.hpp"
 #include "../core/project.hpp"
 #include "../core/setlist.hpp"
 #include "../core/undo.hpp"
@@ -361,8 +362,8 @@ public:
     // MIDI out: the audio thread's messages for the MIDI outputs (MidiMsg::dest), written there by
     // the surface thread. The clock (engine/midiclock.cpp) and the MIDI machine's notes and CCs
     // (machines/midi.hpp, through midi_port_).
-    SpscRing<MidiMsg, 512> midi_out;
-    // The MIDI machines' and the panic's messages dropped because midi_out was full (the surface
+    MidiOutbox midi_out;
+    // Ordinary MIDI messages dropped because midi_out was full (the surface
     // thread fell behind or is gone). Tests and the log.
     uint32_t midi_dropped() const;
     // The main thread, at exit (SM10): asks the audio thread to end every note a MIDI track holds, then
@@ -608,18 +609,19 @@ private:
     void countin(int frames);
     void scene_capture(int sc);
     void scene_clear(int sc);
-    // Save and autosave copy the live project into storage_ over a few blocks, at most about
+    // Save, autosave and stage checkpoints share a budget of at most
     // kSnapBytes a block (review AU-5: 64 tracks made one block copy ~880 KB); an edit meanwhile
     // starts the copy again, so the file is one moment. `r` goes to the storage thread when the
     // copy is done; storage_ counts as busy from the start.
     static constexpr int kSnapBytes = 128 * 1024;
     // head + tracks, scenes, the patterns' slots (active tracks) and the pool's map, then the step
     // pool in kSnapPoolStages runs of pages (only the pages taken are copied; SQ3)
-    static constexpr int kSnapPoolStages = 16;
-    static constexpr int kSnapStages = 3 + kSnapPoolStages + 2;   // + the motion lanes (LV34), the kits (SQ10)
+    static constexpr int kSnapPoolStages = kStepPages / 64;
+    static constexpr int kSnapStages = 3 + kSnapPoolStages + 1 + kKits;   // motion lanes, then one kit at a time
+    int snap_remaining_ = kSnapBytes;
     void snapshot_to_storage(const StorageRequest& r, int busy_kind);
     void snapshot_step();                         // per block: the next stages, then the request
-    int snapshot_stage(int stage, Project& target); // copies one stage, returns its bytes
+    bool snapshot_stage(int stage, Project& target); // false if this stage needs a fresh block
     bool stage_needed() const;
     bool stage_ready() const;
     void stage_checkpoint_step();
@@ -705,6 +707,7 @@ private:
         PadVoice mix[128]{};
         KitSwap swaps[128]{};
         XpadShape shapes[129]{};
+        KeyPerformance performance{};
     };
     PadCache pad_cache_[kMaxTracks]{};
     struct XpmListen {
@@ -714,11 +717,26 @@ private:
         uint8_t slot = 0;
         float gain = 1;
     } hear_;
+    bool rs_instrument_ = false, ed_slice_kit_ = false, ed_slice_remix_ = false;
+    uint32_t rs_instrument_edit_ = 0, ed_slice_edit_ = 0;
+    int sample_free_track(int source) const;
+    bool sample_instrument(const SampleResult& r, int dst, bool sliced, bool remix=false);
     bool kit_busy_ = false, kit_invalid_ = false;
     int kit_target_ = -1;
+    // sample_busy_ permits one outstanding assignment. Hold its original destination
+    // on the audio thread, separately from any sound waiting for the next bar.
+    struct SampleTarget {
+        uint32_t project;
+        int track, kit, machine;
+        SampleMap map;
+    } sample_target_{};
+    uint32_t sample_project_ = 0;
+    void sample_target_set(int track);
+    bool sample_target_matches(const SampleTarget& target, int track) const;
     struct PendingSound {
         bool waiting = false, ready = false, cancelled = false;
         int track = -1, kit = -1;
+        SampleTarget target{};
         double due = 0;
         SampleResult result{};
     } pending_sound_;
@@ -865,7 +883,7 @@ private:
     uint64_t midi_in_sus_[16][2] = {};     // keys let go while the pedal was down: their off waits for it
     // MIDI learn (engine/midi_learn.cpp, SM20; core/midi_learn.hpp): a control change that is bound
     // turns its knob; with learn on, a knob picked on the panel (Cmd::MidiLearn) takes the next one.
-    void midi_in_pressure(int track, int v);   // mod wheel, channel pressure: the track's pad pressure
+    void midi_in_pressure(int track, int v, bool wheel = false);   // mod wheel, channel pressure: the track's pad pressure
     void midi_learn_command(const Command& c);
     bool midi_learn_cc(int ch, int cc, int mode);   // true: a knob was waiting and took this controller
     void midi_learn_apply(const midi_learn::Target& t, int v, int turn);
@@ -1213,7 +1231,7 @@ private:
     uint8_t clk_pending_ = 0;                    // following: FA or FB waiting for the next F8
     int32_t clk_spp_ = -1;                       // following: SONG POSITION (sixteenths) a CONTINUE will start from, -1 none
     double clk_ext_ = 0.0;                       // following: where the outside clock is, in ticks
-    uint64_t clk_last_in_ = 0;                   // frame_ at the last F8 in (0: none yet)
+    uint64_t clk_last_in_ = 0;                   // frame_ + 1 at the last F8 in (0: none yet)
     uint32_t clk_stamp_[25] = {};                // the last F8s' arrival times (us), a ring
     uint8_t clk_nstamp_ = 0, clk_at_ = 0;
     float clk_trim_ = 1.0f;                      // following: the tempo's nudge toward the phase
@@ -1513,6 +1531,7 @@ private:
     char ed_text_[16] = {};                       // the last answer, for the view
     bool sample_scanned_ = false;                 // the first list was asked for
     int8_t psample_track_ = -1;                   // a preset's samples waiting for sample_busy_, -1 none
+    uint8_t psample_kit_ = 0;
     bool psample_factory_ = false;                // ... from a factory preset (only onto a track with none)
     uint32_t preset_sample_token_ = 0;
     char psample_[kSamplePathLen] = {};

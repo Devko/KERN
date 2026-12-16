@@ -32,7 +32,7 @@ void kmach_tape_stop(float *restrict io, int n, float *restrict ring, int ring_f
         l += 1.0f - s;
         l = l > max_lag ? max_lag : l;
         s -= speed_step;
-        s = s < 0.0f ? 0.0f : s;
+        s = s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s);
         g += wet_step;
         g = g < 0.0f ? 0.0f : (g > 1.0f ? 1.0f : g);
     }

@@ -28,6 +28,25 @@ bool takes_samples(const Project& p, int t) {
     return t >= 0 && t < p.track_count && machine_has(MachineId(p.tracks[t].machine), kMachSampleMap);
 }
 
+// A track tap is isolated. The master includes every track and the audition bus.
+// Recheck before writing each block in case the source changes mid-take.
+bool expansion_source(const Project& p, int source, int preview, bool audition) {
+    if (source == kTakeLooper || source == kResampleInput) return false;
+    const bool master = source == kResampleMaster;
+    const int track = source - kResampleTrack0;
+    if ((preview >= 0 && (master || track == preview)) || (master && audition)) return true;
+    const int end = master ? p.track_count : track + 1;
+    if (end > p.track_count) return true;
+    for (int t = master ? 0 : track; t < end; ++t) {
+        const auto& map = p.tracks[t].smap;
+        for (int i = 0; i < map.nzones; ++i) {
+            const auto idx = map.zones[i].slot;
+            if (idx < kProjectSamples && expansion_path(p.sample_path[idx])) return true;
+        }
+    }
+    return false;
+}
+
 void source_name(char* out, size_t n, int src) {
     if (src == kTakeLooper) std::snprintf(out, n, "LOOPER");
     else if (src == kResampleMaster) std::snprintf(out, n, "MASTER");
@@ -97,6 +116,7 @@ uint8_t Engine::rs_destination(int t) const {
 }
 
 void Engine::rs_arm_target(int t) {
+    rs_instrument_ = false;
     rs_track_ = uint8_t(t);
     rs_destination_ = rs_destination(t);
     rs_machine_ = uint8_t(live_->tracks[t].machine);
@@ -106,7 +126,7 @@ void Engine::rs_arm_target(int t) {
 // An edit made between arming and the storage reply must survive the recording.
 uint8_t Engine::rs_current_target() const {
     if (rs_destination_ != kTakeAssign) return rs_destination_;
-    if (rs_track_ >= live_->track_count) return kTakeChanged;
+    if (rs_track_ >= live_->track_count || (rs_instrument_ && rs_instrument_edit_ != edit_seq_)) return kTakeChanged;
     const auto& tr = live_->tracks[rs_track_];
     return uint8_t(tr.machine) == rs_machine_ && !std::memcmp(&tr.smap, &rs_map_, sizeof rs_map_)
         ? kTakeAssign : kTakeChanged;
@@ -148,6 +168,8 @@ void Engine::resample_command(const Command& c) {
         }
     }
     TakeRing& g = *take_;
+    const bool instrument = c.param == kResampleInstrument;
+    if (instrument && rs_phase_) return;
     switch (rs_phase_) {
         case 0: {   // idle: arm
             if (c.a != 1) return;
@@ -155,17 +177,30 @@ void Engine::resample_command(const Command& c) {
                 toast("RESAMPLE: still saving the last take");
                 return;
             }
-            if (rs_source_ == kResampleInput && !input_present_) {
+            const int source = instrument ? kResampleTrack0 + c.track : rs_source_;
+            if (instrument && c.track >= p.track_count) return;
+            if (source == kResampleInput && !input_present_) {
                 toast("RESAMPLE: no audio input");
                 return;
             }
-            if (rs_source_ >= kResampleTrack0 && rs_source_ - kResampleTrack0 >= p.track_count) {
+            if (source >= kResampleTrack0 && source - kResampleTrack0 >= p.track_count) {
                 toast("RESAMPLE: no track %d", rs_source_ - kResampleTrack0 + 1);
                 return;
             }
-            const int t = c.track < p.track_count ? c.track : (p.selected < p.track_count ? p.selected : 0);
+            if (expansion_source(p, source, hear_.track, aud_state_ && aud_entry_ >= 0)) {
+                toast("RESAMPLE: expansion or preview in source");
+                return;
+            }
+            const int t = instrument ? sample_free_track(c.track) :
+                          c.track < p.track_count ? c.track : (p.selected < p.track_count ? p.selected : 0);
+            if (t < 0) { toast("No empty track for instrument"); return; }
             rs_arm_target(t);
-            rs_src_ = rs_source_;
+            if (instrument) {
+                rs_instrument_ = true;
+                rs_instrument_edit_ = edit_seq_;
+                rs_destination_ = kTakeAssign;
+            }
+            rs_src_ = uint8_t(source);
             rs_take_start_ = rs_start_;
             rs_take_len_ = rs_len_;
             rs_phase_ = 1;
@@ -227,6 +262,12 @@ void Engine::resample_block(const float* out, int frames, double st0) {
         return;
     }
     if (rs_phase_ == 0) return;
+    if (expansion_source(*live_, rs_src_, hear_.track, aud_state_ && aud_entry_ >= 0)) {
+        if (rs_phase_ == 2) rs_end(true);
+        else rs_phase_ = 0;
+        toast("RESAMPLE: expansion or preview in source");
+        return;
+    }
 
     // The source's block, interleaved L R.
     const float* src = out;
@@ -330,6 +371,11 @@ void Engine::resample_result(const SampleResult& r) {
         else toast("Saved %.24s (file only)", r.what);
         return;
     }
+    if (rs_instrument_) {
+        if (sample_free_track(rs_src_ - kResampleTrack0) != rs_track_ ||
+            !sample_instrument(r, rs_track_, false)) toast("Saved %.24s (file only)", base);
+        return;
+    }
     const int placed = sample_place(r);
     if (placed < 0) {   // the track changed machine meanwhile: the file stays on the card
         toast("Saved %.24s (T%d: no samples)", base, int(r.track) + 1);
@@ -346,7 +392,7 @@ void Engine::build_view_resample(EngineView& v) {
     v.rs_length = rs_len_;
     v.rs_start = rs_start_;
     v.rs_track = rs_track_;
-    v.rs_file_only = rs_file_only_;
+    v.rs_file_only = rs_file_only_ && !(rs_phase_ && rs_instrument_);
     v.rs_destination = rs_phase_ ? rs_current_target() : rs_destination(live_->selected);
     v.rs_input = input_present_ ? 1 : 0;
     v.rs_number = uint16_t(g.number.load(std::memory_order_relaxed));

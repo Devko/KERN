@@ -98,6 +98,79 @@ struct Rig {
 
 Control qlink(int i) { return Control(uint16_t(Control::Qlink1) + i); }
 
+void test_slices() {
+    Rig r;
+    r.v->tracks[0].machine = uint8_t(MachineId::Sampler);
+    r.v->params[2].base = .5f;
+    r.v->sample_slices = 9;
+    r.sync();
+    r.tap(Control::Note);
+    r.cmds.clear();
+    r.tap(pad(7, 0));
+    CHECK(r.last(Cmd::NoteOn) && r.last(Cmd::NoteOn)->a == 60);
+    r.tap(pad(6, 0));
+    CHECK(r.last(Cmd::NoteOn) && r.last(Cmd::NoteOn)->a == 68);
+    r.tap(pad(6, 1));
+    CHECK(r.count(Cmd::NoteOn) == 2);
+    r.render();
+    CHECK(!r.out.pads[49].r && !r.out.pads[49].g && !r.out.pads[49].b);
+    r.v->params[2].base = 0.f;
+    r.sync();
+    r.tap(pad(6, 1));
+    CHECK(r.count(Cmd::NoteOn) == 3);
+}
+
+void test_drum_preference_and_program_map() {
+    Rig r;
+    r.tap(Control::Note);
+    r.shift_tap(Control::Note);
+    r.turn(qlink(7), 2);
+    r.tap(Control::Note);
+    r.render();
+    CHECK(r.sv.note_layout == 1 && !r.sv.xpm_map);
+    r.v->tracks[0].machine = uint8_t(MachineId::Sampler);
+    r.v->xpm_kind = 1;
+    std::memset(r.v->xpm_notes, 255, sizeof r.v->xpm_notes);
+    for (int i = 0; i < 8; ++i) r.v->xpm_notes[i*16] = uint8_t(36 + i);
+    r.sync();
+    r.render();
+    CHECK(r.sv.note_layout == 1 && r.sv.xpm_map == 1 && r.sv.xpm_upper && !r.sv.xpm_page);
+    for (int i = 0; i < 8; ++i) {
+        if (i == 4) r.tap(Control::Up);
+        r.render();
+        CHECK(r.sv.xpm_page == i / 4);
+        r.tap(pad(i & 2 ? 3 : 7, i & 1 ? 4 : 0));
+        CHECK(r.last(Cmd::NoteOn) && r.last(Cmd::NoteOn)->a == 36+i && r.last(Cmd::NoteOn)->track == 0);
+    }
+    r.v->recording = 1;
+    r.sync();
+    r.press(Control::Delete);
+    r.tap(pad(7, 1));
+    CHECK(!r.last(Cmd::RecErase));
+    r.press(pad(7, 4));
+    CHECK(r.last(Cmd::RecErase) && r.last(Cmd::RecErase)->a == 41 && r.last(Cmd::RecErase)->b == 1);
+    r.release(pad(7, 4));
+    r.release(Control::Delete);
+    r.v->rec_to = 2; // a pinned destination on track 2 must not show track 1's kit
+    r.sync();
+    r.render();
+    CHECK(!r.sv.xpm_map && !r.sv.xpm_upper && r.sv.note_layout == 1);
+    r.v->rec_to = 0;
+    r.v->recording = 0;
+    r.v->xpm_preview = 1;
+    r.v->xpm_kind = 2;
+    r.sync();
+    r.render();
+    CHECK(r.sv.xpm_map == 2 && r.sv.xpm_audition && !r.sv.xpm_page && r.sv.note_layout == 1);
+    r.v->xpm_preview = 0;
+    r.v->xpm_kind = 0;
+    r.sync();
+    r.render();
+    CHECK(!r.sv.xpm_map && !r.sv.xpm_audition && r.sv.note_layout == 1);
+    r.tap(pad(7, 1));
+    CHECK(r.last(Cmd::NoteOn) && r.last(Cmd::NoteOn)->track == 1);
+}
+
 void test_expansion() {
     Rig r;
     r.v->tracks[0].machine = uint8_t(MachineId::Sampler);
@@ -299,6 +372,8 @@ void test_lane() {
 }  // namespace
 
 int main() {
+    test_slices();
+    test_drum_preference_and_program_map();
     test_expansion();
     test_pads();
     test_page();

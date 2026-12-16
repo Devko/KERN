@@ -32,6 +32,13 @@ namespace kern::mach {
 
 // --- the engines --------------------------------------------------------------------------------
 
+// Pattern time in beats at the start of this block. A queued launch or
+// wrap can reset the clock partway through it.
+struct FxClock {
+    double beat = 0, increment = 0;
+    int restart = -1;
+};
+
 class FxEngine {
 public:
     virtual ~FxEngine() = default;
@@ -63,6 +70,7 @@ public:
     // The project's key {root 0..11, scale index} (WM1), updated once a block by Mixer::set_key:
     // TUNE and HARMONY read it at process time while their KEY is PROJECT. Points at the pool's.
     const uint8_t *key = nullptr;
+    const FxClock *clock = nullptr;
     bool taken = false;
     bool dirty = false;   // given back holding sound: cleared by FxPool::clear_step before reuse
 };
@@ -83,11 +91,14 @@ public:
     // FX9's (fxphase2.cpp): the delays and the grain delay take lines of seconds, so fewer.
     static constexpr int kDub = 4, kReverse = 4, kRoom = 4, kSpring = 4, kGated = 4, kTapeSat = 8, kComb = 8,
                          kGate = 8, kTransient = 8, kRing = 8, kShift = 4, kStutter = 4, kGrain = 4;
+    static constexpr int kAtmosPerType = 2;  // two copies of each ambient return
+    static constexpr int kStudioPerType = 8, kSpectral = 2, kVocoder = 2;
     static constexpr int kEngines = kDigital + kLong + kHall + kChorus + kTape + kPlate + kSpace + kEnsemble +
                                     kFlanger + kPhaser + kTremolo + kDrive + kDistort + kCrush + kEq +
                                     kAutofilt + kComp + kMultitap + kAmp + kHalf + kVinyl + kDoubler + kTune +
                                     kHarmony + kDub + kReverse + kRoom + kSpring + kGated + kTapeSat + kComb +
-                                    kGate + kTransient + kRing + kShift + kStutter + kGrain;
+                                    kGate + kTransient + kRing + kShift + kStutter + kGrain + 4 * kAtmosPerType +
+                                    9 * kStudioPerType + kSpectral + kVocoder;
     FxPool();
     ~FxPool();
     FxPool(const FxPool &) = delete;
@@ -105,6 +116,7 @@ public:
     int free_of(FxType type) const;   // free and clean
     // Once a block, before any track: the kit's duck curve (nullptr while idle), for COMP's SC.
     void set_sidechain(const float *curve) { sidechain_ = curve; }
+    void set_clock(FxClock clock) { clock_ = clock; }
     // Once a block: the project's key, for TUNE and HARMONY (WM1).
     void set_key(uint8_t root, uint8_t scale) {
         key_[0] = root;
@@ -117,6 +129,7 @@ private:
     FxEngine *engines_[kEngines] = {};
     const float *sidechain_ = nullptr;
     uint8_t key_[2] = {0, 0};
+    FxClock clock_{};
     std::size_t bytes_ = 0;
     int clearing_ = -1;        // the engine clear_step is on, -1 none
     int span_ = 0;             // its span

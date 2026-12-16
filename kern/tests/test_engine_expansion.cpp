@@ -202,7 +202,9 @@ void test_expansion() {
     CHECK(loaded.xpm_mix[0] == 4);
     e->command(cmd(Cmd::SampleBrowse,0,0,0,6));
     serve();
-    CHECK(loaded.xp_filter == 6 && loaded.sample_count == 1);
+    CHECK(loaded.xp_filter == 6 && loaded.sample_count == 2);
+    CHECK(loaded.sample[1].name == audio.substr(samples.size()+1));
+    CHECK(std::strlen(loaded.sample[1].name)>95);
     e->command(cmd(Cmd::Expansion,0,0,kXpHear,0,int(loaded.sample_gen)));
     e->command(cmd(Cmd::Expansion,0,0,kXpCancel));
     serve();
@@ -214,6 +216,16 @@ void test_expansion() {
     e->command(cmd(Cmd::Expansion,0,0,kXpCancel));
     serve();
     CHECK(!loaded.xpm_preview && loaded.xpm_kind == 1 && loaded.xpm_mix[0] == 4);
+    // Both kits share the exact same program serial. A late swap still belongs to the old kit.
+    e->command(cmd(Cmd::Expansion,0,36,kXpSwap,0,int(loaded.sample_gen),80.f));
+    view_now();
+    CHECK(loaded.sample_busy);
+    e->command(cmd(Cmd::KitSet,0,0,0,0,1));
+    serve();
+    CHECK(!loaded.sample_busy && e->project().kit_live == 1 && !loaded.xpm_swap);
+    CHECK(!e->project().sample_path[1][0]);
+    e->command(cmd(Cmd::KitSet,0,0,0,0,0));
+    serve();
     e->command(cmd(Cmd::Expansion,0,36,kXpSwap,0,int(loaded.sample_gen),80.f));
     serve();
     CHECK(loaded.xpm_swap == 80);
@@ -240,6 +252,14 @@ void test_expansion() {
     e->command(cmd(Cmd::Expansion,0,0,kXpLoad,1));
     serve();
     CHECK(loaded.xpm_swap == 80 && loaded.xpm_mix[0] == 4 && loaded.xpm_shape[0] == 65);
+    // Recalling the same program changes pad edits independently of the zone map.
+    e->command(cmd(Cmd::Undo));
+    serve();
+    CHECK(!loaded.xpm_shape[0] && !loaded.xpm_swap && loaded.xpm_mix[0] == 0);
+    e->command(cmd(Cmd::Redo));
+    serve();
+    CHECK(loaded.xpm_swap == 80 && loaded.xpm_mix[0] == 4 && loaded.xpm_shape[0] == 65);
+    CHECK(loaded.xpm_shape[7] == 1);
     // A keygroup above the usual bass register. Switching sounds keeps the rhythm.
     const std::string keys_path = pack + "/Programs/Piano.xpm";
     const std::string keys_xml = R"(<Program type="Keygroup"><Instruments>
@@ -247,17 +267,23 @@ void test_expansion() {
         <Layers><Layer><SampleName>Hard</SampleName><RootNote>61</RootNote></Layer></Layers></Instrument>
         </Instruments></Program>)";
     write_bytes(keys_path, keys_xml.data(), keys_xml.size());
+    write_bytes(pack + "/Programs/Second.xpm", keys_xml.data(), keys_xml.size());
     e->command(cmd(Cmd::SetStepNote, 0, 3, 0, 36));
     e->command(cmd(Cmd::SetStepNote, 1, 0, 0, 60));
     e->command(cmd(Cmd::SampleBrowse,0,0,0,10));
     serve();
     e->command(cmd(Cmd::SampleBrowse,0,0,0,5));
     serve();
-    CHECK(loaded.xp_filter == 5 && loaded.sample_count == 1);
+    CHECK(loaded.xp_filter == 5 && loaded.sample_count == 2);
     e->command(cmd(Cmd::Play));
     e->command(cmd(Cmd::Expansion,0,0,kXpHear,0,int(loaded.sample_gen)));
     serve();
     CHECK(loaded.xpm_preview && loaded.xpm_kind == 2 && e->project().sample_path[0] == name);
+    // A wheel push with a different cursor must not overwrite the audible selection.
+    e->command(cmd(Cmd::SampleAssign,0,1,1,-1,int(loaded.sample_gen)));
+    view_now();
+    CHECK(!loaded.sample_busy && !loaded.xp_pending && loaded.xpm_preview);
+    CHECK(std::strstr(loaded.toast, "preview"));
     for (int attempt=0;attempt<2;++attempt) {
         e->command(cmd(Cmd::SampleAssign,0,1,0,-1,int(loaded.sample_gen)));
         serve();
@@ -280,7 +306,52 @@ void test_expansion() {
     e->command(cmd(Cmd::Expansion,0,8,kXpShape,128,2));
     view_now();
     CHECK(loaded.xpm_shape[8] == 2);
+    e->command(cmd(Cmd::Expansion,0,4,kXpPerformance,128,2));
+    e->command(cmd(Cmd::Expansion,0,5,kXpPerformance,128,87));
+    view_now();
+    CHECK(loaded.xp_perf[4]==2 && loaded.xp_perf[5]==87);
     op(Cmd::Save);
+    op(Cmd::Load);
+    view_now();
+    CHECK(loaded.xpm_kind == 2 && loaded.xpm_shape[8] == 2);
+    CHECK(loaded.xp_perf[4]==2 && loaded.xp_perf[5]==87);
+    // A rack can use the same index to preview and assign a WAV to a specific pad.
+    // Keep the saved sampler project intact for the missing-media checks below.
+    project_init(*p);
+    track_init(p->tracks[0], MachineId::Rack, 0);
+    e->set_project(*p);
+    e->command(cmd(Cmd::SampleBrowse,0,0,0,6));
+    serve();
+    CHECK(loaded.xp_filter == 6 && loaded.sample_count == 2);
+    CHECK(loaded.sample[1].name == audio.substr(samples.size()+1));
+    e->command(cmd(Cmd::SampleAudition,0,0,0,1,int(loaded.sample_gen)));
+    serve();
+    CHECK(loaded.sample_audition == 2 && !loaded.rack_have);
+    e->command(cmd(Cmd::SampleAudition,0,0,0,0));
+    e->command(cmd(Cmd::SampleAssign,0,0,0,15,int(loaded.sample_gen)));
+    serve();
+    CHECK(!loaded.sample_audition && loaded.rack_have == (1u << 15));
+    CHECK(e->project().tracks[0].smap.zones[0].root == kRackFirstNote + 15);
+    e->command(cmd(Cmd::SampleAssign,0,0,0,0,int(loaded.sample_gen)));
+    serve();
+    CHECK(loaded.rack_have == 0x8001 && loaded.sample_nzones == 2);
+    e->command(cmd(Cmd::RackPad,0,kPadFTune,kRackFirstNote + 15,0,3));
+    serve();
+    // Replace pad 16 with the second WAV, beyond the old 95-byte path limit.
+    e->command(cmd(Cmd::SampleAssign,0,0,1,15,int(loaded.sample_gen)));
+    serve();
+    CHECK(loaded.rack_have == 0x8001 && loaded.sample_nzones == 2 && loaded.rack_pad[15][0] == 3);
+    const auto& rack = e->project().tracks[0].smap;
+    for (int i = 0; i < rack.nzones; ++i) {
+        const auto& zone = rack.zones[i];
+        const auto& expected = zone.root == kRackFirstNote + 15 ? audio : high;
+        CHECK(e->project().sample_path[zone.slot] == expected.substr(samples.size()+1));
+    }
+    e->command(cmd(Cmd::SampleBrowse,0,0,0,4));
+    serve();
+    e->command(cmd(Cmd::SampleAssign,0,0,0,-1,int(loaded.sample_gen)));
+    serve();
+    CHECK(loaded.rack_have == 0x8001 && !loaded.sample_busy);
     op(Cmd::Load);
     view_now();
     CHECK(loaded.xpm_kind == 2 && loaded.xpm_shape[8] == 2);

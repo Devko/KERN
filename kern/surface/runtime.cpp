@@ -133,11 +133,9 @@ constexpr uint64_t kExitMidiNs = 100000000;
 
 // MIDI out (Engine::midi_out -> the rear MIDI port and USB MIDI devices). Each output has a queue
 // of whole messages (midi_out_queue.hpp). 2 KiB is ~0.65 s of the 31.25 kbaud DIN port, and holds a
-// full midi_out ring (512 messages of at most 3 bytes) at once, so a burst the ring could carry is
-// never cut here: the engine pushes at most ~64 channel messages a block plus 32 for a panic (CC
-// 123 and 120 on 16 channels) and the note-offs of the notes held, and this loop drains the ring
-// about every millisecond (one or two blocks). What is dropped is a message that finds the queue
-// still full of earlier ones: a port that takes less than is sent, for longer than ~0.6 s.
+// full normal burst (512 messages of at most 3 bytes). A panic marker expands
+// into its own reserved queue on each open port. A stall on DIN cannot keep
+// USB waiting or crowd its emergency controllers out of the queue.
 constexpr int kMidiQueueBytes = 2048;
 static_assert(512 * 3 <= kMidiQueueBytes, "a full midi_out ring fits an empty queue");
 using MidiQueue = MidiOutQueue<kMidiQueueBytes>;
@@ -372,7 +370,13 @@ void StepRuntime::midi_out(const SurfaceLinks& L, bool din_open, uint64_t now) {
         }
     if (L.midi_out) {
         MidiMsg m;
-        while (L.midi_out->pop(m)) {
+        while (L.midi_out->pop_event(m)) {
+            if (!m.n) {
+                if (din_open) din_q_.panic();
+                if (usb) for (int s = 0; s < MidiOutPort::kSlots; ++s)
+                    if (usb_serial_[s]) usb_q_[s].panic();
+                continue;
+            }
             const int n = m.n <= 3 ? m.n : 3;
             // A closed rear port drops its messages here, as before: the panel's own writes find it gone.
             if ((m.dest & kMidiDestDin) && din_open) din_q_.push(m.b, n);

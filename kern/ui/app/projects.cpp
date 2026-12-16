@@ -231,11 +231,15 @@ public:
         if (earlier_.active() && ((!earlier_.ready(ev) && now_ - history_requested_ < kEarlierWait) ||
                                   earlier_.confirmation_visible(ev, now_)))
             f.keep_alive();
+        if (pressed_ >= 0 && (sel_ != press_row_ || ev.proj_gen != press_gen_ ||
+                              history_active() || inert || !enabled(m, pressed_)))
+            pressed_ = holding_ = -1;
+        if (offer_ >= 0 && !same_offer(ev)) offer_ = -1;
         // DELETE held long enough: it goes.
         if (holding_ == kDelete && f.now - hold_t0_ >= kHoldS) {
             holding_ = -1;
             if (sel_ >= 0 && sel_ < n) {
-                f.act.cmd(Cmd::ProjectDelete, 0, 0, 0, sel_, int32_t(ev.proj_gen));
+                f.act.cmd(Cmd::ProjectDelete, 0, 0, 0, press_row_, int32_t(press_gen_));
                 gone_t_ = f.now;
                 gone_row_ = sel_;
             }
@@ -267,6 +271,7 @@ public:
     // ---------------------------------------------------------------- input
 
     bool press(Frame& f, Pointer& p) override {
+        if (pointer_ >= 0) return false;
         press_t_ = f.now;
         if (sheet_open_) { sheet_press(f, p); return true; }
         if (history_active()) {
@@ -275,8 +280,15 @@ public:
             return true;
         }
         history_down_[p.id] = kOutsideHistory;
+        pointer_ = p.id;
+        press_row_ = sel_;
+        press_gen_ = f.m.ev.proj_gen;
         if (panel_look() && set_cell().contains(p.x, p.y)) { set_down_ = true; return true; }
-        if (banner_rect().contains(p.x, p.y) && banner_.x > 0.5f) return true;
+        if (banner_rect().contains(p.x, p.y) && banner_.x > 0.5f) {
+            offer_ = f.m.ev.recovery ? offer_at(p.x, p.y) : -1;
+            offer_time_ = f.m.ev.recovery_time;
+            return true;
+        }
         if (list_body().contains(p.x, p.y)) {
             dragging_ = true;
             vel_ = 0;
@@ -287,17 +299,21 @@ public:
         }
         const int b = button_at(p.x, p.y);
         if (b >= 0) {
-            pressed_ = b;
-            if (b == kDelete && can_delete(f.m)) {
+            pressed_ = enabled(f.m, b) ? b : -1;
+            if (pressed_ == kDelete) {
                 holding_ = kDelete;
                 hold_t0_ = f.now;
             }
             return true;
         }
+        pointer_ = -1;
         return false;
     }
 
     void drag(Frame& f, Pointer& p) override {
+        if (p.id != pointer_) return;
+        if (p.moved || button_at(p.x, p.y) != pressed_) holding_ = pressed_ = -1;
+        if (p.moved || offer_at(p.x, p.y) != offer_) offer_ = -1;
         if (!dragging_) return;
         const float dy = p.y - drag_y_;
         drag_y_ = p.y;
@@ -311,6 +327,14 @@ public:
 
     void release(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
+        if (pointer_ == p.id) {
+            pointer_ = -1;
+            if (history_active() || sheet_open_ || inert || !visible) {
+                dragging_ = set_down_ = false;
+                offer_ = pressed_ = holding_ = -1;
+                return;
+            }
+        }
         if (sheet_open_) { sheet_release(f, p); return; }
         if (history_active() || history_down_[p.id] != kOutsideHistory) {
             history_release(f, p);
@@ -340,12 +364,12 @@ public:
             }
             return;
         }
-        if (banner_.x > 0.5f && banner_rect().contains(p.x, p.y)) {
-            if (recover_rect().contains(p.x, p.y)) {
-                tap_t_[kBtnCount] = f.now;
-                f.act.cmd(Cmd::ProjectRecover, 0, 0, 0, 1);
+        if (offer_ >= 0) {
+            if (!p.moved && same_offer(ev) && offer_at(p.x, p.y) == offer_) {
+                if (offer_) tap_t_[kBtnCount] = f.now;
+                f.act.cmd(Cmd::ProjectRecover, 0, 0, 0, offer_);
             }
-            else if (dismiss_rect().contains(p.x, p.y)) f.act.cmd(Cmd::ProjectRecover, 0, 0, 0, 0);
+            offer_ = -1;
             return;
         }
         const int b = button_at(p.x, p.y);
@@ -356,7 +380,7 @@ public:
             if (b == kDelete) f.act.toast("Hold DELETE to move it to Trash");
             return;
         }
-        if (b < 0 || b != was || !enabled(f.m, b)) return;
+        if (b < 0 || b != was || !enabled(f.m, b) || press_gen_ != ev.proj_gen || press_row_ != sel_) return;
         tap_t_[b] = f.now;
         const int n = ev.proj_count;
         switch (b) {
@@ -421,6 +445,13 @@ private:
         const Rect b = banner_rect();
         if (panel_look()) return {b.r() - 2 * T.grid_module, b.y, 2 * T.grid_module, b.h};
         return {b.r() - 154, b.y + 10, 140, b.h - 20};
+    }
+    int offer_at(float x, float y) const {
+        return recover_rect().contains(x, y) ? 1 : dismiss_rect().contains(x, y) ? 0 : -1;
+    }
+    bool same_offer(const EngineView& ev) const {
+        return ev.recovery && !ev.project_busy && banner_.x > .5f &&
+               ev.recovery_time == offer_time_ && ev.proj_gen == press_gen_;
     }
     Rect list_body() const { return {list_.x, list_.y + banner_h(), list_.w, list_.h - banner_h()}; }
     float max_scroll(int n) const {
@@ -1832,6 +1863,8 @@ private:
     Spring sel_y_{0, T.sp_panel}, sel_k_{0, T.sp_ui}, banner_{0, T.sp_sheet}, land_{1, T.sp_land}, detail_k_{1, T.sp_ui};
     double cascade_t_ = -10, land_t_ = -10, gone_t_ = -10;
     int gone_row_ = -1;
+    int pointer_ = -1, press_row_ = -1, offer_ = -1;
+    uint32_t press_gen_ = 0, offer_time_ = 0;
     int pressed_ = -1, holding_ = -1, armed_ = -1;
     double hold_t0_ = 0, armed_t_ = 0;
     double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10, -10, -10};

@@ -15,7 +15,9 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 81;  // expansion index, preview and pad mix
+constexpr uint32_t kViewVersion = 84;  // FX catalogue expanded to 56
+                                       // 83: expansion wheel and effective pad feedback
+                                       // 81: expansion index, preview and pad mix
                                        // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
@@ -236,8 +238,8 @@ constexpr int kPresetListMax = 336;          // entries: POLYWERK's 205 factory 
 // Samples (SAMPLER, kViewVersion 25; docs/concept/15-sampler.md SP6): the folder of
 // KERN-DATA/Samples/ being browsed, folders first, then .wav files, by name.
 constexpr int kSampleListMax = 128;          // entries shown; sample_more says the folder has more
-constexpr int kSampleEntryLen = 96;          // any complete name that fits the project sample path
-constexpr int kSampleDirLen = 96;            // a folder below Samples/, terminated
+constexpr int kSampleEntryLen = 256;          // any complete name that fits the project sample path
+constexpr int kSampleDirLen = 256;            // a folder below Samples/, terminated
 constexpr int kSampleViewZones = 16;         // core/sample_data.hpp kSampleZones
 struct SampleEntry {
     char name[kSampleEntryLen];
@@ -694,6 +696,9 @@ struct EngineView {
     uint32_t sample_pack_index, sample_pack_count, xp_slots;
     char xp_slot_names[32][32];
     uint8_t xpm_shape[10], xp_pending;
+    uint8_t xp_perf[10], xp_cached, xp_progress;
+    int16_t xp_estimate_entry;
+    uint64_t xp_estimate_bytes, xp_free_bytes;
     uint8_t xpm_notes[128];
     int8_t xpm_mix[6];
     float xpm_trim;
@@ -1121,6 +1126,7 @@ struct EngineView {
     int32_t ed_token;
     uint32_t ed_loop_start, ed_loop_end, ed_marks[kSmpViewCues];
     uint8_t ed_beats, ed_points;
+    uint16_t xp_preview_row;   // 1-based in this sample_gen, 0 when no preview
 };
 
 enum TrackFreezeState : uint8_t { kFreezeIdle, kFreezeArmed, kFreezeCapturing, kFreezePlaying };
@@ -1465,6 +1471,15 @@ struct SurfaceView {
     uint8_t project_earlier_confirm;
     char project_earlier_name[kProjectNameLen];    // empty when the surface browser is closed
     uint8_t project_stage_active, project_stage_discard_armed;
+    // v83. Only the open expansion panel consumes these event counters.
+    uint32_t xp_wheel_gen;
+    uint16_t xp_turn, xp_push;
+    uint8_t xp_wheel_track;
+    // Effective expansion pad override. note_layout remains the Q8 preference.
+    uint8_t xpm_map;           // 0 normal layout, 1 kit banks, 2 chromatic keys
+    uint8_t xpm_page;          // 0 A-D, 1 E-H
+    uint8_t xpm_upper;         // any mapped pad in E-H
+    uint8_t xpm_audition;      // expansion browser overrides plain pads across modes
 };
 
 }  // namespace kern

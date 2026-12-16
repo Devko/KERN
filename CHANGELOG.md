@@ -8,6 +8,21 @@ KERN is in beta. Every build the update server offers on the DEV line has a sect
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and
 signatures are on <https://kern.einblick.dev/>, not in the GitHub releases.
 
+## v0.10
+2026-12-16, DEV. Shared view 84 and layout 89, so the UI and the engine ship together. None of this has run on a Force before this build; the tests ran on the PC and under ARM emulation.
+- Effects: 15 more effect types (56 in all) and 47 factory presets. RETURN D takes the ambient types HUGE, SHIMMER, NIGHT (long
+  reverbs with a freeze) and MOSAIC (loop, glitch, reverse, shuffle and cloud slices). TAPE STOP on the MASTER pads brakes the master
+  and spins it back up. The CPU cost of the new types is reserved, not measured on a Force yet [A128], so watch the load display.
+- Expansions and SAMPLER: sounds load progressively while you browse; the jog is silent, a push plays the pick, and assigning
+  needs an explicit choice. The same scrolling, preview and assign flow works for SAMPLER and the Drum Rack, which now takes a WAV on a pad.
+  Keygroups got more expressive (legato, glide, vibrato, layers queued by onset, band-limited playback up in pitch).
+- Project safety: edits are guarded across save, autosave and recovery, kit recall, copy of clips, tracks and patterns, and live
+  gestures. A copy or paste that cannot fit is refused instead of half done, a failed kit load rolls back, and a gesture stays bound to its
+  original touch target.
+- MIDI: FOLLOW stays in step with the clock, and panic notes are reserved a place so they still go out under load or on a stalled port.
+- Screen: GRAPHITE is redrawn and shows the recording pass actually running, its destination and the launch countdown.
+- Build: tests fail on a launch error and objects rebuild when compiler flags change.
+
 ## v0.09
 2026-12-16, DEV. Shared view 81 and layout 86, so the UI and the engine ship together. Only the read-only file listing of the expansion work has run on a Force; browsing, playing and editing have not.
 - Expansions, read-only: on a SAMPLER track, SHIFT + LOAD > EXPANSIONS browses the drum, keygroup and WAV sounds of plain expansion

@@ -17,7 +17,7 @@ extern "C" {
  * Each frame is written into `ring` (interleaved, `ring_frames` frames) at *write, then read back
  * `*lag` frames behind the newest write, linearly interpolated. The read speed is `*speed`
  * (1 = the live speed, 0 = stopped), so `*lag` grows by 1 - speed a frame, and `*speed` falls by
- * `speed_step` a frame down to 0. The read is faded by min(1, 4 * speed) -- a real tape loses
+ * `speed_step` a frame down to 0 (negative on the spin up to 1). The read is faded by min(1, 4 * speed) -- a real tape loses
  * its level with its speed, and at a standstill it is silent rather than a held sample -- and
  * crossfaded with the live input by `*wet`, which moves by `wet_step` a frame within 0-1.
  *

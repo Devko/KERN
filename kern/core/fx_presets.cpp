@@ -237,8 +237,102 @@ constexpr FxPreset k_grain[] = {
     {"SCATTER", 64, {30, 40, 64, 100, 83, 40}},
 };
 
+constexpr FxPreset k_huge[] = {
+    {"OPEN SKY", 48, {80, 34, 30, 65, 0, 85}},
+    {"DARK ORBIT", 48, {108, 57, 91, 83, 0, 106}},
+    {"TWO MINUTES", 40, {127, 0, 8, 24, 0, 97}},
+};
+constexpr FxPreset k_shimmer[] = {
+    {"OCTAVE", 48, {65, 127, 22, 74, 0, 40}},
+    {"FIFTH", 48, {78, 0, 38, 105, 0, 28}},
+    {"ICE CHOIR", 48, {104, 127, 13, 118, 0, 85}},
+};
+constexpr FxPreset k_night[] = {
+    {"SLOW STEPS", 48, {67, 109, 52, 0, 0, 90}},
+    {"DRIFT", 48, {93, 121, 61, 127, 0, 76}},
+    {"STAIRCASE", 48, {58, 57, 35, 0, 0, 123}},
+};
+constexpr FxPreset k_mosaic[] = {
+    {"TILES", 64, {74, 89, 80, 64, 65, 24}},
+    {"MICRO LOOP", 64, {32, 0, 48, 64, 0, 0}},
+    {"BROKEN CLOCK", 64, {127, 38, 96, 64, 72, 18}},
+    {"REWIND", 64, {127, 64, 127, 64, 20, 0}},
+    {"SILVER CLOUD", 64, {74, 127, 93, 95, 107, 38}},
+};
+
+constexpr FxPreset k_rotary[] = {
+    {"CHORALE", 127, {64, 87, 64, 96, 23, 0}},
+    {"FAST CAB", 127, {127, 105, 72, 105, 42, 0}},
+    {"BRAKE", 127, {0, 72, 80, 85, 58, 0}},
+};
+constexpr FxPreset k_folder[] = {
+    {"BASS FOLD", 110, {41, 64, 88, 0, 0, 0}},
+    {"ODD LEAD", 110, {65, 64, 110, 15, 0, 0}},
+    {"BENT METAL", 110, {83, 89, 101, 93, 0, 0}},
+};
+constexpr FxPreset k_cassette[] = {
+    {"WALKMAN", 127, {38, 29, 22, 25, 48, 40}},
+    {"CHEWED", 127, {109, 85, 105, 53, 95, 72}},
+    {"HOME DEMO", 127, {58, 64, 43, 60, 65, 57}},
+};
+constexpr FxPreset k_resonator[] = {
+    {"ROOT TRIAD", 68, {64, 0, 85, 111, 85, 0}},
+    {"LONG SEVENTH", 68, {64, 64, 117, 105, 111, 0}},
+    {"FIFTH NINTH", 68, {98, 127, 99, 93, 119, 0}},
+};
+constexpr FxPreset k_vocoder[] = {
+    {"ROBOT", 127, {26, 52, 64, 15, 80, 0}},
+    {"WHISPER", 127, {51, 70, 88, 95, 115, 0}},
+    {"DEEP VOICE", 127, {13, 45, 43, 8, 66, 0}},
+};
+constexpr FxPreset k_vowel[] = {
+    {"TALK", 106, {0, 85, 109, 91, 0, 0}},
+    {"OPEN A", 106, {0, 94, 83, 0, 0, 0}},
+    {"SING E", 106, {32, 62, 121, 15, 0, 0}},
+};
+constexpr FxPreset k_barber[] = {
+    {"RISING", 127, {92, 104, 53, 58, 0, 0}},
+    {"FALLING", 127, {35, 104, 53, 58, 0, 0}},
+    {"SPIRAL", 127, {121, 122, 84, 108, 0, 0}},
+};
+constexpr FxPreset k_spectral[] = {
+    {"CLOUD PAD", 100, {75, 40, 25, 100, 0, 0}},
+    {"GLASS", 100, {40, 5, 0, 85, 0, 0}},
+    {"DEEP HAZE", 100, {116, 102, 77, 122, 0, 0}},
+};
+constexpr FxPreset k_squash[] = {
+    {"LIFT", 127, {40, 0, 0, 0, 0, 0}},
+    {"PUNCH", 127, {78, 0, 0, 0, 0, 0}},
+    {"CRUSH", 127, {123, 0, 0, 0, 0, 0}},
+};
+constexpr FxPreset k_trance[] = {
+    {"PULSE", 127, {8, 32, 115, 62, 18, 0}},
+    {"TRIPLETS", 127, {40, 19, 108, 86, 13, 0}},
+    {"FILTER CHOP", 127, {88, 32, 0, 120, 31, 0}},
+};
+constexpr FxPreset k_midside[] = {
+    {"WIDE PADS", 127, {110, 61, 127, 64, 64, 0}},
+    {"TIGHT BASS", 127, {85, 65, 127, 64, 64, 0}},
+    {"SIDE LIFT", 127, {85, 48, 105, 60, 75, 0}},
+};
+
 struct Set { const char* key; const FxPreset* items; int n; };
 constexpr Set kFactory[] = {
+    {"rotary", k_rotary, int(sizeof k_rotary / sizeof k_rotary[0])},
+    {"folder", k_folder, int(sizeof k_folder / sizeof k_folder[0])},
+    {"cassette", k_cassette, int(sizeof k_cassette / sizeof k_cassette[0])},
+    {"resonator", k_resonator, int(sizeof k_resonator / sizeof k_resonator[0])},
+    {"vocoder", k_vocoder, int(sizeof k_vocoder / sizeof k_vocoder[0])},
+    {"vowel", k_vowel, int(sizeof k_vowel / sizeof k_vowel[0])},
+    {"barber", k_barber, int(sizeof k_barber / sizeof k_barber[0])},
+    {"spectral", k_spectral, int(sizeof k_spectral / sizeof k_spectral[0])},
+    {"squash", k_squash, int(sizeof k_squash / sizeof k_squash[0])},
+    {"trance", k_trance, int(sizeof k_trance / sizeof k_trance[0])},
+    {"midside", k_midside, int(sizeof k_midside / sizeof k_midside[0])},
+    {"huge", k_huge, int(sizeof k_huge / sizeof k_huge[0])},
+    {"shimmer", k_shimmer, int(sizeof k_shimmer / sizeof k_shimmer[0])},
+    {"night", k_night, int(sizeof k_night / sizeof k_night[0])},
+    {"mosaic", k_mosaic, int(sizeof k_mosaic / sizeof k_mosaic[0])},
     {"digital", k_digital, int(sizeof k_digital / sizeof k_digital[0])},
     {"tape", k_tape, int(sizeof k_tape / sizeof k_tape[0])},
     {"long", k_long, int(sizeof k_long / sizeof k_long[0])},

@@ -1,5 +1,5 @@
 // The tape stop: the finished master slows to a standstill while FUNC + push D is held, its pitch
-// and level falling together like a deck losing power, and comes straight back on release.
+// and level falling together like a deck losing power. The performance pad spins it up on release.
 //
 // A short ring of the master is written while the effect runs, and read back from behind the
 // write at a speed that falls from 1 to 0 over the stop's length (the effect's TIME, two beats unless
@@ -39,7 +39,8 @@ public:
     void set(float stop_frames);
 
     // FUNC + push D down, or up.
-    void hold(bool held);
+    void hold(bool held, float spin_frames = 0);
+    void cancel_spin() { spin_step_ = 0; }
 
     // On audio()'s interleaved stereo buffer, in place. Does nothing while idle.
     void process(float *interleaved, int frames);
@@ -59,6 +60,7 @@ private:
     float lag_ = 0.0f;
     float speed_ = 1.0f;
     float speed_step_ = 0.0f;
+    float spin_step_ = 0.0f;
     float wet_ = 0.0f;
     float stop_frames_ = 0.0f;
     bool held_ = false;

@@ -111,7 +111,7 @@ void Engine::midi_in_command(const Command& c) {
                     if (midi_in_sus_[ch][n >> 6] >> (n & 63) & 1u) midi_in_end(ch, n);
             }
         } else if (d1 == midi_in::kCcModWheel && listen && play >= 0 && play < ntracks) {
-            midi_in_pressure(play, d2);
+            midi_in_pressure(play, d2, true);
         } else if (const int fb = midi_in::cc_param(d1); fb >= 0 && listen) {
             // Nothing learnt for this number: the fallback map, SOUND / FILTER / FX Q-Links 71-94.
             midi_learn_apply(midi_learn::Target{midi_learn::kSelParam, uint8_t(fb), 0}, d2, turn);
@@ -123,11 +123,12 @@ void Engine::midi_in_command(const Command& c) {
 
 // The mod wheel and channel pressure: the track's pressure (engine/pressure.hpp: the PRESSURE
 // AMOUNT destination, CUTOFF unless set otherwise), on its own route so a key-up does not drop it.
-void Engine::midi_in_pressure(int track, int v) {
+void Engine::midi_in_pressure(int track, int v, bool wheel) {
     Command c{};
     c.type = Cmd::PadPressure;
     c.track = uint8_t(track);
     c.a = 2;   // a controller's: not let go with the keys
+    c.step = wheel ? 1 : 0;
     c.f = float(v) / 127.0f;
     command(c);
 }

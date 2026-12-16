@@ -10,9 +10,10 @@ literal colour, type size, radius, stroke, glow, spring or decay appears in `ui/
 | `tokens.def` | The token list (X-macro): field, key, default, what it changes. The single source. |
 | `theme.hpp/.cpp` | `Theme`, the live `T`, the `.theme` parser and writer. |
 | `default.theme` | The built-in theme as a file (generated, identical to the compiled defaults): the instrument panel. |
-| `graphite.theme` | Graphite & Light (rounds 1 and 2), every key; `look.panel = 0`. |
-| `stage.theme` | Example: high-contrast stage variant of Graphite & Light (`base = graphite.theme`). |
-| `classic.theme` | The look before Graphite & Light, every key at its old value (`base = graphite.theme`). |
+| `graphite.theme` | SETTINGS > SCREEN > GRAPHITE. Neutral panel, brighter legends and beat divisions. |
+| `graphite-light.theme` | Graphite & Light (rounds 1 and 2), every key; `look.panel = 0`. |
+| `stage.theme` | Example: high-contrast stage variant of Graphite & Light (`base = graphite-light.theme`). |
+| `classic.theme` | The look before Graphite & Light, every key at its old value (`base = graphite-light.theme`). |
 | `lint-allow.txt` | `ui/app` files the token lint still skips (pages not yet on tokens). |
 | `../tools/theme-diff.sh` | Pixel comparison of two builds, or of one build under two themes. |
 
@@ -70,16 +71,16 @@ Flat, ruled, one ink on a warm near-black ground (`spikes/ui-look-2/panel/README
 Radii are 0 and the elevation and light strengths (`elev.*`, `light.lit` / `hot` / `beam_*`) are 0,
 so anything not yet restyled already draws flat.
 
-## Graphite & Light (`graphite.theme`)
+## Graphite & Light (`graphite-light.theme`)
 
 Matte graphite surfaces separated by elevation, light only where sound is (`spikes/ui-look`).
 The kit draws it with `Gfx::ground`, `slab`, `float_panel`, `recess`, `sheen`, `lit`, `hot`, `beam`
 and `label`, all tuned by the "elevation and light" tokens (`elev.*`, `light.*`, `colour.slab_*`,
-`colour.float_*`, `colour.recess`, `colour.ground_hi`, `type.tracking.label`). `graphite.theme`
+`colour.float_*`, `colour.recess`, `colour.ground_hi`, `type.tracking.label`). `graphite-light.theme`
 lists every key, so a token added later takes the panel's default there until a line is added for
 it (add one whenever a new token would change how Graphite & Light looks). Proof: the 30 demo
 shots (PERFORM, STEP, SOUND, MIXER, CHAIN at 3.5, 14.6, 25, 35.5, 52, 60.5 s) under
-`--theme graphite.theme` are pixel-identical (AE 0) to the round 2 build.
+`--theme graphite-light.theme` are pixel-identical (AE 0) to the round 2 build.
 
 ## Which token changes what
 
@@ -135,6 +136,13 @@ Frame cost (`--bench 300 --at 4`, 5 alternating runs each, llvmpipe on a shared 
 thread CPU 4.75-6.71 ms before, 4.60-6.91 ms after. Tokens are plain loads from one global; nothing
 per frame was added.
 
+## Compare Panel and Graphite
+
+Run `python3 ui/tools/panel-proof.py /path/to/kern-ui /tmp/KERN-Graphite.html` from
+`kern/` with the desktop renderer and its SDL libraries available. Open the file offline.
+Click the screen to swap themes at the same demo time. Left and right move through nine
+pages. The stills show layout and contrast. Test timing, glare and touch on the Force.
+
 ## The stage example
 
 `stage.theme`: black base, lighter surfaces and step cells so the grid reads under stage light,
@@ -154,8 +162,7 @@ It also proves itself on a probe file. Files listed in `lint-allow.txt` are skip
 
 - `ui/app/projects.cpp` (PROJECTS page, written in parallel) still has its own literals; it is in
   `lint-allow.txt` until it moves to tokens (its header already plans `projects.*`).
-- The card build (`make dist`) does not copy `ui/theme/*.theme` yet; on the Force the built-in theme
-  (the instrument panel) applies unless `--theme` / `KERN_UI_THEME` point at a file. The fonts ship:
-  `make dist` copies `ui/assets` (Inter, JetBrains Mono, Barlow Condensed TF, B612 Mono).
+- `make dist` ships Panel and Graphite under `share/theme/` and the fonts under `share/assets/`.
+  Graphite & Light, Classic and Stage are desktop references.
 - Alpha factors in drawing code (e.g. a glow at 0.35 of `colour.light`) are relative intensities
   and stay in the pages; the token sets the colour (and, with `/alpha`, scales all its uses).

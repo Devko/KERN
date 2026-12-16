@@ -34,6 +34,10 @@ inline const char* layout_name(int l) {   // <= 8 characters (the OLED's choice 
 // ---- 16 LEVELS: the 4 x 4 block of pads at the bottom left, repeated over the grid so that any pad
 // plays and both hands have a block. Level 0 is the bottom left pad, 15 the top right of a block.
 constexpr int level_index(int row_from_bottom, int col) { return (row_from_bottom & 3) * 4 + (col & 3); }
+// Expansion kits assign each 4x4 quadrant its own bank, starting bottom left.
+constexpr int program_slot(int page, int row_from_bottom, int col) {
+    return (page & 1) * 64 + (row_from_bottom / 4 * 2 + col / 4) * 16 + level_index(row_from_bottom, col);
+}
 constexpr int level_velocity(int i) { return 8 + (i * 119 + 7) / 15; }   // 8 .. 127, even steps
 constexpr int level_semitones(int i) { return i - 8; }                   // -8 .. +7: level 8 is the note itself
 constexpr float level_value(int i) { return 0.05f + 0.95f * float(i) / 15.f; }   // CUTOFF, DECAY: 0.05 .. 1

@@ -183,7 +183,7 @@ inline constexpr Row kTable[kRows] = {
     {kBrightness, kScreen, 0, Kind::Choice, Apply::Now, "BRIGHTNESS", kBrightnessSteps, kBrightnessDefault,
      detail::kBright, "The touchscreen's backlight"},
     {kTheme, kScreen, 1, Kind::Choice, Apply::Now, "THEME", kThemes, kThemePanel, detail::kTheme,
-     "PANEL: Instrument panel. GRAPHITE: Graphite & Light"},
+     "PANEL: warm ink. GRAPHITE: brighter labels and beat marks"},
     {kNetStatus, kNetwork, 0, Kind::Reading, Apply::Now, "STATUS", 0, 0, nullptr,
      "Networks are joined in MPC's Wi-Fi settings; KERN reuses them"},
     {kNetName, kNetwork, 1, Kind::Reading, Apply::Now, "NETWORK", 0, 0, nullptr, "The network the Force is on"},

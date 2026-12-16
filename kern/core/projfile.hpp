@@ -33,6 +33,7 @@
 //        velocity threshold, length and optional replacement WAV path.
 //   XPS2 as XPAD with 10 XpadShape fields before the threshold. Note 128
 //        addresses global keygroup controls and cannot carry a replacement.
+//   XPS3 as XPS2 with ten KeyPerformance fields before the threshold, note 128 only.
 //   SMAP / KTRK zones are followed by an optional drum rack trailer: u8 n, n x (u8 zone, i8 tune, i8 fine,
 //         i8 level, i8 pan, u8 decay, u8 flags, u8 start), only if a pad is not default (docs 55)
 //

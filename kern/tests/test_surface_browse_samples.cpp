@@ -128,6 +128,41 @@ void test_expansion() {
     r.tap(Control::JogPush);
     const Command* c = r.last(Cmd::SampleAssign);
     CHECK(c && c->track == 0 && c->param == 2 && c->a == -1);
+    // The visible list owns expansion selection. Never assign the folder cursor.
+    r.v->xp_filter = 4;
+    r.sync();
+    r.cmds.clear();
+    r.jog(1);
+    r.tap(Control::JogPush);
+    r.render();
+    CHECK(!r.count(Cmd::SampleAssign) && !r.count(Cmd::SampleAudition));
+    CHECK(r.sv.xp_turn == 1 && r.sv.xp_push == 1);
+    CHECK(r.sv.xp_wheel_gen == r.v->sample_gen && r.sv.xp_wheel_track == 0);
+    r.v->xp_filter = 0;
+    r.sync();
+
+    // The indexed browser owns its own cursor. No hidden file audition or assignment,
+    // even if the surface had been on PRESETS when the touchscreen opened it.
+    r.tap(Control::Left);
+    r.v->xp_filter = 4;
+    r.sync();
+    r.cmds.clear();
+    r.jog(7);
+    r.ev(Control::Shift, EventKind::Press, 127);
+    r.jog(-2);
+    r.ev(Control::Shift, EventKind::Release);
+    r.tap(Control::JogPush);
+    r.tap(Control::Right);
+    r.tap(Control::Left);
+    r.render();
+    CHECK(r.sv.xp_turn == uint16_t(-8) && r.sv.xp_push == 2);
+    CHECK(r.sv.sample_cursor == -1 && r.sv.browse_samples);
+    CHECK(r.cmds.empty());
+    r.v->xp_filter = 0;
+    r.sync();
+    r.jog(1);
+    r.render();
+    CHECK(r.sv.sample_cursor == 3 && r.count(Cmd::SampleAudition) == 1);
 }
 
 void test_sampler() {

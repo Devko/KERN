@@ -98,16 +98,16 @@ void test_view() {
     delete e;
 }
 
-void test_freeze() {
+void test_freeze(mach::FxType type) {
     Engine* e = make_engine(true);
-    e->command(cmd(Cmd::FxSet, 0, kFxFieldType, kFxTgtReturnD, int(mach::FxType::space), 0));
+    e->command(cmd(Cmd::FxSet, 0, kFxFieldType, kFxTgtReturnD, int(type), 0));
     e->command(cmd(Cmd::PlayFromTop));
     run_blocks(*e, 50);
     CHECK(e->mixer().return_d().on() && !e->mixer().return_d().engine()->holds());
     e->command(cmd(Cmd::PerfFx, 0, 0, 0, int(PerfFx::echo_freeze), 127));
     run_blocks(*e, 600);   // the effect glides in
-    CHECK(e->mixer().return_d().engine()->holds());   // SPACE's FREEZE, from the freeze
-    CHECK(e->project().fx_return[3].p[5] == 0);       // the project's FREEZE untouched
+    CHECK(e->mixer().return_d().engine()->holds());
+    CHECK(e->project().fx_return[3].p[type == mach::FxType::space ? 5 : 4] == 0);
     e->command(cmd(Cmd::PerfFx, 0, 0, 0, 0, 0));
     run_blocks(*e, 600);
     CHECK(!e->mixer().return_d().engine()->holds());
@@ -176,7 +176,8 @@ void test_stock_dsp() {
 int main() {
     test_turns();
     test_view();
-    test_freeze();
+    for (auto type : {mach::FxType::space, mach::FxType::huge, mach::FxType::shimmer, mach::FxType::night})
+        test_freeze(type);
     test_stock_dsp();
     return finish("test_engine_fxpanel");
 }

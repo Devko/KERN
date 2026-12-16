@@ -73,11 +73,19 @@ void StepMap::smp_on_view() {
     const int n = smp_count();
     if (smp_cursor_ >= n) smp_cursor_ = n > 0 ? n - 1 : 0;
     if (!browse_) return;
+    if (view_.xp_filter) smp_level_ = true;   // EXPANSIONS can also open from PRESETS
     const int sel = selected_ < kMaxTracks ? selected_ : 0;
     if (view_.tracks[sel].machine != smp_machine_) smp_open();
 }
 
 void StepMap::smp_jog(int detents) {
+    // Only the visible expansion panel knows which row a touch selected.
+    if (view_.xp_filter) {
+        xp_wheel_gen_ = view_.sample_gen;
+        xp_wheel_track_ = uint8_t(selected_);
+        xp_turn_ = uint16_t(xp_turn_ + uint32_t(detents) * (shift_ ? 8u : 1u));
+        return;
+    }
     const int n = smp_count();
     if (n == 0) return;
     const int d = detents < -4 ? -4 : detents > 4 ? 4 : detents;
@@ -94,6 +102,12 @@ void StepMap::smp_push(Control c) {
         smp_stop();
         browse_ = false;
         send(Cmd::PresetBrowse, selected_, 0, 0, 0);
+        return;
+    }
+    if (view_.xp_filter) {
+        xp_wheel_gen_ = view_.sample_gen;
+        xp_wheel_track_ = uint8_t(selected_);
+        ++xp_push_;
         return;
     }
     const int i = smp_cursor_;
@@ -132,7 +146,24 @@ bool StepMap::render_samples_oled(int k, SurfaceOut& out) {
     const int n = smp_count();
     c.held = true;
     c.bar = OledBar::None;
+    if (v.xp_filter && k != 0) {
+        c.name = "EXPANSIONS";
+        c.value = "SHIFT + JOG";
+        c.foot = "eight at a time";
+        draw_card(o, c);
+        return true;
+    }
     if (k == 0) {
+        if (v.xp_filter) {
+            const int row = int(v.xp_preview_row) - 1;
+            const char* path = row >= 0 && row < n ? v.sample[row].name : nullptr;
+            const auto* slash = path ? std::strrchr(path, '/') : nullptr;
+            c.name = v.xp_pending ? "NEXT BAR" : v.xpm_loading ? "LOADING" : "EXPANSIONS";
+            c.value = path ? (slash ? slash + 1 : path) : "SEE SCREEN";
+            c.foot = v.xp_pending ? "queued" : "push: preview";
+            draw_card(o, c);
+            return true;
+        }
         if (v.sample_gen == 0 || n == 0) {
             c.name = "SAMPLES";
             c.value = v.sample_gen == 0 ? "READING" : "EMPTY";

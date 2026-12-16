@@ -58,7 +58,7 @@ void Engine::clock_send(uint8_t a, int n, uint8_t b, uint8_t c) {
 }
 
 bool Engine::clock_arriving() const {
-    return clk_last_in_ != 0 && frame_ - clk_last_in_ < uint64_t(rate_ * 0.5f);
+    return clk_last_in_ != 0 && (frame_ + 1) - clk_last_in_ < uint64_t(rate_ * 0.5f);
 }
 
 bool Engine::clock_refuses(const Command& c) {

@@ -73,6 +73,17 @@ int main() {
         for (float value : buffer) peak = std::fmax(peak, std::fabs(value));
     }
     CHECK(peak > .001f);
+    // A normal preset load may return after a pattern bank switches to a copied kit.
+    e->command(cmd(Cmd::PresetLoad, 0, 0, 0, 0, 9));
+    assignment = false;
+    while (e->to_samples.pop(sample)) if (sample.op == StorageOp::SampleAssignPath) { assignment = true; break; }
+    CHECK(assignment);
+    late.preset_generation = sample.gen;
+    e->command(cmd(Cmd::KitSet, 0, 0, 0, 0, 1));
+    CHECK(e->from_samples.push(late));
+    run_blocks(*e, 2);
+    CHECK(e->project().kit_live == 1 && e->project().tracks[0].smap.zones[0].slot == restored_index);
+    CHECK(!e->project().sample_path[1][0]);
     delete list;
     delete project;
     delete e;
