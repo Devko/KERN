@@ -44,7 +44,9 @@ void test_detach_when_the_engine_is_gone() {
     link.attach_local(demo.shm());
     link.read(m, t + 1.0 / 60);
     UCHECK(m.engine);
-    UCHECK(std::memcmp(&m.sv, &demo.shm()->surface.data, sizeof m.sv) == 0);
+    SurfaceView expected{};
+    UCHECK(demo.shm()->surface.read(expected));
+    UCHECK(std::memcmp(&m.sv, &expected, sizeof m.sv) == 0);
 }
 
 // UI-12: counts and indices from the segment are held to their arrays once, after a good read.
@@ -135,10 +137,10 @@ void test_catalogue_generation_and_clamp() {
     UCHECK(m.catalog.generation == 1);
     set_machine_catalog(&m.catalog);
 
-    // Unchanged: a scribble in the segment's data (no seqlock write) is not read.
-    std::memcpy(demo.shm()->catalog.data.entries[0].name, "XXXX", 5);
+    // The consumer cache is not refreshed until a new snapshot is published.
+    std::memcpy(m.catalog.entries[0].name, "KEPT", 5);
     link.read(m, 1.0 + 1.0 / 60);
-    UCHECK(std::strcmp(machine_label(0), "KICK") == 0);
+    UCHECK(std::strcmp(machine_label(0), "KEPT") == 0);
 
     // Generation 2: one more machine, a name renamed.
     static MachineCatalog c;
@@ -197,8 +199,9 @@ void test_catalogue_fallback() {
     // Another segment whose engine has not written its catalogue: back to the table.
     Demo old;
     old.set_scripted(false);
-    old.shm()->catalog.seq.store(0);
-    std::memset(&old.shm()->catalog.data, 0, sizeof old.shm()->catalog.data);
+    static MachineCatalog empty{};
+    old.shm()->catalog.write(empty);
+    old.shm()->catalog.seq.store(0);   // simulate the never-published catalogue counter
     link.attach_local(old.shm());
     old.tick(2.0);
     UCHECK(link.read(m, 2.0));

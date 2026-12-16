@@ -20,9 +20,19 @@ About 1.4 KiB into the root filesystem (briefly remounted read-write, then read-
 `/data/kern/{kern-boot.sh,kern-exit.sh,VERSION,MANIFEST}`. `MANIFEST` lists every path with its checksum, so the
 uninstaller removes exactly these. No firmware image, bootloader, kernel or driver is touched.
 
-## Run it
+## Run it from the card (default)
 
-The scripts run **on the Force**. You start them from a terminal on your PC with `ssh`; nothing runs on the PC.
+The starter zip holds this folder and `autorun.sh`. Unzip it onto the top level of the exFAT card labelled `KERN`, next
+to `KERN` and `KERN-DATA`. Switch Developer mode **on** (MPC: Preferences > Enhancements > Developer Panel), put the
+card in the Force **while MPC runs**, and tap **YES** when MPC asks to run the card's autorun script. Nothing shows on
+the screen; wait a minute, power off, take the card out and read `KERN-INSTALL-LOG.txt` on the PC: its first line is
+`RESULT: INSTALLED` or `RESULT: NOT INSTALLED` with the reason. Then switch Developer mode **off**, put the card in
+and power on. The confirmation is your YES; the installer makes the same checks and refusals as below. **The write
+through the autorun has not been run on a device yet** (its dry run has).
+
+## Run it over ssh
+
+The scripts run **on the Force**. You can also start them from a terminal on your PC with `ssh`.
 
 1. Copy this whole `kern-starter` folder to the top level of the exFAT card labelled `KERN`, next to `KERN` and
    `KERN-DATA`. Put the card in the Force while MPC runs and wait a few seconds.

@@ -17,6 +17,7 @@
 #include "engine.hpp"
 #include "storage.hpp"
 #include "../core/fx_budget.hpp"
+#include "../core/project_samples.hpp"
 #include "track_rt.hpp"
 
 namespace kern {
@@ -184,6 +185,7 @@ void Engine::preset_poll() {
             preset_browse_end(true);
     }
     if (p.selected < p.track_count) preset_list_ok(p.selected);
+    preset_preview_poll();
 }
 
 // - / + from entry `from` (-1: none): the next entry, or the first entry of the next category in
@@ -271,6 +273,19 @@ uint8_t Engine::preset_fx_fit(int t, const mach::FxSlot (&orig)[kTrackInserts]) 
 }
 
 void Engine::preset_load(int t, const Preset& pr, int index) {
+    if (preset_browsing_ && browse_track_ == t && !preview_loading_) {
+        Track original = live_->tracks[t];
+        Track candidate = original;
+        const bool keep = rig_[kRigKeepIns] != 0;
+        if (!preset_apply(pr, candidate, !keep)) return;
+        live_->tracks[t] = candidate;
+        const uint8_t retained = keep ? 0 : preset_fx_fit(t, original.fx);
+        if (retained && pr.fx_trim) { Preset plain = pr; plain.fx_trim = 0; preset_apply(plain, live_->tracks[t], false); }
+        candidate = live_->tracks[t];
+        live_->tracks[t] = original;
+        if (preset_preview_request(t, candidate, pr, index)) return;
+    }
+    ++preset_sample_token_;
     resolve_dirty();
     Track& tr = live_->tracks[t];
     SoundState before, after;
@@ -319,7 +334,9 @@ void Engine::preset_browse_end(bool keep) {
     const bool loaded = preset_last_track_ == t;
     preset_last_track_ = -1;
     browse_machine_ = 255;
-    if (keep || t < 0 || t >= live_->track_count) return;
+    if (keep || t < 0 || t >= live_->track_count) { preset_preview_clear(); return; }
+    ++preset_sample_token_;
+    psample_track_ = audition_wait_ = -1;
     Track& tr = live_->tracks[t];
     SoundState before, after;
     sound_capture(tr, before);
@@ -335,10 +352,25 @@ void Engine::preset_browse_end(bool keep) {
         for (int i = 0; i < kPresetParams; i++)
             if (mask & (1u << i)) tr.params[i] = browse_before_.params[i];
     }
+    tr.params[kPVolume] = browse_before_.params[kPVolume];
     tr.nvoice = browse_before_.nvoice;
     std::memcpy(tr.voice, browse_before_.voice, sizeof tr.voice);
     std::memcpy(tr.preset, browse_before_.preset, sizeof tr.preset);
     if (rig_[kRigKeepIns] == 0) std::memcpy(tr.fx, browse_before_.fx, sizeof tr.fx);   // 13 §8: the inserts are part of the sound
+    // The original files remained pinned during browsing, even under sample memory pressure.
+    const SampleMap restored = preview_reference_.track.smap;
+    tr.smap = SampleMap{};
+    for (int z = 0; z < restored.nzones && z < kSampleZones; z++) {
+        const int index = project_sample_add(*live_, preview_reference_.sample_path[z]);
+        tr.smap.zones[z] = restored.zones[z];
+        if (index >= 0) {
+            tr.smap.zones[z].slot = uint8_t(index);
+            live_->sample_slot[index] = preview_sample_slot_[z];
+            live_->sample_serial[index] = preview_sample_serial_[z];
+        } else tr.smap.zones[z].slot = kNoSample;
+        tr.smap.nzones = uint8_t(z + 1);
+    }
+    preset_preview_clear();
     sound_capture(tr, after);
     if (machine_back) apply_machine(t);
     if (std::memcmp(&before, &after, sizeof before) == 0) return;
@@ -367,9 +399,11 @@ void Engine::browse_machine(int t, int machine, int factory) {
         browse_cursor_ = -1;
         preset_last_track_ = -1;
         sound_capture(p.tracks[t], browse_before_);
+        preset_preview_begin(t);
         browse_machine_ = p.tracks[t].machine;
     }
     Track& tr = p.tracks[t];
+    const Track original_track = tr;
     const MachineId m = MachineId(machine);
     const bool change = machine != tr.machine;
     SoundState before, after;
@@ -377,6 +411,7 @@ void Engine::browse_machine(int t, int machine, int factory) {
     Preset* pr = pv_preset_;   // scratch (heap): the view rebuilds it from the list (pv_index_ = -2)
     pv_index_ = -2;
     if (change) track_set_machine(tr, m);
+    preset_capture(tr, *pr);
     const mach::FxSlot fx_orig[kTrackInserts] = {tr.fx[0], tr.fx[1]};
     const bool keep_ins = rig_[kRigKeepIns] != 0;   // KEEP INSERTS
     bool from_factory = false;   // a factory preset applied: its sample comes too (13 P9)
@@ -409,6 +444,11 @@ void Engine::browse_machine(int t, int machine, int factory) {
         }
     }
     if (!keep_ins) preset_fx_fit(t, fx_orig);
+    if (!preview_loading_ && (change || factory > 0) && preset_preview_request(t, tr, *pr, -1, machine, factory)) {
+        tr = original_track;
+        return;
+    }
+    if (change || factory > 0) ++preset_sample_token_;
     sound_capture(tr, after);
     if (change) {
         browse_machine_ = tr.machine;
@@ -506,6 +546,7 @@ void Engine::preset_command(const Command& c) {
                 browse_cursor_ = -1;
                 preset_last_track_ = -1;   // the browse's first load is a new undo step
                 sound_capture(p.tracks[t], browse_before_);
+                preset_preview_begin(t);
                 browse_machine_ = p.tracks[t].machine;
                 preset_list_ok(t);
             } else if (c.a == 2) {
@@ -666,6 +707,12 @@ void Engine::preset_result(const StorageResult& r) {
 }
 
 void Engine::build_view_presets(EngineView& v) {
+    v.preset_match_pending = preview_pending_;
+    v.preset_match_available = preset_browsing_ && preview_available_;
+    v.preset_match_raw = preset_browsing_ && preview_raw_;
+    v.preset_match_unmeasured = preset_browsing_ && preview_failed_;
+    v.preset_match_db = preset_browsing_ ? preview_db_ : 0.f;
+    std::snprintf(v.preset_candidate, sizeof v.preset_candidate, "%s", preview_pending_ ? preview_preset_.name : "");
     const Project& p = *live_;
     const int sel = p.selected < p.track_count ? p.selected : 0;
     const Track& tr = p.tracks[sel];

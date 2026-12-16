@@ -19,6 +19,7 @@ public:
     // Non-blocking attach to the engine's segment (platform shm_attach); retried by the caller.
     bool try_attach();
     bool attached() const { return shm_ != nullptr; }
+    uint32_t engine_pid() const { return shm_ ? shm_->header.engine_pid : 0; }
 
     // Copies the views into `m` and updates the derived time base. Returns true when anything the
     // screen shows changed (frame counter, publish counters and tiny CPU jitter excluded), so an

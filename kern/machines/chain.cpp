@@ -661,6 +661,10 @@ void InsertChain::process(float *mono, int frames, const ChainOut &out) {
         clear_slap_step();
     }
 
+    post_mono(mono, frames, out);
+}
+
+void InsertChain::post_mono(float *mono, int frames, const ChainOut &out) {
     // --- a bounce's tap: one copy, on one track, only while a take records it ------------------
     if (out.tap != nullptr) {
         for (int i = 0; i < frames; i++) out.tap[i] = mono[i];
@@ -809,6 +813,10 @@ void InsertChain::process_pair(float *left, float *right, int frames, const Chai
     } else {
         clear_slap_step();
     }
+    post_pair(left, right, frames, out);
+}
+
+void InsertChain::post_pair(float *left, float *right, int frames, const ChainOut &out) {
     // A bounce's tap: the pair's middle before the duck, as process() takes it.
     if (out.tap != nullptr && out.tap_r != nullptr) {   // KERN: the sides as they are
         for (int i = 0; i < frames; i++) {
@@ -841,6 +849,12 @@ void InsertChain::process_pair(float *left, float *right, int frames, const Chai
     // The middle, for the sends: they are mono, as every track's are.
     kmach_pair_mid(left, right, frames);
     add_sends(left, frames, out);
+}
+
+void InsertChain::process_bounce(float *left, float *right, int frames, const ChainOut &out) {
+    if (frames <= 0 || (silent() && out.tap == nullptr)) return;
+    if (right == nullptr) post_mono(left, frames, out);
+    else post_pair(left, right, frames, out);
 }
 
 }  // namespace kern::mach

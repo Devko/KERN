@@ -3,7 +3,8 @@
 This is the second way to install: you send the installer to the Force over the network and run it there, so it does
 **not** go on the SD card and the card does not have to be mounted while you install. You need a shell where `tar` can
 pipe binary data: **WSL, Git Bash, Linux or macOS** (not PowerShell). On plain Windows use the
-[main install guide](INSTALL.md), which copies the installer to the card instead.
+[main install guide](INSTALL.md), which copies the installer to the card and runs it from there with Akai's
+Developer-mode autorun instead.
 
 > **KERN is beta. No warranty, use at your own risk.** It is beta software from one author, tried on one Force. Things
 > can go wrong: KERN can crash, lose or corrupt projects and samples, damage the SD card's files, or fail to start. The

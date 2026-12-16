@@ -28,6 +28,7 @@
 #include "export.hpp"
 #include "fx_user_store.hpp"
 #include "preset_store.hpp"
+#include "preset_preview_data.hpp"
 #include "render_pool.hpp"
 #include "sample_browser.hpp"
 #include "spectrum.hpp"
@@ -74,6 +75,7 @@ struct SavedSound {
 //                     new index (move), name = the project (append); KERN-DATA/setlist.txt rewritten
 enum class StorageOp : uint8_t { Save, Load, Autosave,
                                  ProjSave, ProjLoad, ProjNew, ProjDuplicate, ProjDelete, ProjRename, Recover, Dismiss, Rescan,
+                                 ProjEarlier, ProjEarlierOpen,
                                  Preload, SetListEdit,
                                  // EXPORT (SM26, engine/storage_export.cpp): slot = source, flag = format,
                                  // dirty = stems | midi << 1, name = the project; the answer's slot
@@ -146,6 +148,8 @@ struct StorageResult {
     char missing_key[kMachineKeyLen];   // the first such machine's key (core/projfile.hpp)
     uint8_t missing_samples;         // a load: samples not found or not loaded (15 SP5)
     char missing_sample[kMachineKeyLen];   // the first one's file name, cut to fit
+    ProjectEarlierList earlier;
+    uint8_t earlier_fallback;             // an older project revision was used to open the file
 };
 enum SetListEditKind : uint8_t { kSetAppend = 0, kSetRemove = 1, kSetMove = 2, kSetClear = 3 };
 // The set list as the storage thread holds it (LV23; storage.cpp reads and writes setlist.txt).
@@ -308,6 +312,7 @@ public:
     SpscRing<StorageRequest, 8> to_storage;
     SpscRing<StorageResult, 8> from_storage;
     Project& storage_project() { return *storage_; }
+    void storage_restore_saved_sound(const Project& p) { capture_saved(p, *alt_saved_); }
     // The set list's preload (LV23): the storage thread reads the next entry into this third
     // buffer while a song plays (StorageOp::Preload); the audio thread leaves it alone while that
     // read is in flight, and swaps it with storage_ when NEXT takes it (storage_engine.cpp).
@@ -335,6 +340,9 @@ public:
     // wait behind, a project's save or load.
     SpscRing<StorageRequest, 8> to_presets;
     SpscRing<StorageResult, 8> from_presets;
+    SpscRing<PreviewRequest, 4> to_preview;
+    SpscRing<PreviewResult, 4> from_preview;
+    std::atomic<uint32_t> preview_wanted_token{0};
     // SAMPLER samples (15 SP6, storage_samples.cpp / samples_engine.cpp): the folder being browsed,
     // written by the storage thread; requests and the zones an assign loaded, on rings of their own.
     Seqlock<SampleListData> sample_list;
@@ -475,6 +483,8 @@ public:
     // ProjectReadNotes): says so in a toast. A load while running says it with its result.
     void missing_machines_toast(int tracks, const char* key);
     void missing_samples_toast(int samples, const char* name);   // 15 SP5: "MISSING <file>"
+    void recovery_warning();   // startup fallback or failed exit save; before audio starts
+    void earlier_save_warning(int number);
     const char* project_name() const { return proj_name_; }
     bool project_dirty() const { return dirty_forced_ || edit_seq_ != saved_seq_; }
     bool switching() const { return switch_state_ != 0; }
@@ -541,6 +551,18 @@ private:
     // workflow pass: what a knob edits, quantized mutes, tap tempo, count-in, scene capture
     float* edit_slot(int t, int param, int* scene_out = nullptr);
     void mix_edit(int t, int param, float v, bool absolute);
+    void mix_reference_command(const Command& c);
+    void mix_reference_tick(int frames);
+    void mix_reference_view(EngineView& v);
+    void mix_reference_clear() { mix_ref_count_ = 0; mix_ref_ramping_ = 0; }
+    bool mix_reference_scope(int t);
+    float mix_reference_value(int t, int field);
+    static constexpr int kMixRefFields = 6;
+    float mix_ref_[kMaxTracks][kMixRefFields] = {}, mix_ref_from_[kMaxTracks][kMixRefFields] = {};
+    int8_t mix_ref_scope_[kMaxTracks][kMixRefFields] = {};
+    int mix_ref_left_[kMaxTracks] = {};
+    int mix_ref_count_ = 0, mix_ref_frames_ = 1, mix_ref_kit_ = 0;
+    uint64_t mix_ref_ramping_ = 0;
     void queue_flip(bool solo, int t, bool on, int grid);
     void apply_pending(bool all);
     void clear_mutes(bool solo, int lq);         // DELETE + MUTE / SOLO: one command, one toast
@@ -619,6 +641,15 @@ private:
     // SN14b: a preset load or pick plays one note at the track's NOTE when the track is not playing its
     // pattern (rig AUDITION); after a sample request, when the file is in (sample_result_assign).
     void preset_audition(int t);
+    void preset_preview_capture(PreviewSound& out, int track);
+    void preset_preview_begin(int track);
+    bool preset_preview_request(int track, const Track& candidate, const Preset& preset, int index,
+                                int machine = -1, int factory = 0);
+    bool preset_preview_enqueue();
+    void preset_preview_poll();
+    void preset_preview_command(const Command& c);
+    void preset_preview_output(int frames);
+    void preset_preview_clear();
     void preset_samples_send();
     void sample_poll();                           // every block: the list's new copy
     void preset_poll();                           // the list's copy; a scan when the machine changes
@@ -849,6 +880,7 @@ private:
     struct RecPlace { int k; int micro; bool fired; int track_step; };
     void rec_command(const Command& c);
     void rec_arm(bool on, int replace);
+    void rec_check_replace();
     void rec_end_pass();
     void rec_reset();
     void rec_tick();
@@ -874,6 +906,13 @@ private:
     void retro_note_off(int t, uint8_t note);
     void retro_clear() { retro_n_ = 0; }
     void retro_capture();
+    struct RetroWindow {
+        double now = 0, top = 0, from = 0;
+        int first = 0, last = -1, n = 0, b0 = 0, last_bar = 0, bars = 0;
+    };
+    RetroWindow retro_window() const;
+    void retro_track_window(const RetroWindow& w, int t, int& bars, int& start, int& need) const;
+    void build_capture_hint(EngineView& v);
     // performance capture (LV34, engine/capture.cpp): lanes for macros, MASTER and the PERF FX.
     void capture_command(const Command& c);      // ClearLocks, ClearMotion, SetMotionRes, LaneTouch
     bool lane_turn(int lane, float v, bool absolute);   // a recording pass: the move is the lane's
@@ -1007,9 +1046,43 @@ private:
     // RESAMPLE (resample.cpp). Settings (the rig's, for the session): SOURCE, LENGTH, START.
     TakeRing* take_ = nullptr;                   // the take's ring (Engine::init)
     float* rs_tap_ = nullptr;                    // the source track's tap: L then R, kBlock each
+    // Track freeze is one session-only pattern cache. Audio owns both the metadata and the
+    // preallocated planes. The saved source track, automation and notes are never rewritten.
+    float* freeze_audio_ = nullptr;
+    float freeze_tap_[2 * kBlock] = {};
+    uint32_t freeze_capacity_ = 0, freeze_frames_ = 0, freeze_edit_seq_ = 0;
+    uint64_t freeze_origin_ = 0;
+    uint64_t freeze_switch_frame_ = 0;
+    float freeze_tempo_ = 0.0f;
+    float freeze_entry_l_ = 0.0f, freeze_entry_r_ = 0.0f;
+    int freeze_from_ = 0, freeze_to_ = -1, freeze_wrap_ = -1;
+    int freeze_length_ = 0;
+    uint8_t freeze_track_ = 255, freeze_pattern_ = 255, freeze_kit_ = 255;
+    TrackFreezeState freeze_state_ = kFreezeIdle;
+    bool freeze_pair_ = false, freeze_use_rs_tap_ = false;
+    void freeze_init();
+    void freeze_clear(const char* reason = nullptr);
+    void freeze_command(const Command& c);
+    bool freeze_command_keeps_cache(const Command& c) const;
+    bool freeze_capture_audible(int track) const;
+    void freeze_block_start();
+    void freeze_check_scope();
+    void freeze_cycle_line(int offset);
+    void freeze_capture_block(int frames);
+    bool freeze_active(int track) const { return freeze_state_ == kFreezePlaying && track == freeze_track_; }
+    int freeze_tap_track() const { return freeze_state_ == kFreezeCapturing ? freeze_track_ : -1; }
+    void freeze_output(float* left, float* right, int frames) const;
     float rs_mix_[2 * kBlock] = {};              // a track's or no input's block, interleaved
     const float* in_ = nullptr;                  // this block's input (set_input), or none
     bool input_present_ = false;                 // the device delivered an input block
+    bool input_monitor_enabled_ = false;
+    bool input_monitor_dirty_ = false;
+    float input_monitor_level_ = 0.4f;            // about -12 dB on the mixer scale
+    float input_monitor_pan_ = 0.5f;
+    float input_monitor_send_[4]{};
+    void input_monitor_command(const Command& c);
+    void input_monitor_block(int frames);
+    void input_monitor_view(EngineView& v) const;
     float rs_in_peak_ = 0.0f;                    // the input's peak since the last view
     // INPUT LOOPER (input_looper_engine.cpp). Settings (the rig's, for the session); START is RESAMPLE's.
     InputLooper* il_ = nullptr;                  // Engine::init; null when its memory could not be had
@@ -1197,6 +1270,7 @@ private:
     char proj_name_[kProjectNameLen] = {};
     char staged_name_[kProjectNameLen] = {};      // ProjectName chunks, for ProjectSaveAs
     uint32_t edit_seq_ = 0, saved_seq_ = 0, save_seq_ = 0;
+    uint32_t autosave_seq_ = 0;                   // only a successful matching acknowledgment clears edits
     StorageRequest snap_req_{};                   // the request a running snapshot ends with
     int snap_stage_ = -1;                         // next stage to copy; -1: none running
     uint8_t snap_kind_ = 0;
@@ -1238,6 +1312,7 @@ private:
     double glide_span_ = 384.0;                   // its length in ticks, up to the line (glide_plan)
     StorageResult switch_result_{};               // the result that asked for the swap
     ProjectListData list_tmp_{}, list_{};         // seqlock copy, last good copy
+    ProjectEarlierList project_earlier_{};
     uint32_t list_seen_ = 0;
     // The set list (LV23). preload_ is the third Project (init): the next entry, read ahead.
     Project* preload_ = nullptr;
@@ -1303,6 +1378,7 @@ private:
     bool sample_scanned_ = false;                 // the first list was asked for
     int8_t psample_track_ = -1;                   // a preset's samples waiting for sample_busy_, -1 none
     bool psample_factory_ = false;                // ... from a factory preset (only onto a track with none)
+    uint32_t preset_sample_token_ = 0;
     char psample_[kSamplePathLen] = {};
     uint16_t ppad_has_ = 0;                       // a RACK preset's pad values (55 section 5): bit n = pad n, waiting for its zone
     PadVoice ppad_[kRackPads] = {};
@@ -1327,6 +1403,16 @@ private:
     char preset_staged_[kPresetNameLen] = {};     // PresetName chunks, for PresetSave / PresetRename
     char preset_old_[kPresetNameLen] = {};        // a rename in flight: the name tracks played it under
     uint32_t preset_seq_ = 0;
+    PreviewSound preview_reference_{};
+    uint8_t preview_sample_slot_[kSampleZones]{};
+    uint32_t preview_sample_serial_[kSampleZones]{};
+    Preset preview_preset_{};
+    Track preview_candidate_{};
+    uint32_t preview_token_ = 0, preview_edit_seq_ = 0;
+    int preview_index_ = -1, preview_machine_ = -1, preview_factory_ = 0;
+    int preview_track_ = -1, preview_gain_track_ = -1;
+    bool preview_pending_ = false, preview_loading_ = false, preview_raw_ = false, preview_available_ = false, preview_failed_ = false, preview_queued_ = false;
+    float preview_db_ = 0, preview_gain_ = 1, preview_target_ = 1;
     Preset* pv_preset_ = nullptr;                 // the view's current entry as a preset (heap, init)
     int pv_index_ = -2;                           // its list index (-2: none built yet)
     uint32_t pv_gen_ = 0;
@@ -1393,6 +1479,7 @@ private:
     // live recording (engine/record.cpp). recording_ is the arm; rec_mode_ says how it writes.
     uint8_t rec_mode_ = 0;                        // 0 off, 1 REC (replace), 2 OVERDUB
     int rec_track_ = -1;                          // REC: the track whose passed steps are cleared
+    int rec_replace_pattern_ = -1;                // never clear a newly selected clip from the old pass
     int rec_replace_left_ = 0;                    // REC: steps of rec_track_ still to clear
     uint16_t rec_group_ = 0;                      // the pass's undo group, 0 = none yet
     uint64_t rec_written_[kMaxTracks] = {};       // steps written in this pass (current pattern)

@@ -23,6 +23,7 @@ void settle(Engine& e, Storage& st, EngineView& v) {
     for (int k = 0; k < 4; k++) {
         run_blocks(e, 1);
         while (st.preset_poll(e)) {}
+        acknowledge_preview(e);
     }
     run_blocks(e, 1);
     e.build_view(v);

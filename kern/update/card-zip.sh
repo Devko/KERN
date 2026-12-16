@@ -2,8 +2,9 @@
 # card-zip.sh: makes the first-install downloads of a published release (docs/concept/54-online-update.md §11):
 #   kern-card-<version>.zip     the SD card's contents: KERN/ (exactly the release archive's files) and KERN-DATA/
 #                               (the demo content). Extracted to the root of an exFAT card labelled KERN.
-#   kern-starter-abi<N>-r<seq>.zip   the starter installer's folder (spikes/starter, without its card/ folder): what the
-#                               one eMMC write runs, from the PC over SSH (INSTALL.md step 4). Never on the card.
+#   kern-starter-abi<N>-r<seq>.zip   the starter installer's folder (spikes/starter, without its card/ folder): plus autorun.sh at its top level: what the
+#                               one eMMC write runs, from the card through Akai's Developer-mode autorun (INSTALL.md step 3) or
+#                               from the PC over SSH.
 #   card.json, card.json.sig    a flat JSON manifest of the two zips (names, sizes, SHA-512), signed with the
 #                               release key like manifest.json, so a page or a person can check a download.
 # Runs on the release maker's PC (Linux, WSL) after release.sh, once per channel; needs GNU tar, python3, sha512sum.
@@ -70,13 +71,15 @@ done
 # The folder's README is the user-facing zip/README.md; the spike's own README.md and ROLLBACK.md stay in the repository.
 [ -f "$STARTER/zip/README.md" ] || { echo "no $STARTER/zip/README.md" >&2; exit 1; }
 cp "$STARTER/zip/README.md" "$WORK/starter/README.md"
+[ -f "$STARTER/zip/autorun.sh" ] || { echo "no $STARTER/zip/autorun.sh" >&2; exit 1; }
+cp "$STARTER/zip/autorun.sh" "$WORK/autorun.sh"   # the starter zip's top level, next to kern-starter/
 
 CARDZIP=kern-card-$VERSION.zip
 STARTZIP=kern-starter-abi$ABI-r$SEQ.zip
 rm -f "$D"/kern-card-*.zip "$D"/kern-starter-abi*.zip
 # Fixed time stamps and sorted names: the same input gives the same bytes. exFAT keeps no modes; the zip still marks
 # the programs executable for anyone who unpacks it elsewhere.
-KERN_Z_CARD="$WORK/card" KERN_Z_START="$WORK/starter" KERN_Z_OUT="$D" KERN_Z_CARDZIP=$CARDZIP KERN_Z_STARTZIP=$STARTZIP \
+KERN_Z_AUTORUN="$WORK/autorun.sh" KERN_Z_CARD="$WORK/card" KERN_Z_START="$WORK/starter" KERN_Z_OUT="$D" KERN_Z_CARDZIP=$CARDZIP KERN_Z_STARTZIP=$STARTZIP \
 python3 -I - << 'PY'
 import os, zipfile
 e = os.environ
@@ -101,6 +104,14 @@ def pack(root, top, dest):
                     z.writestr(zi, f.read())
 pack(e["KERN_Z_CARD"], "", os.path.join(e["KERN_Z_OUT"], e["KERN_Z_CARDZIP"]))
 pack(e["KERN_Z_START"], "kern-starter/", os.path.join(e["KERN_Z_OUT"], e["KERN_Z_STARTZIP"]))
+# autorun.sh at the zip's top level: unzipped onto the card it sits in the card's root, where Akai's Developer-mode
+# autorun looks for it.
+with zipfile.ZipFile(os.path.join(e["KERN_Z_OUT"], e["KERN_Z_STARTZIP"]), "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    zi = zipfile.ZipInfo("autorun.sh", STAMP)
+    zi.compress_type = zipfile.ZIP_DEFLATED
+    zi.external_attr = 0o100755 << 16
+    with open(e["KERN_Z_AUTORUN"], "rb") as f:
+        z.writestr(zi, f.read())
 PY
 
 csize=$(wc -c < "$D/$CARDZIP" | tr -d ' ');   csha=$(sha512sum "$D/$CARDZIP" | cut -d' ' -f1)

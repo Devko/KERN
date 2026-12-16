@@ -200,6 +200,7 @@ public:
         }
         mbrowse::open_request() = -1;
         if (!op && was_open_) {
+            preview_raw_down_ = preview_keep_down_ = false;
             naming_ = 0;
             del_.clear();
             clr_.clear();
@@ -365,6 +366,15 @@ public:
             pressed_ = done_.contains(p.x, p.y) ? kDone : cancel_.contains(p.x, p.y) ? kCancelName : -1;
             return true;   // the sheet swallows the rest
         }
+        if (view_ == View::Presets && preview_rect(0).contains(p.x, p.y)) {
+            preview_raw_down_ = true;
+            f.act.cmd(Cmd::PresetPreview, ev.preset_track, 0, 0, 0, 1);
+            return true;
+        }
+        if (view_ == View::Presets && preview_rect(1).contains(p.x, p.y)) {
+            preview_keep_down_ = psheet::match_keep_enabled(ev);
+            return true;
+        }
         for (int l = 0; l < kLists; ++l) {
             if (!list_shown(l) || !body(l).contains(p.x, p.y)) continue;
             drag_list_ = l;
@@ -394,6 +404,17 @@ public:
 
     void release(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
+        if (preview_raw_down_) {
+            preview_raw_down_ = false;
+            f.act.cmd(Cmd::PresetPreview, ev.preset_track, 0, 0, 0, 0);
+            return;
+        }
+        if (preview_keep_down_) {
+            preview_keep_down_ = false;
+            if (preview_rect(1).contains(p.x, p.y) && psheet::match_keep_enabled(ev))
+                f.act.cmd(Cmd::PresetPreview, ev.preset_track, 0, 0, 1);
+            return;
+        }
         const int was = pressed_, cat = cat_down_, row = row_down_, tab = tab_down_, sw = sw_down_, crumb = crumb_down_;
         pressed_ = cat_down_ = row_down_ = tab_down_ = sw_down_ = crumb_down_ = -1;
         if (naming_) {
@@ -850,6 +871,12 @@ private:
         const float y = a < 2 ? y0 + h * float(a) : y0 + 2 * h + T.psh_head_h + h * float(a - 2);
         return {act_.x, y, act_.w, h};
     }
+    Rect preview_rect(int which) const {
+        const float u = T.grid_unit;
+        const float y = act_rect(kActs - 1).b() + 5 * u;
+        const float w = (act_.w - 3 * u) * .5f;
+        return {act_.x + u + float(which) * (w + u), y, w, 8 * u};
+    }
     int act_at(float x, float y) const {
         const int n = view_ == View::Samples ? kSampleActCount : kActs;
         for (int a = 0; a < n; ++a)
@@ -1157,7 +1184,7 @@ private:
         else std::snprintf(head, sizeof head, "PRESET  \xC2\xB7  %.*s %d", int(kPresetCatLen - 1), ev.preset_cat[filter_], psheet::category_size(ev, filter_));
         g.legend(c.name + 2 * U, hy, head);
         g.legend(c.cat + 2 * U, hy, "CATEGORY");
-        g.legend(c.src + 2 * U, hy, "SOURCE");
+        g.legend(c.src + 2 * U, hy, "STATE / ORIGIN");
         g.hrule(list_.x, list_.y + T.psh_head_h, list_.w);
         for (const float x : {c.name, c.cat, c.src}) g.vrule(x, list_.y, list_.h, faint);
         const Rect b = body(kListPresets);
@@ -1240,7 +1267,9 @@ private:
         // amber as everything that waits; the source column says what loads it.
         if (pend) {
             g.pending(r.x + 1, r.y + 1, r.w - 2, rh - 1);
-            g.legend(c.src + 2 * U, base - T.fs_legend * T.cap_h, "PUSH LOADS", hex(T.queue));
+            g.legend(c.src + 2 * U, base - T.fs_legend * T.cap_h, psheet::row_role(ev, idx), hex(T.queue));
+        } else if (cur) {
+            g.legend(c.src + 2 * U, base - T.fs_legend * T.cap_h, psheet::row_role(ev, idx), Gfx::rev_ink(ink, rv));
         } else if (psheet::is_user(ev, idx)) {
             g.legend(c.src + 2 * U, base - T.fs_legend * T.cap_h, "USER", Gfx::rev_ink(ink2, rv));
         }
@@ -1586,6 +1615,22 @@ private:
         }
         // The plate: what the panel does while the sheet is up.
         const float py = (smp ? act_rect(kSampleActCount - 1) : act_rect(kActs - 1)).b() + 2 * U;
+        if (!smp) {
+            char text[64];
+            psheet::match_text(ev, text, sizeof text);
+            g.legend(act_.x + U, py, text, ev.preset_match_pending ? hex(T.queue) : ink);
+            for (int button = 0; button < 2; ++button) {
+                const Rect r = preview_rect(button);
+                const bool enabled = button == 0 || psheet::match_keep_enabled(ev);
+                g.frame(r.x, r.y, r.w, r.h, T.rule_w, enabled ? ink : hex(T.faint));
+                g.text_cap(r.cx(), r.y + 2 * U, kSansSemi, T.fs17, NVG_ALIGN_CENTER,
+                           enabled ? ink : hex(T.faint), button == 0 ? "HOLD RAW" : "KEEP TRIM");
+                g.legend(r.x + U, r.y + 5 * U, button == 0 ? "COMPARE GAIN" : "SAVE LEVEL", ink3);
+            }
+            const float bottom = preview_rect(0).b() + U;
+            if (bottom + 2 * U < act_.b()) g.legend(act_.x + U, bottom, "KEEP USES ORIGINAL GAIN", ink3);
+            return;
+        }
         static constexpr const char* kKey[3] = {"JOG", "MODE", "Q-LINKS"};
         // LV27: while the transport runs and the track is heard, a turn only moves the cursor (the
         // audience hears no search) and the push loads; the line says so in amber.
@@ -1807,6 +1852,7 @@ private:
     double land_t_ = -100, row_t_ = -100, cat_t_ = -100, tap_any_ = -100;
     double tap_t_[kSampleActCount] = {-100, -100, -100, -100, -100, -100, -100};
     int pressed_ = -1, cat_down_ = -1, row_down_ = -1, tapped_row_ = -1, tap_cat_ = -1, tap_tab_ = -1;
+    bool preview_raw_down_ = false, preview_keep_down_ = false;
     int tab_down_ = -1, sw_down_ = -1, crumb_down_ = -1, drag_list_ = -1;
     psheet::DeleteArm del_;
     char before_[kPresetNameLen + 1] = {};

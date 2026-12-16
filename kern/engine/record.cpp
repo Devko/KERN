@@ -32,6 +32,7 @@
 #include "../core/machines.hpp"
 #include "../core/scales.hpp"
 #include "engine.hpp"
+#include <algorithm>
 #include "track_rt.hpp"
 
 namespace kern {
@@ -89,6 +90,7 @@ void Engine::rec_end_pass() {
     rec_group_ = 0;
     rec_replace_left_ = 0;
     rec_track_ = -1;
+    rec_replace_pattern_ = -1;
     nmotion_ = 0;
     motion_touch_ = 0;
     rec_nerase_ = 0;
@@ -96,6 +98,15 @@ void Engine::rec_end_pass() {
     rec_preskip_ = 0;
     rec_len_left_ = -1;
     capture_end_pass();   // the motion lanes being recorded (capture.cpp)
+}
+
+void Engine::rec_check_replace() {
+    if (rec_mode_ != 1) return;
+    const int track = rec_target();
+    if (track != rec_track_ || edit_pat(track) != rec_replace_pattern_ || clip_ref_[track] == kClipRefStopped) {
+        rec_mode_ = 2;
+        rec_replace_left_ = 0;
+    }
 }
 
 void Engine::rec_arm(bool on, int replace) {
@@ -113,6 +124,7 @@ void Engine::rec_arm(bool on, int replace) {
     if (recording_) {   // the other record button: same pass, other mode
         if (mode == 1 && rec_mode_ != 1) {
             rec_track_ = sel;
+            rec_replace_pattern_ = edit_pat(sel);
             rec_replace_left_ = len;
         }
         if (mode == 2) rec_replace_left_ = 0;
@@ -127,6 +139,7 @@ void Engine::rec_arm(bool on, int replace) {
     rec_notes_ = 0;
     rec_last_step_ = 255;
     rec_track_ = sel;
+    rec_replace_pattern_ = edit_pat(sel);
     rec_replace_left_ = mode == 1 ? len : 0;
     rec_len_left_ = p.rec_length ? bar16() * int(p.rec_length) : -1;
     if (!playing_ && p.count_in > 0 && !countin_on_) {
@@ -193,18 +206,22 @@ void Engine::rec_command(const Command& c) {
             }
             break;
         }
-        case Cmd::RecErase:
+        case Cmd::RecErase: {
             if (t < 0) break;
+            const int16_t note = int16_t(c.a < 0 ? -1 : (c.a > 127 ? 127 : c.a));
             if (c.b != 0) {
                 if (!recording_ || rec_nerase_ >= kRecErase) break;
-                rec_erase_[rec_nerase_++] = RecErase{uint8_t(t), int16_t(c.a < 0 ? -1 : (c.a > 127 ? 127 : c.a))};
+                rec_erase_[rec_nerase_++] = RecErase{uint8_t(t), note};
             } else {
-                int i = 0;
-                for (int k = 0; k < rec_nerase_; k++)
-                    if (!(rec_erase_[k].track == t && rec_erase_[k].note == c.a)) rec_erase_[i++] = rec_erase_[k];
-                rec_nerase_ = i;
+                for (int k = 0; k < rec_nerase_; ++k) {
+                    if (rec_erase_[k].track != t || rec_erase_[k].note != note) continue;
+                    for (int i = k + 1; i < rec_nerase_; ++i) rec_erase_[i - 1] = rec_erase_[i];
+                    --rec_nerase_;
+                    break;
+                }
             }
             break;
+        }
         default: break;
     }
 }
@@ -579,14 +596,22 @@ void Engine::build_view_rec(EngineView& v, int /*selected*/) {
     v.rec_pass_notes = rec_notes_;
     v.rec_last_step = recording_ ? rec_last_step_ : 255;
     v.rec_erase_count = 0;
+    v.rec_erase_tracks = 0;
     std::memset(v.rec_erase_notes, 0, sizeof v.rec_erase_notes);
-    for (int k = 0; k < rec_nerase_ && v.rec_erase_count < 8; k++)
-        if (rec_erase_[k].track == sel)
-            v.rec_erase_notes[v.rec_erase_count++] = uint8_t(rec_erase_[k].note < 0 ? 255 : rec_erase_[k].note);
+    for (int k = 0; k < rec_nerase_; ++k) {
+        const auto& held = rec_erase_[k];
+        if (held.track >= p.track_count || clip_ref_[held.track] == kClipRefStopped) continue;
+        v.rec_erase_tracks |= uint64_t(1) << held.track;
+        const uint8_t note = machine_is_drum(MachineId(p.tracks[held.track].machine)) || held.note < 0
+            ? 255 : uint8_t(held.note);
+        auto* end = v.rec_erase_notes + v.rec_erase_count;
+        if (std::find(v.rec_erase_notes, end, note) == end) v.rec_erase_notes[v.rec_erase_count++] = note;
+    }
     v.rec_seq = rec_seq_;
     v.rec_to = uint8_t(rec_to_ >= 0 && rec_to_ < p.track_count ? rec_to_ + 1 : 0);
     v.rec_length = p.rec_length;
     v.rec_length_left = uint8_t(recording_ && rec_len_left_ > 0 ? (rec_len_left_ > 255 ? 255 : rec_len_left_) : 0);
+    build_capture_hint(v);
 }
 
 // --- CAPTURE (WM11) ------------------------------------------------------------------------------
@@ -624,6 +649,61 @@ void Engine::retro_note_off(int t, uint8_t note) {
     }
 }
 
+Engine::RetroWindow Engine::retro_window() const {
+    RetroWindow w;
+    w.now = retro_now16();
+    w.top = double(song_step_) - double(cycle_step_);
+    w.from = std::max(w.now - double(8 * bar16()), w.top) - .5;
+    w.first = 1 << 30;
+    for (int k = retro_n_; k >= 1; --k) {
+        const Retro& r = retro_[(retro_head_ - k + kRetro) % kRetro];
+        if (r.at16 < w.from || r.at16 > w.now + .5 || r.track >= live_->track_count) continue;
+        const int s = int(std::floor(r.at16 - w.top + .5));
+        w.first = std::min(w.first, s);
+        w.last = std::max(w.last, s);
+        ++w.n;
+    }
+    if (!w.n) return w;
+    w.first = std::max(0, w.first);
+    w.last_bar = w.last / bar16();
+    w.b0 = std::max(w.first / bar16(), w.last_bar - 7);
+    const int span = w.last_bar - w.b0 + 1;
+    w.bars = span <= 1 ? 1 : span <= 2 ? 2 : span <= 4 ? 4 : 8;
+    return w;
+}
+
+void Engine::retro_track_window(const RetroWindow& w, int t, int& bars, int& start, int& need) const {
+    const TrackSlot& ts = track_slot(*live_, live_->pattern, t);
+    const int sp = ts.speed < kSpeeds ? ts.speed : kSpeedX1;
+    const double per = double(speed_per16(sp)) / double(speed_div(sp));
+    bars = w.bars;
+    while (bars > 1 && double(bars * bar16()) * per > kTrackSteps) bars /= 2;
+    start = std::max(w.b0, w.last_bar + 1 - bars) * bar16();
+    need = int(double(bars * bar16()) * per + .5);
+}
+
+void Engine::build_capture_hint(EngineView& v) {
+    v.capture_notes = 0;
+    v.capture_tracks = 0;
+    v.capture_bars = v.capture_min_bars = 0;
+    if (recording_ || !retro_n_) return;
+    const RetroWindow w = retro_window();
+    if (!w.n) return;
+    // Two bounded passes over at most 512 events; no prospective pattern copies.
+    int bars[kMaxTracks] = {}, start[kMaxTracks] = {}, need[kMaxTracks] = {};
+    for (int t = 0; t < live_->track_count; ++t) retro_track_window(w, t, bars[t], start[t], need[t]);
+    int minimum = 8;
+    for (int k = retro_n_; k >= 1; --k) {
+        const Retro& r = retro_[(retro_head_ - k + kRetro) % kRetro];
+        if (r.track >= live_->track_count || r.at16 < w.from || r.at16 > w.now + .5 || r.at16 - w.top < start[r.track] - .5) continue;
+        ++v.capture_notes;
+        v.capture_tracks |= uint64_t(1) << r.track;
+        v.capture_bars = uint8_t(std::max(int(v.capture_bars), bars[r.track]));
+        minimum = std::min(minimum, need[r.track] > kTrackSteps ? 0 : bars[r.track]);
+    }
+    if (v.capture_notes) v.capture_min_bars = uint8_t(minimum);
+}
+
 void Engine::retro_capture() {
     Project& p = *live_;
     if (recording_) {
@@ -631,30 +711,12 @@ void Engine::retro_capture() {
         return;
     }
     const int pat = p.pattern;
-    const double now = retro_now16();
-    const double top = double(song_step_) - double(cycle_step_);   // where the playing pattern started
-    const double from = (now - 128.0 > top ? now - 128.0 : top) - 0.5;
-    // The window's notes, oldest first, and the bars they span (sixteenths of the pattern, rounded).
-    int first = 1 << 30, last = -1, n = 0;
-    for (int k = retro_n_; k >= 1; k--) {
-        const Retro& r = retro_[(retro_head_ - k + kRetro) % kRetro];
-        if (r.at16 < from || r.at16 > now + 0.5 || r.track >= p.track_count) continue;
-        const int s = int(std::floor(r.at16 - top + 0.5));
-        first = s < first ? s : first;
-        last = s > last ? s : last;
-        n++;
-    }
-    if (n == 0) {
+    const RetroWindow window = retro_window();
+    const double now = window.now, top = window.top, from = window.from;
+    if (window.n == 0) {
         toast("CAPTURE: nothing played to keep");
         return;
     }
-    if (first < 0) first = 0;
-    const int b16 = bar16();   // SQ13
-    const int last_bar = last / b16;
-    int b0 = first / b16;
-    if (last_bar - b0 + 1 > 8) b0 = last_bar - 7;
-    const int span = last_bar - b0 + 1;
-    const int bars = span <= 1 ? 1 : (span <= 2 ? 2 : (span <= 4 ? 4 : 8));
     const int L = master_length();
     const int sg = p.patterns[pat].swing_grid;
     int notes = 0, tracks = 0, bars_max = 0;
@@ -663,11 +725,8 @@ void Engine::retro_capture() {
         const TrackSlot& ts = track_slot(p, pat, t);
         const int sp = ts.speed < kSpeeds ? ts.speed : kSpeedX1;
         const double per = double(speed_per16(sp)) / double(speed_div(sp));   // track steps a sixteenth
-        int tb = bars;
-        while (tb > 1 && double(tb) * double(b16) * per > double(kTrackSteps)) tb /= 2;
-        // A track that holds fewer bars than were played takes the last ones.
-        const int w0 = (b0 > last_bar + 1 - tb ? b0 : last_bar + 1 - tb) * b16;
-        const int need = int(double(tb) * double(b16) * per + 0.5);
+        int tb = 0, w0 = 0, need = 0;
+        retro_track_window(window, t, tb, w0, need);
         const double depth = track_swing_depth(t);
         TrackPattern& tp = tp_scratch_;
         bool touched = false;

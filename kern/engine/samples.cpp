@@ -190,7 +190,8 @@ void SampleStore::audition_end() {
 int SampleStore::retire_unused(const bool keep[kSampleSlots]) {
     int n = 0;
     for (int s = 0; s < kSampleSlots; s++) {
-        if (owned_[s] == nullptr || keep[s]) continue;
+        if (owned_[s] == nullptr || keep[s] ||
+            ((preview_pins_[s >> 5].load() | preview_deferred_[s >> 5].load()) & (1u << (s & 31)))) continue;
         retire(s);
         n += owned_[s] == nullptr ? 1 : 0;
     }

@@ -46,7 +46,7 @@
   **Developer mode** (Preferences > Enhancements > Developer Panel): it starts `sshd` with root login and an
   empty password, and offers an unsigned `autorun.sh` in a drive's root to run as root after a YES prompt
   [V:S11 NOTES.md, 2026-11-24 entry and settings notes; Live III and Key 37]. Present on the owner's Force with
-  3.10.1 and switched on [V:S12 "Starter hook points"]; its autorun from the SD slot is untested [A58].
+  3.10.1 and switched on [V:S12 "Starter hook points"]; its autorun from the SD slot works: MPC offers it when the card is inserted while MPC runs, YES runs it as root from `/media/KERN` (`noexec`), tested 2026-12-16 [V:S42; A58].
 - A factory reset formats `/data` [V:S2 02:559].
 
 ## Options considered
@@ -116,10 +116,15 @@ KERN had never run. Back to KERN: reboot.
 **8. Install routes.** Root is needed once per Akai firmware version. Each route shows what it will write and
 waits for a confirmation.
 
-- **Akai's Developer mode** (MPC OS 3.10.1 and later) [A58]: the KERN card, or a USB stick, carries
-  `autorun.sh` in its root. Switch Developer mode on, insert the card, tap YES: the script runs
-  `sh KERN/install/kern-install.sh` (through `sh`, because the card is mounted `noexec`). Switch Developer mode
-  off afterwards: its SSH accepts root with an empty password.
+- **Akai's Developer mode** (MPC OS 3.10.1 and later) [A58], **the default route** (owner, 2026-12-16): the starter
+  zip puts `autorun.sh` in the card's root beside the `kern-starter` folder. Switch Developer mode on, insert the card
+  while MPC runs, tap YES: the script runs `sh kern-starter/install.sh --autorun` (through `sh`, because the card is
+  mounted `noexec`), which does what `--apply` does with the YES as the confirmation, and writes
+  `KERN-INSTALL-LOG.txt` to the card (nothing shows on the Force's screen). On success `autorun.sh` is renamed
+  `autorun.sh.done`. Switch Developer mode off afterwards: its SSH accepts root with an empty password. The route
+  was tested up to the installer's dry run [V:S42]; the write itself is untested. The starter's installer stays
+  `kern-starter/install.sh` ([spikes/starter](../../../spikes/starter/README.md)); `kern-install` in this text is its
+  planned name.
 - **SSH**, from MockbaMod or from Developer mode: `sh <card>/KERN/install/kern-install.sh`.
 
 **9. After an Akai update**: the update replaces the root filesystem, so the stub is gone and `/data/kern`

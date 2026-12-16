@@ -199,7 +199,7 @@ copy it and type the starter commands. The release maker now also publishes the 
 | File (in `<channel>/` on the site) | What it is |
 |---|---|
 | `kern-card-<version>.zip` | `KERN/` (the release archive's files, so `install/RELEASE` and the release key are in) and `KERN-DATA/` (`kern/content`: the demo project). Extracted into the root of an exFAT card labelled `KERN` |
-| `kern-starter-abi<N>-r<seq>.zip` | `kern-starter/`: `spikes/starter` without its `card/` folder. What INSTALL.md step 4 runs on the Force: copied to the card for the install (or sent over SSH to `/tmp`) and deleted afterwards |
+| `kern-starter-abi<N>-r<seq>.zip` | `kern-starter/`: `spikes/starter` without its `card/` folder, and `autorun.sh` at the zip's top level (`spikes/starter/zip/autorun.sh`). What INSTALL.md step 3 runs on the Force: unzipped onto the card, where Akai's Developer-mode autorun offers `autorun.sh` and it runs `install.sh --autorun` (the owner's YES is the confirmation, the log is `KERN-INSTALL-LOG.txt` on the card, PL30); or sent over SSH to `/tmp` and run by hand. Deleted afterwards |
 | `card.json`, `card.json.sig` | One flat JSON object (`product` `kern-card`: names, sizes and SHA-512 of the two zips, `seq`, `version`, `starter_abi`), signed with the release key like `manifest.json` |
 
 `update/card-zip.sh --out build/release --channel dev --key ~/keys/kern-release.key` makes the three files from a

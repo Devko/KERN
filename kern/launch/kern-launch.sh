@@ -105,6 +105,9 @@ EPID=
 VPID=
 UPID=
 STOPPING=0
+ENGINE_READY=$RUN_DIR/kern-engine-ready.$$
+UI_READY=$RUN_DIR/kern-ui-ready.$$
+UI_CHILD=$RUN_DIR/kern-ui-child.$$
 
 stop_pid() {   # pid name: TERM, up to 5 s, then KILL
 	[ -n "$1" ] || return 0
@@ -127,6 +130,7 @@ shutdown() {
 	stop_pid "$VPID" kern-vsurface
 	stop_pid "$EPID" kern-engine
 	rm -f "$PIDFILE"
+	rm -f "$ENGINE_READY" "$UI_READY" "$UI_CHILD"
 	log "stopped"
 }
 # Force: SIGTERM is systemd stopping the "kern" unit (menu AKAI MPC, or the starter): a clean stop,
@@ -160,8 +164,9 @@ update_restart() {
 }
 
 start_engine() {   # [--restarted]
+	rm -f "$ENGINE_READY"
 	# shellcheck disable=SC2086
-	"$BIN/kern-engine" ${KERN_DATA:+--data "$KERN_DATA"} ${KERN_ENGINE_ARGS:-} "$@" &
+	KERN_READY_FILE="$ENGINE_READY" "$BIN/kern-engine" ${KERN_DATA:+--data "$KERN_DATA"} ${KERN_ENGINE_ARGS:-} "$@" &
 	EPID=$!
 	log "kern-engine pid $EPID"
 }
@@ -183,11 +188,14 @@ start_ui_supervisor() {
 				exit 4
 			fi
 			# shellcheck disable=SC2086
-			"$BIN/kern-ui" ${KERN_UI_ARGS:-} &
+			rm -f "$UI_READY" "$UI_CHILD"
+			KERN_READY_FILE="$UI_READY" KERN_ENGINE_READY_FILE="$ENGINE_READY" "$BIN/kern-ui" ${KERN_UI_ARGS:-} &
 			child=$!
+			echo "$child" > "$UI_CHILD"
 			log "kern-ui pid $child"
 			wait "$child"
 			rc=$?
+			rm -f "$UI_READY" "$UI_CHILD"
 			child=
 			if [ $rc = 0 ] && [ "$MODE" = desktop ]; then
 				log "kern-ui quit"
@@ -237,15 +245,25 @@ start_ui_supervisor
 
 engine_fail_at=0
 engine_fails=0   # failures, each within 120 s of the one before
-START_T=$(now)
+HEALTH_SINCE=
+HEALTH_PAIR=
 while :; do
 	sleep 1 &
 	wait $! 2>/dev/null   # a background sleep lets signals interrupt the wait at once
 	# A build that was just swapped in is on trial until it has run 30 s with the engine and the UI up.
-	if [ "$UPDATE_CHECKED" = 0 ] && [ "$MODE" = force ] && [ -f "$BIN/kern-update" ] && [ $(($(now) - START_T)) -ge "${KERN_UPDATE_CONFIRM_S:-30}" ]; then
-		if kill -0 "$EPID" 2>/dev/null && { [ -z "$UPID" ] || kill -0 "$UPID" 2>/dev/null; }; then
-			sh "$BIN/kern-update" confirm
-			UPDATE_CHECKED=1
+	if [ "$UPDATE_CHECKED" = 0 ] && [ "$MODE" = force ] && [ -f "$BIN/kern-update" ]; then
+		ui_child=$(cat "$UI_CHILD" 2>/dev/null || true)
+		if [ -n "$UPID" ] && [ -n "$ui_child" ] && kill -0 "$EPID" 2>/dev/null && kill -0 "$UPID" 2>/dev/null && kill -0 "$ui_child" 2>/dev/null &&
+		   [ "$(cat "$ENGINE_READY" 2>/dev/null)" = "$EPID" ] && [ "$(cat "$UI_READY" 2>/dev/null)" = "$ui_child $EPID" ]; then
+			pair=$EPID:$ui_child
+			# now() has whole-second resolution: round the start up so confirmation never falls
+			# short of the requested uninterrupted interval at a fractional clock boundary.
+			if [ "$pair" != "$HEALTH_PAIR" ]; then HEALTH_PAIR=$pair; HEALTH_SINCE=$(($(now) + 1)); fi
+			if [ $(($(now) - HEALTH_SINCE)) -ge "${KERN_UPDATE_CONFIRM_S:-30}" ]; then
+				if sh "$BIN/kern-update" confirm; then UPDATE_CHECKED=1; fi
+			fi
+		else
+			HEALTH_SINCE=; HEALTH_PAIR=
 		fi
 	fi
 	if ! kill -0 "$EPID" 2>/dev/null; then

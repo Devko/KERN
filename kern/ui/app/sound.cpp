@@ -675,7 +675,8 @@ public:
         char num[16], unit[16];
         if (k == 0) { std::snprintf(num, sizeof num, "%s", pv.text); unit[0] = 0; }
         else value_unit(pv.text, num, sizeof num, unit, sizeof unit);
-        const float vs = tall ? T.fs40 : T.fs22, us = tall ? T.fs15 : T.fs13;
+        const bool touched = active && ((f.m.sv.qlink_touched >> k) & 1u);
+        const float vs = (tall ? T.fs40 : T.fs22) * (touched ? 1.2f : 1.f), us = tall ? T.fs15 : T.fs13;
         const float vb = c.y + (tall ? 5 * U + 2 : 3 * U + 3) + vs * T.cap_h;
         const float uw = unit[0] ? g.measure(kSansSemi, us, unit) + 3 : 0.f;
         const float vw = std::min(g.measure(kMonoBold, vs, num), rx - lx - uw);
@@ -808,7 +809,8 @@ public:
         // The value: large on the bank the knobs turn.
         char num[16], unit[16];
         value_unit(pv.text, num, sizeof num, unit, sizeof unit);
-        const float vs = tall ? T.fs40 : T.fs22, us = tall ? T.fs15 : T.fs13;
+        const bool touched = active && ((m.sv.qlink_touched >> k) & 1u);
+        const float vs = (tall ? T.fs40 : T.fs22) * (touched ? 1.2f : 1.f), us = tall ? T.fs15 : T.fs13;
         const float vb = c.y + (tall ? 5 * U + 2 : 3 * U + 3) + vs * T.cap_h;
         const float uw = unit[0] ? g.measure(kSansSemi, us, unit) + 3 : 0.f;
         if (const char* full = value_name(m, m.ev.selected_track, p, pv.value, pv.text)) {

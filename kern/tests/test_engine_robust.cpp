@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <csignal>
+#include <string>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -410,7 +411,7 @@ void test_snapshot_spread_over_blocks() {
 
 // IO-6: after a cut between an autosave and its session.cfg write the count is one behind, and the
 // slot it calls newest is not: start-up carried on with older edits.
-void test_newest_autosave_by_time() {
+void test_newest_autosave_after_interrupted_session() {
     char dir[] = "/tmp/kern-robust-auto-XXXXXX";
     CHECK(mkdtemp(dir) != nullptr);
     {
@@ -433,11 +434,16 @@ void test_newest_autosave_by_time() {
         }
         char path[512];
         std::snprintf(path, sizeof path, "%s/session.cfg", dir);
-        FILE* f = std::fopen(path, "w");   // as if cut before the exit autosave's session write
-        CHECK(f != nullptr);
-        if (f) {
-            std::fprintf(f, "project=GIG\ndirty=1\nclean=1\nautosaves=%u\n", count);
-            std::fclose(f);
+        uint8_t session[4096];
+        const size_t n = file_read(path, session, sizeof session);
+        CHECK(n > 0);
+        std::string text(reinterpret_cast<char*>(session), n);
+        const size_t at = text.find("autosaves=");
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) {
+            text.replace(at, text.find('\n', at) - at, "autosaves=" + std::to_string(count));
+            // Stale publication, with the real ownership metadata retained.
+            CHECK(file_write_atomic(path, reinterpret_cast<const uint8_t*>(text.data()), text.size(), false));
         }
         char pp[512];
         std::snprintf(pp, sizeof pp, "%s/Projects/GIG/project.kern", dir);
@@ -496,7 +502,7 @@ int main() {
     test_offer_survives_second_cut();
     test_queued_load_not_in_session();
     test_snapshot_spread_over_blocks();
-    test_newest_autosave_by_time();
+    test_newest_autosave_after_interrupted_session();
     test_duplicate_uses_bak();
     return finish("test_engine_robust");
 }

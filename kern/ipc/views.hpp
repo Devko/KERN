@@ -15,7 +15,8 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 71;  // 2: UI agent appended EngineView detail, SurfaceView edit
+constexpr uint32_t kViewVersion = 73;  // 73: performance workflows, project history and erase targets
+                                       // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
                                        //    SurfaceView mixer_page
@@ -198,6 +199,18 @@ struct ProjectEntry {
 constexpr uint8_t kProjCurrent = 1u << 0;    // the live project
 constexpr uint8_t kProjHasBak = 1u << 1;     // project.kern.bak exists
 constexpr uint8_t kProjBroken = 1u << 2;     // project.kern unreadable (the .bak may open)
+
+constexpr int kProjectEarlierMax = 5;
+struct ProjectEarlierEntry {
+    uint32_t modified;   // original save time, Unix seconds
+    uint32_t bytes;
+};
+struct ProjectEarlierList {
+    uint32_t generation;
+    uint8_t count;
+    char name[kProjectNameLen];
+    ProjectEarlierEntry entry[kProjectEarlierMax];   // newest first
+};
 
 // Presets (preset thread, kViewVersion 17; docs/concept/13-presets.md, core/presets.hpp). Names:
 // 1..17 characters, the project name rules.
@@ -905,7 +918,7 @@ struct EngineView {
     uint8_t ex_state;                          // kExIdle .. kExCancelled
     uint8_t ex_percent;                        // 0..100 while running
     uint8_t ex_err;                            // kExErr*, with ex_state kExFailed
-    uint8_t pad_ex_;
+    uint8_t ex_capped;                         // completed at duration limit: labeled partial output
     uint16_t ex_seq;                           // the last run's folder number (Export/<name>-NNN)
     uint16_t ex_files;                         // the last run's files
     uint32_t ex_seconds;                       // the last run's length, whole seconds
@@ -1038,7 +1051,26 @@ struct EngineView {
     uint16_t rack_have;
     uint8_t pad_rack_[6];
     char rack_name[16][8];   // each pad's name as the screen prints it (rack_pad_label: its file's name, 6 letters), "" none
+    uint8_t freeze_state, freeze_track, freeze_pattern, pad_freeze_;
+    uint64_t mix_ref_changed, mix_ref_ramping;
+    uint8_t mix_ref_valid;
+    uint8_t mix_ref_scope;   // 0 base, 1..8 scene, 255 mixed; recall refuses changed editing scope
+    uint8_t pad_mix_ref_[6];
+    uint64_t capture_tracks;   // destinations of recent input COPY+REC can retain
+    uint16_t capture_notes;
+    uint8_t capture_bars, capture_min_bars;   // max/min per-track availability; min0: partial bar/64-step cap
+    uint8_t preset_match_pending, preset_match_available, preset_match_raw;
+    uint8_t preset_match_unmeasured;
+    float preset_match_db;
+    char preset_candidate[kPresetNameLen];
+    float input_monitor_level, input_monitor_pan, input_monitor_send[4];  // session mixer values, 0..1
+    uint8_t input_monitor_enabled;
+    uint8_t pad_input_monitor_[3];
+    ProjectEarlierList project_earlier;
+    uint64_t rec_erase_tracks;  // tracks actually being erased by held pads (may differ from rec_track)
 };
+
+enum TrackFreezeState : uint8_t { kFreezeIdle, kFreezeArmed, kFreezeCapturing, kFreezePlaying };
 
 // SQ13: the view's time signature. A writer before v63 (and a view built by hand) has meter_num 0:
 // that is 4/4.
@@ -1368,6 +1400,11 @@ struct SurfaceView {
     uint8_t gen;               // 1: the GEN panel is up
     uint8_t gen_bank;          // the Q-Links' bank: 0 SHAPE (the eight dials), 1 HARMONY
     uint8_t pad_gen_[6];
+    // LV43: a project pad opened EARLIER SAVES on the surface; the screen mirrors the jog.
+    uint32_t project_earlier_base;
+    uint8_t project_earlier_cursor;
+    uint8_t project_earlier_confirm;
+    char project_earlier_name[kProjectNameLen];    // empty when the surface browser is closed
 };
 
 }  // namespace kern

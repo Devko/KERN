@@ -74,15 +74,28 @@ bool Storage::export_start(Engine& e, const StorageRequest& req, uint8_t& err) {
         return false;
     }
     j->eng->set_werk_tables(e.werk_tables());
+    uint8_t sample_error = kExErrNone;
     {   // the project's samples, loaded again for this engine's bank: what the live load noted stays
         const int missing = missing_samples_;
         const bool lacked = lacked_room_;
         char first[sizeof missing_sample_];
         std::memcpy(first, missing_sample_, sizeof first);
         resolve_samples(*j->eng, *p, false);
+        if (missing_samples_ > 0) sample_error = lacked_room_ ? kExErrMemory : kExErrSamples;
         missing_samples_ = missing;
         lacked_room_ = lacked;
         std::memcpy(missing_sample_, first, sizeof first);
+    }
+    if (sample_error != kExErrNone) {
+        delete p;
+        delete j->eng;
+        delete j;
+        char stems[520];
+        std::snprintf(stems, sizeof stems, "%s/stems", folder);
+        ::rmdir(stems);
+        ::rmdir(folder);
+        err = sample_error;
+        return false;
     }
     j->eng->set_project(*p);
     delete p;
@@ -95,6 +108,11 @@ bool Storage::export_start(Engine& e, const StorageRequest& req, uint8_t& err) {
     e.export_status.err.store(kExErrNone);
     e.export_status.cancel.store(0);
     e.export_status.seq.store(uint16_t(seq));
+    e.export_status.capped.store(0);
+    const char* base = std::strrchr(folder, '/');
+    base = base ? base + 1 : folder;
+    for (size_t i = 0; i < 64; i++)
+        e.export_status.folder[i].store(i < std::strlen(base) ? base[i] : 0, std::memory_order_relaxed);
     e.export_status.state.store(kExRunning, std::memory_order_release);
     export_ = j;
     j->th = std::thread(worker, j);
@@ -111,8 +129,9 @@ void worker(Storage::ExportJob* j) {
     j->eng = nullptr;
     ExportStatus& st = *j->st;
     st.err.store(res.err);
-    st.files.store(uint16_t(res.cancelled ? 0 : 1 + res.stems + (res.midi ? 1 : 0)));
+    st.files.store(uint16_t(res.cancelled ? 0 : 1 + res.stems + (res.midi ? 1 : 0) + (res.capped ? 1 : 0)));
     st.seconds.store(uint32_t(res.frames / j->rate));
+    st.capped.store(res.capped ? 1 : 0);
     st.percent.store(res.ok ? 100 : st.percent.load());
     std::fprintf(stderr, "kern-engine: export %s: %s, %.1f s of music at %.1fx real time, %d stems, %d notes\n", j->folder,
                  res.ok ? "done" : res.cancelled ? "cancelled" : "FAILED", double(res.frames) / double(j->rate),

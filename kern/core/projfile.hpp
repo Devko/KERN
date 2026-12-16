@@ -35,6 +35,8 @@
 // A reader skips chunks it does not know and the unread tail of chunks it does, so a newer file
 // opens in an older build with what that build understands; new data goes in new chunks or on
 // the end of a chunk. Only the active tracks (track_count) and non-empty data are written.
+// Storage adds RVID (u64 saved revision) on named saves, and ASV1 ownership/generation/checksum
+// on autosaves (engine/recovery.hpp). These optional chunks do not change musical project data.
 //
 // The file functions do I/O: call them from the storage thread only, never the audio thread.
 #pragma once
@@ -45,7 +47,7 @@
 
 namespace kern {
 
-constexpr uint16_t kProjectFileVersion = 15;   // 2: PERF + u8 launch_quantize (0-7); 3: MST2 (PERF);
+constexpr uint16_t kProjectFileVersion = 16;   // 2: PERF + u8 launch_quantize (0-7); 3: MST2 (PERF);
                                               // 4: KICK LEVEL is param 14 (sound pass; < 4 migrates)
                                               // 5: VOIC (presets; older readers skip it)
                                               // 6: MKEY (machine keys, 14 MR2; older readers skip it)
@@ -86,6 +88,7 @@ constexpr uint16_t kProjectFileVersion = 15;   // 2: PERF + u8 launch_quantize (
                                               // 15: METR (SQ13 the time signature: u8 num, u8 den index);
                                               //    written only when not 4/4; older readers skip it and
                                               //    play 4/4 bars
+                                              // 16: XYLY (LV44 custom XY layouts); optional, omitted for defaults
 // Enough for a full step pool: 65536 steps x (23 PATT + 5 STPX bytes) and the chunks' headers.
 constexpr size_t kProjectFileMax = 1u << 22;
 

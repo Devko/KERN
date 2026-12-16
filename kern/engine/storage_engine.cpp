@@ -24,7 +24,7 @@ bool Engine::storage_push(const StorageRequest& r, int busy_kind) {
     storage_busy_ = true;
     busy_kind_ = uint8_t(busy_kind);
     switch (r.op) {   // these fill storage_: the previous project is no longer there for UNDO (D1)
-        case StorageOp::Load: case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::Recover:
+        case StorageOp::Load: case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::ProjEarlierOpen: case StorageOp::Recover:
             alt_ = false;
             break;
         default: break;   // saves went through snapshot_to_storage, which says so itself
@@ -38,6 +38,7 @@ bool Engine::storage_free_for(StorageOp op) const {
     switch (op) {
         case StorageOp::Save: case StorageOp::Load: case StorageOp::Autosave: case StorageOp::ProjSave:
         case StorageOp::ProjLoad: case StorageOp::ProjNew: case StorageOp::Recover: case StorageOp::Export:
+        case StorageOp::ProjEarlierOpen:
         case StorageOp::ProjRename: return false;
         default: return true;
     }
@@ -138,6 +139,8 @@ void Engine::project_command(const Command& c) {
         }
         break;
     case Cmd::ProjectDuplicate: r.op = StorageOp::ProjDuplicate; break;
+    case Cmd::ProjectEarlier: r.op = StorageOp::ProjEarlier; kind = 0; break;
+    case Cmd::ProjectEarlierOpen: r.op = StorageOp::ProjEarlierOpen; kind = 2; break;
     case Cmd::ProjectDelete: r.op = StorageOp::ProjDelete; std::memcpy(r.name, proj_name_, sizeof r.name); break;
     case Cmd::ProjectRename:
         r.op = StorageOp::ProjRename;
@@ -184,7 +187,8 @@ void Engine::project_result(const StorageResult& r) {
     if (r.op == StorageOp::Rescan) return;   // asked without the busy flag: nothing to release
     // A read that may have retired samples to make room (Storage::resolve_samples) may have taken
     // the preloaded song's: read it again (the samples it still has are found, not reloaded).
-    if (r.ok && pl_state_ == 2 && (r.op == StorageOp::ProjLoad || r.op == StorageOp::Recover || r.op == StorageOp::Load))
+    if (r.ok && pl_state_ == 2 && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjEarlierOpen ||
+                                 r.op == StorageOp::Recover || r.op == StorageOp::Load))
         pl_state_ = 0;
     if (r.op == StorageOp::ProjLoad && pq_state_ == 1) {   // a load for the launch line (D1)
         const bool cancelled = pq_cancel_;
@@ -207,7 +211,7 @@ void Engine::project_result(const StorageResult& r) {
             return;
         }   // stopped while it was read: it opens now
     }
-    const bool switches = r.ok && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjNew || r.op == StorageOp::Recover);
+    const bool switches = r.ok && (r.op == StorageOp::ProjLoad || r.op == StorageOp::ProjEarlierOpen || r.op == StorageOp::ProjNew || r.op == StorageOp::Recover);
     if (switches) {   // the storage project holds the new one: swap at the fade's silence
         switch_result_ = r;
         switch_back_ = false;
@@ -220,15 +224,27 @@ void Engine::project_result(const StorageResult& r) {
     std::memcpy(name, r.name, sizeof name);
     name[kProjectNameLen - 1] = 0;
     switch (r.op) {
+    case StorageOp::ProjEarlier:
+        if (r.ok) project_earlier_ = r.earlier;
+        else toast("Project list changed: try again");
+        break;
     case StorageOp::Autosave:
-        if (!r.ok) toast("Autosave failed: card?");
+        if (r.ok) {
+            if (autosave_seq_ == edit_seq_) edited_ = false;
+        } else {
+            edited_ = true;
+            autosave_at_ = frame_ + kAutosaveFrames;   // retry even without another edit, never spin
+            toast("Autosave failed: card?");
+        }
         break;
     case StorageOp::ProjSave:
         if (r.ok) {
+            if (r.earlier.generation != 0) project_earlier_ = r.earlier;
             capture_saved(*storage_, *saved_);   // the snapshot just written, still in storage_
             saved_kit_follow();   // SQ10: a kit switch since the snapshot
             std::memcpy(proj_name_, name, sizeof proj_name_);
             saved_seq_ = save_seq_;
+            edited_ = edit_seq_ != save_seq_;
             dirty_forced_ = false;
             saved_time_ = r.time;
             toast("Saved %s", name);
@@ -260,9 +276,11 @@ void Engine::project_result(const StorageResult& r) {
         else toast(r.err == StorageErr::Stale ? "List changed, try again" : "Delete failed");
         break;
     case StorageOp::ProjLoad:
+    case StorageOp::ProjEarlierOpen:
     case StorageOp::ProjNew:
     case StorageOp::Recover:
         if (r.err == StorageErr::Stale) toast("List changed, try again");
+        else if (r.op == StorageOp::ProjEarlierOpen) toast("Could not open earlier save");
         else toast("Could not open %s", name[0] ? name : "the project");
         break;
     default: break;
@@ -273,6 +291,8 @@ void Engine::project_result(const StorageResult& r) {
 // finds it (D1) until something else needs that buffer. Voices of the old project are cut (the
 // output is silent here), queued and pending state is dropped.
 void Engine::swap_in_storage() {
+    mix_reference_clear();
+    freeze_clear();
     char out_name[kProjectNameLen];
     std::memcpy(out_name, proj_name_, sizeof out_name);
     const bool out_dirty = project_dirty();
@@ -283,6 +303,10 @@ void Engine::swap_in_storage() {
     storage_ = old;
     swing_reset();   // SQ11: the knob takes the new project's playing pattern's swing
     seq_extras_reset();   // the old project's VARISPEED, LIVE RND and tempo ramp do not go on (SQ9, LV24)
+    preset_preview_clear();
+    ++preset_sample_token_;
+    preview_gain_ = preview_target_ = 1.f;
+    preview_gain_track_ = -1;
     preset_browsing_ = false;   // another project: a preset browse ends where it was (presets)
     preset_last_track_ = -1;
     SavedSound* s = saved_;
@@ -324,6 +348,8 @@ void Engine::swap_in_storage() {
     cycle_step_ = uint32_t(next_step_);
     cycle_start_ = cycle_step_;
     clips_clear();   // LV37: the new project's tracks play their rows
+    countin_on_ = false;
+    rec_reset();     // held erase and the replace pass belong to the outgoing project
     retro_clear();   // CAPTURE: notes played over the old project
     used_dirty_ = true;
     storage_busy_ = false;
@@ -349,7 +375,7 @@ void Engine::swap_in_storage() {
     // As saved (D4): what was read. A recovered autosave keeps the saved values of the project's
     // file, which start-up opened before it offered the autosave.
     if (r.op == StorageOp::Recover) std::memcpy(saved_, alt_saved_, sizeof *saved_);
-    else capture_saved(*live_, *saved_);
+    else if (r.op != StorageOp::ProjEarlierOpen || !r.flag) capture_saved(*live_, *saved_);
     if (r.op == StorageOp::Load) {
         edited_ = true;   // the autosave follows the loaded slot
         toast("Loaded slot %d", r.slot + 1);
@@ -361,14 +387,16 @@ void Engine::swap_in_storage() {
     proj_name_[kProjectNameLen - 1] = 0;
     saved_seq_ = edit_seq_;
     saved_time_ = r.time;
-    dirty_forced_ = r.op == StorageOp::Recover;   // recovered edits are not in the project's file
+    dirty_forced_ = r.op == StorageOp::Recover || r.op == StorageOp::ProjEarlierOpen;
     edited_ = dirty_forced_;
     opened_owed_ = true;   // only now does session.cfg name it (IO-4)
     push_opened();
     if (r.op == StorageOp::Recover) toast("Recovered %s", proj_name_[0] ? proj_name_ : "the autosave");
+    else if (r.op == StorageOp::ProjEarlierOpen) toast("%s: restored, unsaved", proj_name_);
     else if (r.op == StorageOp::ProjNew && r.flag == 2) toast("New from %s: %s", r.tmpl, proj_name_);
     else if (r.op == StorageOp::ProjNew) toast(r.flag == 1 ? "Demo opened as %s" : "New empty project %s", proj_name_);
     else toast("Loaded %s", proj_name_);
+    if (r.earlier_fallback) earlier_save_warning(r.earlier_fallback);
     missing_samples_toast(r.missing_samples, r.missing_sample);
     missing_machines_toast(r.missing_tracks, r.missing_key);   // says more than "Loaded": it wins
 }
@@ -377,6 +405,14 @@ void Engine::swap_in_storage() {
 void Engine::missing_machines_toast(int tracks, const char* key) {
     if (tracks <= 0) return;
     toast("MISSING %.20s: %d track%s muted", key, tracks, tracks == 1 ? "" : "s");
+}
+
+void Engine::recovery_warning() {
+    toast("Recovery: last edits may be missing");
+}
+
+void Engine::earlier_save_warning(int number) {
+    toast("%s: opened earlier save %d", proj_name_, number);
 }
 
 // 15 SP5: samples a loaded project names that are not on the card (or did not load); their zones
@@ -393,6 +429,7 @@ void Engine::missing_samples_toast(int samples, const char* name) {
 void Engine::push_opened() {
     StorageRequest r{};
     r.op = StorageOp::Opened;
+    r.flag = switch_result_.op == StorageOp::Recover ? 1 : 0;
     r.dirty = project_dirty();
     std::memcpy(r.name, proj_name_, sizeof r.name);
     // LV23: the set list's entry when the set list brought it, so the set's position is that entry
@@ -1120,6 +1157,7 @@ void Engine::build_view_projects(EngineView& v) {
     v.proj_count = list_.count;
     v.proj_total = list_.total;
     v.proj_gen = list_.gen;
+    v.project_earlier = project_earlier_;
     v.recovery_time = list_.recovery_time;
     v.project_saved_time = saved_time_;
     v.tmpl_count = list_.tmpl_count;   // WM12

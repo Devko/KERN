@@ -23,6 +23,7 @@ namespace kern::step {
 
 inline constexpr uint64_t kMs = 1000000ull;   // ns per ms
 inline constexpr uint64_t kArmS = 3000 * kMs;  // MENU: a confirm press must follow within this
+inline constexpr int kArmEarlier = 16;        // MENU arm code plus the earlier-save row
 inline constexpr uint64_t kGateNs = 500 * kMs;   // CLIP: a clip pad held this long is a gate (CL10): its release goes back
 
 // The pad brightness curve (feedback.cpp): perceived level 0..1 of colour c to the pad's drive.
@@ -268,6 +269,8 @@ private:
     void menu_push(uint64_t now);
     void menu_mpc(uint64_t now);      // page 4: arm, then stop the kern unit (switch_to_mpc)
     void menu_pad(int pad, uint64_t now);
+    bool menu_earlier_ready() const;
+    void menu_earlier_request(int project);
     void menu_new_release(uint64_t now);   // WM12: NEW let go (menu.cpp)
     bool menu_confirm(int what, uint64_t now);
     bool del_confirm(int kind, int idx, int pad, uint64_t now);   // DELETE asks twice (D2)
@@ -404,8 +407,11 @@ private:
     // Where keys play and record: while armed, the Record To track (EngineView.rec_to), else the
     // selected track.
     int key_track() const {
+        return recording_ ? record_track() : selected_;
+    }
+    int record_track() const {
         const int n = view_.track_count ? view_.track_count : kBankTracks;
-        return recording_ && view_.rec_to > 0 && view_.rec_to <= n ? view_.rec_to - 1 : selected_;
+        return view_.rec_to > 0 && view_.rec_to <= n ? view_.rec_to - 1 : selected_;
     }
     // The drum rack (55): a RACK track's keys are its 16 pads, a 4 x 4 block of pads repeated over the grid
     // like 16 LEVELS (level_index), pad n playing note kRackFirstNote + n. rack_pad_ is the pad last struck:
@@ -590,6 +596,9 @@ private:
     int proj_armed_ = 0;                      // 1 load, 2 new, 3 recover, 4 MPC, 5 demo: waiting for the confirm press
     bool mpc_ok_ = false;                     // the starter's kern-exit.sh is there (menu page 4)
     uint64_t proj_armed_t_ = 0;
+    uint32_t earlier_base_ = 0, earlier_armed_gen_ = 0;
+    int earlier_cursor_ = 0;
+    char earlier_name_[kProjectNameLen]{};
     // DELETE + pattern pad / track select / chain pad: the first press arms, a second within kArmS
     // clears (11 §4 item 2, D2). Released DELETE drops the arm.
     int del_armed_ = 0;                       // 0 none, 1 pattern, 2 track, 3 chain, 4 a track's clip (CL9)

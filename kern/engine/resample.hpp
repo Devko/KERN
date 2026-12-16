@@ -68,7 +68,7 @@ public:
 private:
     bool open_next(TakeRing& g, const char* dir, uint32_t rate);
     bool write_header();
-    void close_file();
+    bool close_file();
     void fail(TakeRing& g, JamRing::Why why);
     bool drain(TakeRing& g);
     void finish(Engine& e, TakeRing& g, const char* dir, bool load);

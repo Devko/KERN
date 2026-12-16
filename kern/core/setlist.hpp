@@ -3,12 +3,13 @@
 // ahead of time (engine/storage_engine.cpp, the preload).
 //
 // The file is KERN-DATA/setlist.txt, so it can be written on a PC (the card is exFAT): UTF-8 text,
-// one project name per line, in playing order. Blank lines and lines whose first non-blank
+// one project name per line, in playing order. A tab adds RING or FADE (with optional tab and bar
+// count); a name alone means CUT. Blank lines and lines whose first non-blank
 // character is '#' are ignored ('#' inside a name is allowed, as in project names). Leading and
 // trailing blanks, a CR before the LF and a UTF-8 BOM are tolerated. At most kSetListMax entries;
 // later lines are dropped. A line longer than a project name is cut to kProjectNameLen - 1 bytes
 // (at a character boundary); such a name matches no project folder, so it shows as missing.
-// An edit on the device rewrites the file with a short header comment and the names: comments
+// An edit on the device rewrites the file with a short header comment and the entries: comments
 // written on the PC do not survive it.
 //
 // Pure functions, no I/O: the storage thread reads and writes the file (engine/storage.cpp).
@@ -19,17 +20,25 @@
 
 namespace kern {
 
+enum SetEnd : uint8_t { kSetEndCut, kSetEndRing, kSetEndFade };
+struct SetEnding {
+    SetEnd mode = kSetEndCut;
+    uint8_t bars = 0;
+};
+
 struct SetList {
     uint8_t count = 0;
     char name[kSetListMax][kProjectNameLen] = {};
+    SetEnding ending[kSetListMax];
 };
 
+SetEnding setlist_ending(int mode, int bars);
 // The file's bytes into `out`. Returns the entries read; *dropped (if given) counts the names past
 // kSetListMax that were left out.
 int setlist_parse(const char* text, size_t n, SetList& out, int* dropped = nullptr);
 // The file's text for `s` (LF line endings, a header comment). Returns its length, 0 if `cap` is
 // too small. kSetListTextMax always fits.
-constexpr size_t kSetListTextMax = 160 + size_t(kSetListMax) * kProjectNameLen;
+constexpr size_t kSetListTextMax = 256 + size_t(kSetListMax) * (kProjectNameLen + sizeof "\tFADE\t4");
 size_t setlist_write(const SetList& s, char* out, size_t cap);
 
 // Edits. `pos` is the set's position (the entry playing, -1 none): each edit keeps it on the same

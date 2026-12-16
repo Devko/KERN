@@ -140,6 +140,7 @@ Engine::~Engine() {
     delete jam_;
     delete take_;
     delete[] rs_tap_;
+    delete[] freeze_audio_;
     delete[] outs_;
     delete[] lanes_;
     delete click_;
@@ -214,6 +215,7 @@ bool Engine::init(float rate) {
     il_ = new InputLooper;   // the input looper's layers (a missing pool only leaves it unavailable)
     if (!il_->init(kInLoopPoolFrames, uint32_t(rate_))) { delete il_; il_ = nullptr; }
     rs_tap_ = new float[2 * kBlock]();
+    freeze_init();
     outs_ = new mach::TrackOut[kMaxTracks]();   // AU6: the tracks' chain outputs
     lanes_ = new RenderLane[RenderPool::kLanes]();
     click_ = new mach::Click;
@@ -228,6 +230,15 @@ bool Engine::init(float rate) {
 }
 
 void Engine::set_project(const Project& p) {
+    preset_preview_clear();
+    ++preset_sample_token_;
+    preview_gain_ = preview_target_ = 1.f;
+    preview_gain_track_ = -1;
+    preset_browsing_ = false;
+    browse_track_ = -1;
+    psample_track_ = audition_wait_ = -1;
+    mix_reference_clear();
+    freeze_clear();
     resolve_dirty();
     *live_ = p;
     swing_reset();   // SQ11: the knob takes the playing pattern's swing
@@ -433,8 +444,11 @@ void Engine::command(const Command& c) {
         midi_learn_command(c);
         return;
     }
-    if (pressure_->command(c)) return;   // live pad pressure: not an edit, no undo
     if (clock_refuses(c)) return;        // following a MIDI clock: its transport and tempo
+    const bool preserve_freeze = freeze_state_ != kFreezeIdle &&
+        freeze_edit_seq_ == edit_seq_ && freeze_command_keeps_cache(c);
+    if (freeze_state_ != kFreezeIdle && !preserve_freeze) freeze_clear("source or transport changed");
+    if (pressure_->command(c)) return;   // live pad pressure: not an edit, no undo
     // Every command may change what a track resolves to (TrackRt::Resolved), except these
     // performance moves: notes, the crossfader (part of the key itself), the XY pad, the
     // performance mixer, the beat repeat and note repeat, MIDI clock ticks, which never reach a track's resolve
@@ -446,7 +460,7 @@ void Engine::command(const Command& c) {
         case Cmd::BeatRepeat: case Cmd::NoteRepeat: case Cmd::RepeatRate: case Cmd::MidiClockIn:
         case Cmd::ClickOut: case Cmd::StartInClip: case Cmd::TempoGlide: case Cmd::SampleAudition:
         case Cmd::FavMachine: case Cmd::FavPreset: break;
-        case Cmd::Resample: case Cmd::ResampleSet: case Cmd::SetTrackName: break;
+        case Cmd::Resample: case Cmd::ResampleSet: case Cmd::SetTrackName: case Cmd::TrackFreeze: break;
         case Cmd::SampleEdit: case Cmd::SampleEditSet: break;   // the result marks its own edit (sample_edit.cpp)
         case Cmd::SampleDelete: case Cmd::SampleRename: break;   // WG1: a file of the card, not the project
         case Cmd::Song: break;   // WM3-WM5: what it changes (a pattern, a section) dirties on its own
@@ -454,6 +468,8 @@ void Engine::command(const Command& c) {
         default: resolve_dirty(); break;
     }
     handle(c);
+    rec_check_replace();
+    if (preserve_freeze && freeze_state_ != kFreezeIdle) freeze_edit_seq_ = edit_seq_;
 }
 
 // A knob moves what is heard: the scene the crossfader is nearer to when that scene stores the
@@ -466,11 +482,14 @@ float* Engine::edit_slot(int t, int param, int* scene_out) {
 
 // Mixer moves (level, pan, sends) are playing, not editing: no undo record.
 void Engine::mix_edit(int t, int param, float v, bool absolute) {
+    mix_ref_ramping_ &= ~(uint64_t(1) << t);   // a hand on this strip wins the recall
     float* slot = edit_slot(t, param);
     *slot = clamp01(absolute ? v : *slot + v);
 }
 
 void Engine::edit_param(int t, int param, float v, bool absolute) {
+    if (param == kPVolume || param == kPPan || param == kPDelay || param == kPReverb || param == kPChorus)
+        mix_ref_ramping_ &= ~(uint64_t(1) << t);
     Track& tr = live_->tracks[t];
     if (param != kPSteps) {
         int sc = -1;
@@ -822,6 +841,9 @@ void Engine::handle(const Command& c) {
         case Cmd::NoteOff: case Cmd::Fill: case Cmd::BeatRepeat: case Cmd::XyFx: case Cmd::Crossfader:
         case Cmd::Save: case Cmd::Load: case Cmd::RecordArm: case Cmd::ClipStop: case Cmd::SceneRecall:
         case Cmd::SetRecordTo: break;   // a session setting, not saved
+        case Cmd::MixReference: mix_reference_command(c); return;
+        case Cmd::TrackFreeze: freeze_command(c); return;
+        case Cmd::InputMonitor: input_monitor_command(c); return;
         case Cmd::PerfFx: case Cmd::PerfLooper: case Cmd::KillEq: case Cmd::PerfGlide: case Cmd::PerfShape:
             if (const char* t = perf_->command(c, tempo(), float(bar_ticks()) * tick_frames())) toast("%s", t);
             if (c.type == Cmd::PerfFx) lane_perf_moved();   // a recording pass writes it (capture.cpp)
@@ -868,11 +890,13 @@ void Engine::handle(const Command& c) {
             return;
         case Cmd::ProjectName: case Cmd::ProjectSave: case Cmd::ProjectSaveAs: case Cmd::ProjectLoad:
         case Cmd::ProjectNew: case Cmd::ProjectDuplicate: case Cmd::ProjectDelete: case Cmd::ProjectRename: case Cmd::ProjectRecover:
+        case Cmd::ProjectEarlier: case Cmd::ProjectEarlierOpen:
         case Cmd::ProjectRescan: case Cmd::ProjectCancel:   // (ProjectCancel reached no one before LV23)
             project_command(c); return;   // projects (storage_engine.cpp)
         case Cmd::SetListNext: case Cmd::SetListGo: case Cmd::SetListAppend: case Cmd::SetListRemove:
         case Cmd::SetListMove: case Cmd::SetListClear: setlist_command(c); return;   // the set list (LV23)
         case Cmd::Panic: panic_play(); return;   // SHIFT + STOP ALL: playing on (panic.cpp); not an edit
+        case Cmd::PresetPreview: preset_preview_command(c); return;
         case Cmd::PresetBrowse: case Cmd::PresetLoad: case Cmd::PresetStep: case Cmd::PresetName:
         case Cmd::PresetSave: case Cmd::PresetRename: case Cmd::PresetDelete: case Cmd::PresetRescan:
             preset_command(c); return;   // presets (storage_presets.cpp): marks its own edits
@@ -1321,6 +1345,7 @@ void Engine::handle(const Command& c) {
             const bool absolute = c.b == 0;
             const bool turn = c.b == 2;
             if (c.param == kFxTgtSendD) {
+                if (edit_track) mix_ref_ramping_ &= ~(uint64_t(1) << t);
                 if (edit_track && c.type == Cmd::FxSet) {
                     int d = turn ? (c.a < 0 ? -1 : 1) * int(std::fabs(c.f) * 127.0f + 0.5f) : int(c.a);
                     if (turn && d == 0) d = c.a < 0 ? -1 : 1;
@@ -1501,6 +1526,8 @@ void Engine::handle(const Command& c) {
             break;
         }
         case Cmd::SceneEditParam:
+            if (edit_track && (c.param == kPVolume || c.param == kPPan || c.param == kPDelay || c.param == kPReverb || c.param == kPChorus))
+                mix_ref_ramping_ &= ~(uint64_t(1) << t);
             if (edit_track && c.a >= 0 && c.a < kScenes && addr_is_fx(c.param)) {
                 // FX4b: an insert's parameter in the scene at that side. b = the detents of the turn, f the knob's
                 // travel, done on a copy of the slot as a lock's is. A scene stores bytes for the type the slot
@@ -1664,7 +1691,11 @@ void Engine::handle(const Command& c) {
             break;
         case Cmd::RestoreParam:
         case Cmd::RestoreMaster:
-        case Cmd::RestoreTempo: restore_command(c); break;   // storage_engine.cpp (D4)
+        case Cmd::RestoreTempo:
+            if (c.type == Cmd::RestoreParam && edit_track &&
+                (c.param == kPVolume || c.param == kPPan || c.param == kPDelay || c.param == kPReverb || c.param == kPChorus))
+                mix_ref_ramping_ &= ~(uint64_t(1) << t);
+            restore_command(c); break;   // storage_engine.cpp (D4)
         case Cmd::ClearMutes: clear_mutes(c.a == 1, c.b < 0 ? int(p.launch_quantize) : 0); break;
         case Cmd::SetCountIn:
             p.count_in = uint8_t(c.a >= 0 && c.a <= 2 ? c.a : 0);
@@ -1739,7 +1770,7 @@ void Engine::snapshot_step() {
     if (!storage_push(r, snap_kind_)) return;   // the ring is full: again next block
     snap_stage_ = -1;
     if (r.op == StorageOp::ProjSave) save_seq_ = snap_seq_;
-    if (r.op == StorageOp::Autosave && snap_seq_ == edit_seq_) edited_ = false;
+    if (r.op == StorageOp::Autosave) autosave_seq_ = snap_seq_;
 }
 
 int Engine::snapshot_stage(int stage) {
@@ -1834,6 +1865,8 @@ int Engine::snapshot_stage(int stage) {
     std::memcpy(s.scene_ab, p.scene_ab, sizeof s.scene_ab);   // the PERFORM bank and scene picks
     std::memcpy(s.macros, p.macros, sizeof s.macros);
     std::memcpy(s.macro_pos, p.macro_pos, sizeof s.macro_pos);
+    std::memcpy(s.xy_layouts, p.xy_layouts, sizeof s.xy_layouts);
+    s.xy_layout_slot = p.xy_layout_slot;
     // The SAMPLER's sample names (15 SP5): 12 KiB, the zones are in the tracks above.
     std::memcpy(s.sample_path, p.sample_path, sizeof s.sample_path);
     std::memcpy(s.sample_slot, p.sample_slot, sizeof s.sample_slot);
@@ -1847,7 +1880,7 @@ int Engine::snapshot_stage(int stage) {
     std::memcpy(s.mastering, p.mastering, sizeof s.mastering);   // SN10 / SN11
     std::memcpy(s.sidechain, p.sidechain, sizeof s.sidechain);
     std::memcpy(s.choke_group, p.choke_group, sizeof s.choke_group);
-    return int(sizeof(Track)) * n + 4096 + int(sizeof s.sample_path) + int(sizeof s.section);   // the fields above
+    return int(sizeof(Track)) * n + 4096 + int(sizeof s.sample_path) + int(sizeof s.section) + int(sizeof s.xy_layouts);
 }
 
 void Engine::poll_storage() {
@@ -1956,6 +1989,7 @@ void Engine::fire_step(int k, int frame, double abs_frame, double next_abs) {
         repeat_pending_ = 0;
     }
     clips_step();   // LV37: queued clip launches and follow actions land on this line
+    rec_check_replace();
     const double tf = double(tick_frames());
     // What the next step is: the same pattern's next cycle step, or after the cycle's end the
     // pattern a queue or the chain switches to, from its top.
@@ -2112,6 +2146,7 @@ void Engine::sequence(int frames) {
         }
         seq_t0_ = t0;
         seq_tpf_ = tpf;
+        if (next_step_ == 0 && freeze_state_ != kFreezeIdle) freeze_cycle_line(frame);
         fire_step(next_step_, frame, abs, double(frame_) + (tnext - t0) / tpf);
         next_step_++;
     }
@@ -2515,6 +2550,7 @@ void Engine::trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flag
 void Engine::dispatch_events() {
     for (int i = 0; i < nevents_; i++) {
         const Event& e = events_[i];
+        if (freeze_active(e.track)) continue;
         if (export_sink_ != nullptr && block_ticks_ >= 0.0 && tr_[e.track].mix.level > 0.0f) {   // EXPORT's MIDI file
             const double tf = double(tick_frames());
             export_sink_->note(export_sink_->user, e.track, int(tr_[e.track].machine), e.note, e.velocity,
@@ -2536,6 +2572,7 @@ void Engine::render(float* out, int frames) {
     project_queue_tick(frames);   // D1: a project waiting for the launch line may swap in here
     swing_sync();                 // SQ11: the SWING knob and the playing pattern's swing
     kit_sync();                   // SQ10: the playing pattern's bank's kit (an undo, a load)
+    mix_reference_tick(frames);
     setlist_tick();               // LV23: the set list's copy, a NEXT deferred, the preload
     Project& p = *live_;
     if (restart_resume_) {   // LV32: the set was playing when the engine died, and RESUME says play again
@@ -2580,6 +2617,7 @@ void Engine::render(float* out, int frames) {
     const double st0 = song_ticks_;   // the block's start, for the looper's bar line
     block_ticks_ = playing_ && st0 >= 0.0 ? st0 : -1.0;
     tempo_ramp_tick(frames);   // LV24: this block's tempo, before the clock's lines are placed
+    freeze_block_start();
     sequence(frames);
     capture_block();   // motion lanes: recorded and played (LV34, capture.cpp)
     clock_block(st0, frames);   // MIDI clock out (midiclock.cpp)
@@ -2623,12 +2661,15 @@ void Engine::render(float* out, int frames) {
             r.chain_valid = true;
         }
     }
+    freeze_check_scope();
     dispatch_events();
 
     switch_tracks(frames);   // a project switch: the tracks out, swap at silence, in (LV29)
     mixer_->begin_block(frames);
     mixer_->set_key(live_->key_root, live_->key_scale);   // TUNE and HARMONY follow the project's key (FX12)
     render_tracks(frames);
+    freeze_capture_block(frames);
+    input_monitor_block(frames);
     mixer_->finish_block(out, frames);
     il_block(out, frames, st0);   // the input looper's loop and monitor into the mix (idle: nothing added)
     bank_->publish_sample_use(kMaxTracks);   // which samples voices still hold: the bank frees the rest
@@ -2738,11 +2779,19 @@ void Engine::render_track(int t, int lane) {
     mach::TrackOut& o = outs_[t];
     RenderLane& ln = lanes_[lane];
     mach::InsertChain& chain = mixer_->chain(t);
-    float* const tap_l = t == job_tap_track_ ? rs_tap_ : nullptr;
-    float* const tap_r = tap_l ? rs_tap_ + kBlock : nullptr;
+    const bool capturing = t == freeze_tap_track();
+    float* const tap_l = t == job_tap_track_ ? rs_tap_ : (capturing ? freeze_tap_ : nullptr);
+    float* const tap_r = tap_l ? tap_l + kBlock : nullptr;
+    if (freeze_active(t)) {
+        freeze_output(ln.a, ln.b, frames);
+        mixer_->process_track(t, ln.a, freeze_pair_ ? ln.b : nullptr, tap_l, tap_r, false, o, ln.mix, true);
+        if (o.peak > r.meter) r.meter = o.peak;
+        return;
+    }
     if ((job_flags_[t] & kJobIdle) != 0) {   // the machine is silent, the chain still rings: the filter's ring out, not cut
         std::memset(ln.a, 0, sizeof(float) * size_t(frames));
         if (chain.paired()) {
+            if (capturing) freeze_pair_ = true;
             std::memset(ln.b, 0, sizeof(float) * size_t(frames));
             mixer_->process_track(t, ln.a, ln.b, tap_l, tap_r, false, o, ln.mix);
         } else {
@@ -2756,6 +2805,7 @@ void Engine::render_track(int t, int lane) {
     // A wide machine (VA POLY with WID up, POLYWERK) fading out of a track keeps the pair until
     // it is gone: its voices' sides summed onto a mono chain would jump on the right.
     if (wide || wide_of(bank_->track(t), r.fading) != nullptr) {
+        if (capturing) freeze_pair_ = true;
         float* l = ln.a;
         float* rr = ln.b;
         std::memset(l, 0, sizeof(float) * size_t(frames));
@@ -2776,6 +2826,7 @@ void Engine::render_track(int t, int lane) {
         }
         mixer_->process_track(t, l, rr, tap_l, tap_r, false, o, ln.mix);
     } else {
+        if (capturing && chain.inserts_running()) freeze_pair_ = true;
         float* mono = ln.a;
         std::memset(mono, 0, sizeof(float) * size_t(frames));
         r.m->render_add(mono, frames);
@@ -2813,6 +2864,9 @@ void Engine::render_tracks(int frames) {
     // RESAMPLE from a track: its bounce tap, stereo (resample.cpp). A silent track leaves zeros.
     job_tap_track_ = rs_tap_track();
     if (job_tap_track_ >= 0) std::memset(rs_tap_, 0, sizeof(float) * size_t(2 * kBlock));
+    const int freeze_tap = freeze_tap_track();
+    freeze_use_rs_tap_ = freeze_tap >= 0 && freeze_tap == job_tap_track_;
+    if (freeze_tap >= 0 && !freeze_use_rs_tap_) std::memset(freeze_tap_, 0, sizeof freeze_tap_);
     njobs_ = 0;
     nexec_ = 0;
     int serial[kMaxTracks];
@@ -2820,6 +2874,11 @@ void Engine::render_tracks(int frames) {
     for (int t = 0; t < p.track_count; t++) {
         TrackRt& r = tr_[t];
         job_flags_[t] = 0;
+        if (freeze_active(t)) {
+            job_track_[njobs_++] = int8_t(t);
+            exec_track_[nexec_++] = int8_t(t);
+            continue;
+        }
         if (!r.m->active() && r.fading == nullptr) {
             r.rise_gain = 1.0f;
             if (!mx.chain(t).ringing()) {
@@ -2885,6 +2944,7 @@ void Engine::render_tracks(int frames) {
     } else {
         for (int i = 0; i < nexec_; i++) render_track(exec_track_[i], 0);
     }
+    preset_preview_output(frames); // jobs are joined; trim every route before the track sums
     // The sums, in track order, and what the jobs left for this thread.
     for (int k = 0; k < njobs_; k++) {
         const int t = job_track_[k];
@@ -2961,6 +3021,7 @@ void Engine::report_reset(const char* what) {
 // --- the view ---------------------------------------------------------------------------------------
 
 void Engine::build_view(EngineView& v) {
+    mix_reference_view(v);
     const Project& p = *live_;
     v.version = kViewVersion;
     v.seq_publish = ++seq_publish_;
@@ -3318,7 +3379,12 @@ void Engine::build_view(EngineView& v) {
     build_view_fx(v);     // effects FX4 (fx_engine.cpp), after the master knobs: the shortcuts
     build_view_mastering(v);   // SN10 / SN11 (mastering_engine.cpp)
     build_view_resample(v);   // RESAMPLE (resample.cpp)
+    v.freeze_state = freeze_state_;
+    v.freeze_track = freeze_track_;
+    v.freeze_pattern = freeze_pattern_;
+    v.pad_freeze_ = 0;
     build_view_il(v);         // the input looper (input_looper_engine.cpp)
+    input_monitor_view(v);
     blocks_since_publish_ = 0;
 }
 

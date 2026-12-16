@@ -17,17 +17,29 @@
 namespace kern {
 
 // Single writer, any number of readers. Readers copy and retry on a torn read.
+// All payload accesses are atomic. The first release fence orders the odd sequence before
+// payload stores; a reader observing a newer word synchronizes via its acquire fence and cannot
+// then accept the old sequence. Acquiring the even sequence orders the completed payload.
+// Writer work is exactly ceil(sizeof(T)/4) relaxed stores plus two fences, never a reader wait.
 template <class T>
 struct Seqlock {
     static_assert(std::is_trivially_copyable_v<T>);
     std::atomic<uint32_t> seq{0};
-    T data;
+    static_assert(std::atomic<uint32_t>::is_always_lock_free, "shared snapshots need lock-free ARM words");
+    // Atomic representations legalize speculative reads. The final word is padded.
+    std::atomic<uint32_t> words[(sizeof(T) + 3) / 4]{};
 
     void write(const T& v) {
         const uint32_t s = seq.load(std::memory_order_relaxed);
         seq.store(s + 1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_release);
-        std::memcpy(&data, &v, sizeof(T));
+        const auto* src = reinterpret_cast<const unsigned char*>(&v);
+        for (size_t i = 0; i < (sizeof(T) + 3) / 4; ++i) {
+            uint32_t word = 0;
+            const size_t n = sizeof(T) - i * 4 < 4 ? sizeof(T) - i * 4 : 4;
+            std::memcpy(&word, src + i * 4, n);
+            words[i].store(word, std::memory_order_relaxed);
+        }
         std::atomic_thread_fence(std::memory_order_release);
         seq.store(s + 2, std::memory_order_release);
     }
@@ -36,7 +48,12 @@ struct Seqlock {
         for (int i = 0; i < tries; ++i) {
             const uint32_t s0 = seq.load(std::memory_order_acquire);
             if (s0 & 1u) continue;
-            std::memcpy(&out, &data, sizeof(T));
+            auto* dst = reinterpret_cast<unsigned char*>(&out);
+            for (size_t w = 0; w < (sizeof(T) + 3) / 4; ++w) {
+                const uint32_t word = words[w].load(std::memory_order_relaxed);
+                const size_t n = sizeof(T) - w * 4 < 4 ? sizeof(T) - w * 4 : 4;
+                std::memcpy(dst + w * 4, &word, n);
+            }
             std::atomic_thread_fence(std::memory_order_acquire);
             if (seq.load(std::memory_order_relaxed) == s0) return true;
         }
@@ -74,7 +91,7 @@ struct SpscRing {
 constexpr uint32_t kShmMagic = 0x4B45524Eu;   // "KERN"
 
 // Change any struct above or below -> change this number (cheap stand-in for a computed hash).
-constexpr uint32_t kLayoutVersion = 75;  // 2: views.hpp kViewVersion 2 (UI agent appends)
+constexpr uint32_t kLayoutVersion = 77;  // 2: views.hpp kViewVersion 2 (UI agent appends)
                                          // 3: kViewVersion 3 (surface agent appends)
                                          // 4: kViewVersion 4 (workflow agent appends)
                                          // 5: kViewVersion 5 (UI agent appends), Control::ScreenStep
@@ -188,6 +205,7 @@ constexpr uint32_t kLayoutVersion = 75;  // 2: views.hpp kViewVersion 2 (UI agen
                                          //     EngineView fx_saved, rec_motion_fx, rec_motion_fx_erase, fx_user_n, fx_user_gen; Cmd::FxUser
                                          // 74: kViewVersion 70 (the card updater, SE7/SE10): SysInfo upd_*
                                          // 75: kViewVersion 71 (the drum rack): EngineView rack_pad, rack_have
+                                         // 77: kViewVersion 73 (performance workflows, project history, erase targets)
 
 struct ShmHeader {
     uint32_t magic;

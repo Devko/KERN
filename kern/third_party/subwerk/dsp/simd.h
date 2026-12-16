@@ -56,9 +56,8 @@ inline f4 ext(f4 a, f4 b) {
 #if SF_NEON
     return vextq_f32(a, b, N);
 #else
-    f4 r;
-    for (int i = 0; i < 4; ++i) r[i] = i + N < 4 ? a[i + N] : b[i + N - 4];
-    return r;
+    // KERN: direct shuffle avoids GCC 14's false uninitialized warning for a lane-assignment loop.
+    return __builtin_shufflevector(a, b, N, N + 1, N + 2, N + 3);
 #endif
 }
 

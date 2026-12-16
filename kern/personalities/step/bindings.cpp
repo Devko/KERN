@@ -278,6 +278,7 @@ constexpr Binding kTable[] = {
     {P(0), P(7), T::Press, D::Delete, kMixer, Act::MuteStateClear, false, "clear mute state 1-8"},
     // ---- MENU ----
     {P(0), P(63), T::Press, D::None, kMenu, Act::MenuPad, false, "row 1 pages (3 SETTINGS, 5 SET LIST), 6 demo, 7 recover, 8 new (held: templates on row 2); rows 2-7 projects or set entries (twice = load / go); SETTINGS: row 2 sections, PADS: rows 3-8 test pads; row 8 FIND (twice = go)"},
+    {P(8), P(55), T::Press, D::Edit, kMenu, Act::ProjectEarlier, false, "PROJECTS: earlier saves; jog selects, push opens unsaved"},
     {P(0), P(63), T::Press, D::Copy, kMenu, Act::SetListAdd, false, "PROJECT page: add the project to the set list"},
     {P(0), P(63), T::Press, D::Delete, kMenu, Act::SetListRemove, false, "SET LIST page: remove the entry"},
 
@@ -324,6 +325,7 @@ constexpr ActionInfo kActions[] = {
     {Act::PatternClear, "clear pattern", true}, {Act::PatternCopy, "copy pattern", false},
     {Act::ClipLaunch, "launch a clip on one track", true}, {Act::FollowTurn, "follow action of a clip", false},
     {Act::XyPad, "XY", true}, {Act::LevelPad, "level", true}, {Act::MenuPad, "save/load slot", false},
+    {Act::ProjectEarlier, "Earlier saves", false},
     {Act::TrackSelect, "select track", true}, {Act::TrackClear, "clear track", true},
     {Act::TrackCopy, "copy track", false}, {Act::TrackAssign, "mute/solo/arm/stop track", true},
     {Act::StepPage, "step page", false}, {Act::Fill, "fill", true}, {Act::FillLatch, "fill latch", false},

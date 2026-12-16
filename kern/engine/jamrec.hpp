@@ -67,11 +67,12 @@ public:
 private:
     bool open_next(JamRing& g, const char* dir, uint32_t rate);
     bool write_header();
-    void close_file();
+    bool close_file();
     void fail(JamRing& g, JamRing::Why why);
     bool drain(JamRing& g, const char* dir, uint32_t rate);   // false: failed
 
     FILE* f_ = nullptr;
+    char path_[600] = {};
     bool failed_ = false;           // this jam failed: no file until it is Idle again
     uint32_t next_ = 0;             // the next file number (0: not scanned yet)
     uint32_t rate_ = 44100;

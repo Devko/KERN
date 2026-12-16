@@ -473,11 +473,11 @@ inline void text(const EngineView& v, Id id, char* out, size_t n) {
     case kUpdate: update_text(s, have, out, n); break;
     case kExGo: std::snprintf(out, n, "PUSH TWICE"); break;
     case kExState: {   // engine/export.hpp kEx*: 1 running, 2 done, 3 failed, 4 cancelled
-        static const char* const kErr[] = {"", "NO CHAIN", "NO FOLDER", "WRITE FAILED", "NO MEMORY", "BUSY"};
+        static const char* const kErr[] = {"", "NO CHAIN", "NO FOLDER", "WRITE FAILED", "NO MEMORY", "BUSY", "MISSING SAMPLES"};
         if (v.version < kExViewVersion) break;
         if (v.ex_state == 1) std::snprintf(out, n, "%u %%", unsigned(v.ex_percent));
-        else if (v.ex_state == 2) std::snprintf(out, n, "DONE -%03u", unsigned(v.ex_seq));
-        else if (v.ex_state == 3) std::snprintf(out, n, "%s", kErr[v.ex_err < 6 ? v.ex_err : 5]);
+        else if (v.ex_state == 2) std::snprintf(out, n, "%s -%03u", v.ex_capped ? "CAPPED" : "DONE", unsigned(v.ex_seq));
+        else if (v.ex_state == 3) std::snprintf(out, n, "%s", kErr[v.ex_err < 7 ? v.ex_err : 5]);
         else if (v.ex_state == 4) std::snprintf(out, n, "CANCELLED");
         else if (v.playing) std::snprintf(out, n, "STOP FIRST");
         else std::snprintf(out, n, "READY");

@@ -12,6 +12,8 @@
 //   stems/NN <track>.wav   each track after its inserts, duck, fader and pan; silent tracks left out
 //   stems/FX.wav           what the stems miss: drum bus, send returns, master FX slots, the line input
 //   <project>.mid          the notes the sequencer played, one MIDI track a KERN track
+//   CAPPED.txt             a duration-limited partial export, with its rendered duration
+// Failed audio is retained with a .incomplete marker for manual rescue.
 // The stems and FX.wav add up to the mix before the master chain (the DJ filter, the kill EQ, the
 // master FX, the glue compressor, the limiter and the clipper, which only the main WAV has).
 #pragma once
@@ -38,6 +40,7 @@ struct ExportOptions {
     uint8_t format = kExportPcm24;
     uint8_t stems = 1;
     uint8_t midi = 1;
+    uint32_t max_seconds = kExportMaxSeconds; // bounded render limit; shorter in regression probes
 };
 
 enum : uint8_t { kExIdle = 0, kExRunning = 1, kExDone = 2, kExFailed = 3, kExCancelled = 4 };
@@ -48,6 +51,7 @@ enum : uint8_t {
     kExErrWrite,      // a file would not write (the card is full or gone)
     kExErrMemory,     // no memory for the second engine
     kExErrBusy,       // an export is running
+    kExErrSamples,    // required source samples could not be resolved
 };
 
 // Shared between the worker (writes) and the audio thread (reads for the view, sets `cancel`).
@@ -59,7 +63,9 @@ struct ExportStatus {
     std::atomic<uint16_t> seq{0};           // the folder's number (-NNN) of the last run
     std::atomic<uint16_t> files{0};         // files written by the last run
     std::atomic<uint32_t> seconds{0};       // rendered length of the last run, whole seconds
-    std::atomic<uint32_t> run{0};           // +1 at every start and every end (the engine toasts the change)
+    std::atomic<uint8_t> capped{0};
+    std::atomic<char> folder[64]{};         // actual job folder basename, independent of live project
+    std::atomic<uint32_t> run{0};           // +1 at completion (the engine toasts the change)
 };
 
 // What a run did (tests, the log).
@@ -120,6 +126,7 @@ private:
     uint64_t frames_ = 0;
     uint32_t rng_ = 0x2545F491u;
     bool failed_ = false;
+    char path_[640] = {};
 };
 
 // The MIDI file (type 1, 480 per quarter). Ticks arrive as the engine counts them: 96 to the quarter.

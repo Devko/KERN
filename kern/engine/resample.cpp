@@ -1,6 +1,7 @@
 // RESAMPLE (BACKLOG SM2, docs/concept/22-resample.md): the audio side (Engine::resample_*), on
 // JAM REC's ring, and the storage side (TakeWriter). resample.hpp has the protocol.
 #include "resample.hpp"
+#include "audio_file.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -366,12 +367,21 @@ bool TakeWriter::write_header() {
     return std::fseek(f_, 0, SEEK_END) == 0 && ok && std::fflush(f_) == 0;
 }
 
-void TakeWriter::close_file() {
-    if (f_ == nullptr) return;
-    write_header();
-    ::fsync(fileno(f_));
-    std::fclose(f_);
+bool TakeWriter::close_file() {
+    if (f_ == nullptr) return true;
+    bool ok = std::ferror(f_) == 0;
+    if (std::fflush(f_) != 0) ok = false;
+    struct stat st{};
+    if (::fstat(fileno(f_), &st) == 0 && st.st_size >= kHeader)
+        bytes_ = uint64_t(st.st_size - kHeader) / 8 * 8;
+    else ok = false;
+    std::clearerr(f_);
+    if (!write_header()) ok = false;
+    if (::fsync(fileno(f_)) != 0) ok = false;
+    if (std::fclose(f_) != 0) ok = false;
     f_ = nullptr;
+    if (!ok) mark_audio_incomplete(path_);
+    return ok;
 }
 
 bool TakeWriter::open_next(TakeRing& g, const char* dir, uint32_t rate) {
@@ -402,7 +412,7 @@ bool TakeWriter::open_next(TakeRing& g, const char* dir, uint32_t rate) {
     if (!write_header()) {
         std::fclose(f_);
         f_ = nullptr;
-        ::unlink(path_);
+        mark_audio_incomplete(path_);
         return false;
     }
     g.number.store(next_, std::memory_order_relaxed);
@@ -411,7 +421,8 @@ bool TakeWriter::open_next(TakeRing& g, const char* dir, uint32_t rate) {
 }
 
 void TakeWriter::fail(TakeRing& g, JamRing::Why why) {
-    close_file();   // what made it to the card is a valid file, left there
+    close_file();
+    if (path_[0]) mark_audio_incomplete(path_);
     failed_ = true;
     g.why.store(why, std::memory_order_relaxed);
     uint8_t expect = JamRing::Recording;
@@ -449,7 +460,10 @@ bool TakeWriter::drain(TakeRing& g) {
 // The take is over and the ring empty: the file closed, then dropped, kept or loaded and answered.
 void TakeWriter::finish(Engine& e, TakeRing& g, const char* dir, bool load) {
     const bool empty = bytes_ == 0;
-    close_file();
+    if (!close_file()) {
+        fail(g, JamRing::WriteFailed);
+        return;
+    }
     const bool drop = g.abort.load(std::memory_order_relaxed) != 0;
     if (drop || empty) ::unlink(path_);
     if (!drop && load) {
@@ -543,7 +557,10 @@ void TakeWriter::shutdown(Engine& e, const char* dir) {
         g.state.store(JamRing::Idle, std::memory_order_release);
         return;
     }
-    if (f_ != nullptr) drain(g);
+    if (f_ != nullptr && !drain(g)) {
+        fail(g, JamRing::WriteFailed);
+        return;
+    }
     finish(e, g, dir, false);   // on the card for the next session; nothing is loaded
 }
 

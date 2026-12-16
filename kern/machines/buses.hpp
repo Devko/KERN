@@ -453,7 +453,7 @@ public:
     // feeds, the cue, the group bus, the drum bus and the sends. add_track_tapped & co. are these two
     // in a row, so a render is the same whichever thread runs the first half.
     void process_track(int track, float *mono, float *right, float *tap, float *tap_r, bool tail,
-                       TrackOut &out, MixLane &lane);
+                       TrackOut &out, MixLane &lane, bool pre_bounced = false);
     void accumulate_track(int track, TrackOut &out);
     // AU6: the group buses' inserts as jobs, after every track was accumulated and before finish_block.
     // group_jobs lists (ascending) the groups whose inserts run this block and returns how many;

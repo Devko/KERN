@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <initializer_list>
+#include <fcntl.h>
+#include <string>
 #include <dirent.h>
 #include <new>
 #include <sys/stat.h>
@@ -742,8 +744,8 @@ void test_restart_after_crash() {
             delete idle;
         }
     }
-    {   // a restart whose last view shows another project: nothing carried over (and the boot
-        // before ran without unsaved edits, so the saved file opens)
+    {   // A last view from another project must not overlay this project's matching autosave.
+        // The snapshot remains recoverable even after a boot that only opened the saved file.
         Engine* e = new Engine;
         e->init(44100.0f);
         Storage* st = new Storage;
@@ -753,8 +755,8 @@ void test_restart_after_crash() {
         e->restart_after_crash(last, st->restart_autosave());
         CHECK(e->project().bpm != 104.0f || e->project().pattern != 3);
         e->build_view(*v);
-        CHECK(v->engine_restarted == 1 && v->restart_autosave == 0);
-        CHECK(std::strcmp(v->toast, "Engine restarted: saved project reopened") == 0);
+        CHECK(v->engine_restarted == 1 && v->restart_autosave == 1);
+        CHECK(std::strcmp(v->toast, "Engine restarted: autosave reopened") == 0);
         delete st;
         delete e;
     }
@@ -762,9 +764,357 @@ void test_restart_after_crash() {
     delete v;
 }
 
+// Review A1/A2: real storage requests and disposable files, not a mock recovery selector.
+struct RecoveryRig {
+    char dir[64] = "/tmp/kern-recovery-regression-XXXXXX";
+    Engine* e = nullptr;
+    Storage* st = nullptr;
+    EngineView* v = new EngineView;
+    RecoveryRig() { make_dir(dir); boot(); }
+    ~RecoveryRig() { delete st; delete e; delete v; }
+    void boot(bool restarted = false) {
+        delete st;
+        delete e;
+        e = new Engine;
+        e->init(44100.0f);
+        st = new Storage;
+        CHECK(st->init(dir));
+        st->startup(*e, false, restarted);
+        e->build_view(*v);
+    }
+    void tempo(float bpm) { e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, bpm)); }
+    void save(const char* name, float bpm) {
+        tempo(bpm);
+        send_name(*e, name);
+        round_trip(*e, *st, cmd(Cmd::ProjectSaveAs), *v);
+        CHECK(std::strcmp(e->project_name(), name) == 0);
+    }
+    void open(const char* name) {
+        e->build_view(*v);
+        round_trip(*e, *st, cmd(Cmd::ProjectLoad, 0, 1, 0, find(*v, name), int32_t(v->proj_gen)), *v);
+        while (st->poll(*e)) {}
+        run_blocks(*e, 2);
+    }
+    void interval() { run_blocks(*e, int(Engine::kAutosaveFrames / Engine::kBlock) + 32); }
+    void autosave(float bpm) {
+        tempo(bpm);
+        interval();
+        CHECK(st->poll(*e));
+        run_blocks(*e, 2);
+    }
+    std::string session() {
+        char path[128];
+        std::snprintf(path, sizeof path, "%s/session.cfg", dir);
+        const size_t n = file_read(path, g_buf, kProjectFileMax);
+        CHECK(n > 0);
+        return std::string(reinterpret_cast<char*>(g_buf), n);
+    }
+    void session(const std::string& text) {
+        char path[128];
+        std::snprintf(path, sizeof path, "%s/session.cfg", dir);
+        CHECK(file_write_atomic(path, reinterpret_cast<const uint8_t*>(text.data()), text.size(), false));
+    }
+    void tie_times() {
+        const timespec ts[2] = {{1700000000, 0}, {1700000000, 0}};
+        for (int k = 0; k < Storage::kAutosaves; ++k) {
+            char path[512];
+            st->autosave_path(k, path, sizeof path);
+            if (exists(path)) CHECK(utimensat(AT_FDCWD, path, ts, 0) == 0);
+        }
+    }
+};
+
+void test_recovery_project_identity() {
+    for (int fault = 1; fault <= 6; ++fault) {
+        RecoveryRig r;
+        r.save("BALLAD", 90.0f);
+        r.save("RAVE", 120.0f);
+        r.tempo(166.0f);
+        r.st->shutdown(*r.e);
+        r.boot();
+        CHECK(r.e->project().bpm == 166.0f);   // legitimate same-project clean resume
+        r.open("BALLAD");
+        CHECK(r.e->project().bpm == 90.0f);
+        r.tempo(91.0f);
+        file_fault_inject(fault);
+        r.st->shutdown(*r.e);                 // snapshot may fail; session write succeeds
+        r.boot();
+        CHECK(std::strcmp(r.e->project_name(), "BALLAD") == 0);
+        CHECK(r.e->project().bpm == 90.0f || r.e->project().bpm == 91.0f);
+        if (fault < 6) CHECK(std::strstr(r.v->toast, "Recovery") != nullptr);
+        Project* saved = new Project;
+        char path[512];
+        r.st->project_path("BALLAD", path, sizeof path);
+        CHECK(project_load_file(*saved, path, g_buf, kProjectFileMax));
+        CHECK(saved->bpm == 90.0f);           // never overwrite the real project
+        delete saved;
+    }
+}
+
+void test_recovery_durable_generation() {
+    for (int variant = 0; variant < 6; ++variant) {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
+        std::string old = r.session();
+        r.autosave(101.0f);
+        if (variant != 0) {
+            old = r.session();
+            r.autosave(111.0f);
+        }
+        if (variant >= 2) {
+            r.autosave(121.0f);
+            r.autosave(131.0f);               // rotation wraps past the metadata's slot
+        }
+        if (variant >= 3) r.tie_times();     // generation must win over timestamp ordering
+        if (variant == 4) {
+            char latest[512];
+            r.st->autosave_path(0, latest, sizeof latest);
+            // A structurally valid but damaged payload: checksum must reject it.
+            size_t n = file_read(latest, g_buf, kProjectFileMax);
+            CHECK(n > 32);
+            g_buf[24] ^= 1;
+            CHECK(file_write_atomic(latest, g_buf, n, false));
+        }
+        r.session(old);                     // interruption before publishing session metadata
+        r.boot(variant == 5);               // supervised restart uses exactly the same selector
+        const float want = variant == 0 ? 101.0f : variant == 1 ? 111.0f : variant == 4 ? 121.0f : 131.0f;
+        if (variant == 5) {
+            CHECK(r.st->restart_autosave());
+            CHECK(r.e->project().bpm == want);
+        } else {
+            CHECK(r.st->recovery_offered());
+            round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 1), *r.v);
+            CHECK(r.e->project().bpm == want);
+        }
+    }
+}
+
+// Review follow-up: identical explicit saves are different revisions even when payload CRCs match.
+void test_recovery_saved_revision_publication() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    const auto old = r.session();
+    r.tempo(90.0f);
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectSave), *r.v);
+    r.session(old);   // saved project committed; session.cfg publication was interrupted
+    r.boot(true);
+    CHECK(r.e->project().bpm == 90.0f);
+    CHECK(!r.st->restart_autosave());
+}
+
+void test_recovery_missing_saved_file() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    char path[512], bak[520];
+    r.st->project_path("GIG", path, sizeof path);
+    std::snprintf(bak, sizeof bak, "%s.bak", path);
+    CHECK(::unlink(path) == 0);
+    ::unlink(bak);
+    r.boot();
+    CHECK(r.st->recovery_offered());   // the intact, identified snapshot is independently useful
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 1), *r.v);
+    CHECK(r.e->project().bpm == 101.0f);
+}
+
+void test_recovery_untitled_and_rotation_backup() {
+    {
+        RecoveryRig r;
+        r.autosave(101.0f);
+        r.boot(true);
+        CHECK(r.e->project_name()[0] == 0 && r.e->project().bpm == 101.0f);
+        r.st->shutdown(*r.e);
+        r.boot();
+        CHECK(r.e->project_name()[0] == 0 && r.e->project().bpm == 101.0f);
+    }
+    {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
+        r.autosave(101.0f);
+        r.autosave(111.0f);
+        r.autosave(121.0f);
+        file_fault_inject(5);   // oldest snapshot renamed to .bak, replacement not published
+        r.autosave(131.0f);
+        for (int k = 1; k < Storage::kAutosaves; ++k) {
+            char path[512];
+            r.st->autosave_path(k, path, sizeof path);
+            CHECK(file_write_atomic(path, reinterpret_cast<const uint8_t*>("bad"), 3, false));
+        }
+        r.boot(true);
+        CHECK(r.st->restart_autosave() && r.e->project().bpm == 101.0f);
+    }
+}
+
+void test_autosave_retry_and_acknowledgment() {
+    {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
+        file_fault_inject(1);
+        r.autosave(101.0f);
+        CHECK(r.st->autosave_count() == 0);
+        for (int k = 0; k < 10; ++k) { run_blocks(*r.e, 1); r.st->poll(*r.e); }
+        CHECK(r.st->autosave_count() == 0);   // bounded: no tight retry loop
+        r.interval();                       // no further edits
+        CHECK(r.st->poll(*r.e));
+        run_blocks(*r.e, 2);
+        CHECK(r.st->autosave_count() == 1);
+        r.tempo(111.0f);
+        r.interval();                       // queue older snapshot
+        r.tempo(121.0f);                     // edit before its success acknowledgment
+        CHECK(r.st->poll(*r.e));
+        run_blocks(*r.e, 2);
+        r.interval();
+        CHECK(r.st->poll(*r.e));
+        run_blocks(*r.e, 2);
+        CHECK(r.st->autosave_count() == 3);   // old success must preserve newer edit
+        r.boot(true);
+        CHECK(r.e->project().bpm == 121.0f);
+    }
+    {
+        RecoveryRig r;
+        r.save("OTHER", 80.0f);
+        r.save("GIG", 90.0f);
+        file_fault_inject(1);
+        r.autosave(101.0f);
+        r.open("OTHER");                    // retry belongs only to the project that failed
+        r.interval();
+        r.st->poll(*r.e);
+        CHECK(r.st->autosave_count() == 0);
+        CHECK(r.e->project().bpm == 80.0f);
+    }
+}
+
+void test_untitled_recovery_and_dismiss() {
+    RecoveryRig r;
+    CHECK(r.e->project_name()[0] == 0);
+    r.autosave(103.0f);
+    r.st->shutdown(*r.e);
+    r.boot();
+    CHECK(r.e->project_name()[0] == 0 && r.e->project().bpm == 103.0f && r.e->project_dirty());
+    r.boot();
+    CHECK(r.st->recovery_offered());
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 0), *r.v);
+    r.boot();
+    CHECK(!r.st->recovery_offered());
+    r.save("NEW NAME", 110.0f);
+    r.autosave(111.0f);
+    r.st->shutdown(*r.e);
+    r.boot();
+    CHECK(std::strcmp(r.e->project_name(), "NEW NAME") == 0 && r.e->project().bpm == 111.0f);
+}
+
+void test_recovery_does_not_apply_unaccepted_offer() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    r.boot();
+    CHECK(r.st->recovery_offered() && r.e->project().bpm == 90.0f);
+    r.st->shutdown(*r.e);   // user chose neither RECOVER nor DISMISS and exited without edits
+    r.boot();
+    CHECK(r.e->project().bpm == 90.0f && !r.e->project_dirty());
+    CHECK(r.st->recovery_offered());   // preserve the question, never silently accept it
+}
+
+void test_newest_clean_snapshot_supersedes_dirty_snapshot() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    // The storage contract permits a clean snapshot (a synchronization request after cancel/UNDO).
+    r.e->storage_project() = r.e->project();
+    r.e->storage_project().bpm = 90.0f;
+    StorageRequest req{};
+    req.op = StorageOp::Autosave;
+    std::snprintf(req.name, sizeof req.name, "GIG");
+    CHECK(r.e->to_storage.push(req));
+    CHECK(r.st->poll(*r.e));
+    r.boot(true);
+    CHECK(!r.st->restart_autosave() && r.e->project().bpm == 90.0f);
+}
+
+void test_dismiss_keeps_newer_autosave() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    r.boot();
+    CHECK(r.st->recovery_offered());
+    r.autosave(111.0f);   // new work after the old snapshot was offered
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 0), *r.v);
+    r.boot(true);
+    CHECK(r.st->restart_autosave() && r.e->project().bpm == 111.0f);
+}
+
+void test_dismiss_floor_after_rotation_loss() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.autosave(101.0f);
+    r.boot();
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 0), *r.v);
+    for (int k = 0; k < Storage::kAutosaves; ++k) {
+        char path[512], bak[520];
+        r.st->autosave_path(k, path, sizeof path);
+        std::snprintf(bak, sizeof bak, "%s.bak", path);
+        ::unlink(path);
+        ::unlink(bak);
+    }
+    char offered[512];
+    std::snprintf(offered, sizeof offered, "%s/autosave/recover.kern", r.dir);
+    ::unlink(offered);
+    r.boot();
+    r.autosave(111.0f);   // new generation must exceed the persisted rejection floor
+    r.boot(true);
+    CHECK(r.st->restart_autosave() && r.e->project().bpm == 111.0f);
+}
+
+void test_recovered_offer_starts_new_lineage() {
+    for (bool serve_opened : {false, true}) {
+        RecoveryRig r;
+        r.save("GIG", 90.0f);
+        r.autosave(101.0f);
+        r.boot();
+        r.autosave(111.0f);   // newer current work must not supersede an explicit older RECOVER
+        round_trip(*r.e, *r.st, cmd(Cmd::ProjectRecover, 0, 0, 0, 1), *r.v);
+        CHECK(r.e->project().bpm == 101.0f);
+        if (serve_opened) while (r.st->poll(*r.e)) {}
+        file_fault_inject(1);
+        r.st->shutdown(*r.e);
+        r.boot();
+        CHECK(r.e->project().bpm == 101.0f);
+    }
+}
+
+void test_project_swap_ends_recording() {
+    RecoveryRig r;
+    r.save("NEXT", 110.0f);
+    r.save("GIG", 90.0f);
+    r.e->command(cmd(Cmd::SetRecordTo, 0, 0, 0, 2));
+    r.e->command(cmd(Cmd::SetCountIn, 0, 0, 0, 1));
+    r.e->command(cmd(Cmd::RecordArm, 0, 0, 0, 1, 1));
+    r.e->command(cmd(Cmd::RecErase, 2, 0, 0, -1, 1));
+    r.e->build_view(*r.v);
+    CHECK(r.v->rec_mode == 1 && r.v->rec_to == 3 && r.v->count_in_left > 0);
+    CHECK(r.v->rec_erase_tracks == (uint64_t(1) << 2));
+    r.open("NEXT");
+    CHECK(!r.v->recording && r.v->rec_mode == 0 && r.v->rec_to == 0);
+    CHECK(!r.v->count_in_left && !r.v->rec_erase_count && !r.v->rec_erase_tracks);
+}
+
 }  // namespace
 
 int main() {
+    test_recovery_saved_revision_publication();
+    test_recovery_missing_saved_file();
+    test_recovery_untitled_and_rotation_backup();
+    test_recovery_project_identity();
+    test_recovery_durable_generation();
+    test_autosave_retry_and_acknowledgment();
+    test_untitled_recovery_and_dismiss();
+    test_recovery_does_not_apply_unaccepted_offer();
+    test_newest_clean_snapshot_supersedes_dirty_snapshot();
+    test_dismiss_keeps_newer_autosave();
+    test_dismiss_floor_after_rotation_loss();
+    test_recovered_offer_starts_new_lineage();
+    test_project_swap_ends_recording();
     test_restart_after_crash();
     test_load_at_the_line();
     test_saved_values();

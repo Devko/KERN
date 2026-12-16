@@ -150,8 +150,30 @@ void test_parse() {
     SetList t;
     CHECK(setlist_parse(out, w, t) == 4 && std::memcmp(&t, &s, sizeof s) == 0);
     CHECK(setlist_write(s, out, 20) == 0);   // does not fit
+    const char endings[] =
+        "\xEF\xBB\xBF" "COLD\r\n"
+        "  LONG RELEASE \t ring \r\n"
+        "SLOW DROP\tFADE\t4\n"
+        "SHORT DROP\tFADE\n"
+        "UNKNOWN\tOTHER\t4\n";
+    CHECK(setlist_parse(endings, sizeof endings - 1, s) == 5);
+    CHECK(std::strcmp(s.name[1], "LONG RELEASE") == 0);
+    CHECK(std::strcmp(s.name[4], "UNKNOWN") == 0);
+    CHECK(s.ending[0].mode == kSetEndCut && s.ending[0].bars == 0);
+    CHECK(s.ending[1].mode == kSetEndRing && s.ending[1].bars == 0);
+    CHECK(s.ending[2].mode == kSetEndFade && s.ending[2].bars == 4);
+    CHECK(s.ending[3].mode == kSetEndFade && s.ending[3].bars == 1);
+    CHECK(s.ending[4].mode == kSetEndCut && s.ending[4].bars == 0);
+    CHECK(setlist_move(s, 2, 0, nullptr) && s.ending[0].bars == 4);
+    CHECK(setlist_remove(s, 1, nullptr) && s.ending[1].mode == kSetEndRing);
+    const size_t with_endings = setlist_write(s, out, sizeof out);
+    CHECK(with_endings > 0 && std::strstr(out, "SLOW DROP\tFADE\t4\nLONG RELEASE\tRING\n"));
+    CHECK(setlist_parse(out, with_endings, t) == 4 && std::memcmp(&t, &s, sizeof s) == 0);
     SetList full;
-    for (int i = 0; i < kSetListMax; i++) std::snprintf(full.name[i], kProjectNameLen, "12345678901234567890 %02d", i);
+    for (int i = 0; i < kSetListMax; i++) {
+        std::snprintf(full.name[i], kProjectNameLen, "12345678901234567890 %02d", i);
+        full.ending[i] = {kSetEndFade, 4};
+    }
     full.count = kSetListMax;
     CHECK(setlist_write(full, out, sizeof out) > 0);   // kSetListTextMax holds 64 long names
     uint64_t fb = 1;   // the first entry missing, moved to the last place and back

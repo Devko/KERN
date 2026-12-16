@@ -23,12 +23,20 @@ PASS=0 FAILS=0
 ok() { PASS=$((PASS + 1)); }
 bad() { FAILS=$((FAILS + 1)); echo "FAIL: $*"; }
 check() { if eval "$2"; then ok; else bad "$1"; fi; }   # name, condition
+wait_for() {   # bounded polling, up to 15 s, for asynchronous launcher transitions
+	tries=0
+	until eval "$1"; do
+		tries=$((tries + 1)); [ "$tries" -lt 150 ] || return 1
+		sleep 0.1
+	done
+}
 state() { sed -n 's/^state=//p' "$1/KERN-DATA/update/state" 2>/dev/null; }
 msg() { sed -n 's/^msg=//p' "$1/KERN-DATA/update/state" 2>/dev/null; }
 
 [ -x "$SIGN" ] && [ -x "$FETCH" ] || { echo "run make update-tools first ($BIN)"; exit 1; }
-TLS=0
-"$FETCH" get https://localhost:1/x "$T/x" --timeout 1 2>&1 | grep -q "no TLS" || TLS=1
+TLS=$("$FETCH" features | sed -n 's/^tls=//p')
+case "$TLS" in 0|1) ;; *) echo "kern-fetch features failed"; exit 1 ;; esac
+check "compiled TLS capability is explicit" 'sh "$HERE/features.sh" "$FETCH" "tls=$TLS"'
 
 # ---------------------------------------------------------------- keys, signatures, the manifest
 
@@ -368,7 +376,7 @@ cp "$T/out/stable/manifest.json" "$T/m.keep"; echo " " >> "$T/out/stable/manifes
 check "publish: a changed manifest is refused" '! pub "$T/a.pub"'
 cp "$T/m.keep" "$T/out/stable/manifest.json"
 check "site: build.py makes the home, releases and install pages" 'python3 -I "$UPD/site/build.py" --out "$T/pages" > /dev/null && [ -f "$T/pages/index.html" ] && [ -f "$T/pages/releases/index.html" ] && [ -f "$T/pages/install/index.html" ] && grep -q "manifest.json" "$UPD/site/public/_headers"'
-check "site: the install page is INSTALL.md (headings, a table, the Windows ssh lines, a link to the shell guide)" 'grep -q "id=\"4-run-the-installer\"" "$T/pages/install/index.html" && grep -q "<table>" "$T/pages/install/index.html" && grep -q "sh /media/KERN/kern-starter/install.sh" "$T/pages/install/index.html" && grep -q "href=\"/install/shell/\"" "$T/pages/install/index.html"'
+check "site: the install page is INSTALL.md (headings, a table, the autorun step, the ssh lines, a link to the shell guide)" 'grep -q "id=\"3-run-the-installer-from-the-card\"" "$T/pages/install/index.html" && grep -q "KERN-INSTALL-LOG.txt" "$T/pages/install/index.html" && grep -q "id=\"install-over-ssh-instead\"" "$T/pages/install/index.html" && grep -q "<table>" "$T/pages/install/index.html" && grep -q "sh /media/KERN/kern-starter/install.sh" "$T/pages/install/index.html" && grep -q "href=\"/install/shell/\"" "$T/pages/install/index.html"'
 check "site: the shell install page is INSTALL-SHELL.md (the tar line, /tmp paths, a link back)" 'grep -q "id=\"3-send-the-installer-to-the-force\"" "$T/pages/install/shell/index.html" && grep -q "tar -cf - -C kern-starter" "$T/pages/install/shell/index.html" && grep -q "sh /tmp/kern-starter/install.sh" "$T/pages/install/shell/index.html" && grep -q "href=\"/install/\"" "$T/pages/install/shell/index.html"'
 check "site: the install pages do not send a card-less install to /media or the card route to /tmp" '! grep -q "/media/KERN" "$T/pages/install/shell/index.html" && ! grep -q "sh /tmp/kern-starter" "$T/pages/install/index.html"'
 check "site: no Markdown emphasis or links are left over on the install pages" '! grep -q "\*\*" "$T/pages/install/index.html" && ! grep -q "\](http" "$T/pages/install/index.html" && ! grep -q "\*\*" "$T/pages/install/shell/index.html" && ! grep -q "\](" "$T/pages/install/shell/index.html"'
@@ -389,6 +397,8 @@ check "card-zip: its KERN/ is the release archive's, with install/RELEASE" 'mkdi
 check "card-zip: KERN-DATA holds the demo project" '[ -f "$T/cz1/KERN-DATA/Projects/NOCTURNE/project.kern" ]'
 mkdir "$T/cz2" && python3 -I -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$T/out/dev/kern-starter-abi1-r3.zip" "$T/cz2"
 check "card-zip: the starter zip has the installer, its stub and no card folder" '[ -f "$T/cz2/kern-starter/install.sh" ] && [ -f "$T/cz2/kern-starter/verify.sh" ] && [ -f "$T/cz2/kern-starter/stub/kern-boot.service" ] && [ -f "$T/cz2/kern-starter/data-kern/kern-boot.sh" ] && [ ! -e "$T/cz2/kern-starter/card" ]'
+check "card-zip: the starter zip has autorun.sh at its top level, calling install.sh --autorun and logging to the card" '[ -f "$T/cz2/autorun.sh" ] && head -n 1 "$T/cz2/autorun.sh" | grep -q "^#!/bin/sh" && grep -q "install.sh\" --autorun" "$T/cz2/autorun.sh" && grep -q "KERN-INSTALL-LOG.txt" "$T/cz2/autorun.sh" && ! grep -q "$(printf "\r")" "$T/cz2/autorun.sh" && sh -n "$T/cz2/autorun.sh"'
+check "card-zip: install.sh --autorun on a host refuses and writes nothing (no root, no Force)" 'cd /tmp && ! sh "$T/cz2/kern-starter/install.sh" --autorun < /dev/null > "$T/autorun-refuse.txt" 2>&1 && grep -q "REFUSED" "$T/autorun-refuse.txt" && ! grep -q "Type yes" "$T/autorun-refuse.txt"'
 check "card-zip: the starter zip has the user-facing README and no spike notes" 'grep -q "^# KERN starter installer" "$T/cz2/kern-starter/README.md" && ! grep -qi "spike\|HANDOVER\|\[V:S" "$T/cz2/kern-starter/README.md" && [ ! -e "$T/cz2/kern-starter/ROLLBACK.md" ] && ! grep -rl "ROLLBACK.md" "$T/cz2/kern-starter" | grep -q .'
 check "card-zip: no private key and no Akai file in either zip" '! grep -rIl "kern-release-v1\|BEGIN .*PRIVATE" "$T/cz1" "$T/cz2" | grep -q .; ! find "$T/cz1" "$T/cz2" -iname "*.akai" | grep -q .'
 cp "$T/out/dev/kern-card-0.3.0-dev1.zip" "$T/zip.keep"; cz dev; 
@@ -421,11 +431,14 @@ mklaunch_card() {   # DIR LABEL(what the engine stubs write)
 	cat > "$d/KERN/bin/kern-engine" << EOS
 #!/bin/sh
 echo "engine $2" >> "$d/KERN-DATA/ran"
+echo \$\$ > "\$KERN_READY_FILE"
 [ "$2" = build-1 ] && [ -f "$d/KERN-DATA/exit11" ] && { rm -f "$d/KERN-DATA/exit11"; sleep 2; exit 11; }
 sleep 60
 EOS
-	cat > "$d/KERN/bin/kern-ui" << EOS
+	cat > "$d/KERN/bin/kern-ui" << 'EOS'
 #!/bin/sh
+while [ ! -s "$KERN_ENGINE_READY_FILE" ]; do sleep 0.05; done
+echo "$$ $(cat "$KERN_ENGINE_READY_FILE")" > "$KERN_READY_FILE"
 sleep 60
 EOS
 	chmod +x "$d/KERN/bin/kern-engine" "$d/KERN/bin/kern-ui" "$d/KERN/bin/kern-launch"
@@ -433,7 +446,7 @@ EOS
 }
 stop_launch() {   # DIR
 	k=$(cat "$1/run/kern-launch.pid" 2>/dev/null)
-	[ -z "$k" ] || { kill -TERM "$k" 2>/dev/null; sleep 1; }
+	[ -z "$k" ] || { kill -TERM "$k" 2>/dev/null; wait_for '! kill -0 "$k" 2>/dev/null' || true; }
 	pkill -f "$1/KERN/bin" 2>/dev/null; true
 }
 if command -v pkill > /dev/null; then
@@ -449,7 +462,7 @@ if command -v pkill > /dev/null; then
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/update/apply"; : > "$L/KERN-DATA/exit11"
 	rm -f "$L/KERN-DATA/exit11"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 8
+	wait_for '[ "$(state "$L")" = APPLIED ]' || true
 	check "launch: a requested swap happens at start and build 2 runs" '[ "$(cat "$L/KERN/bin/label")" = build-2 ] && grep -q "engine build-2" "$L/KERN-DATA/ran" && ! grep -q "engine build-1" "$L/KERN-DATA/ran" && [ -d "$L"/KERN.old-* ]'
 	check "launch: the trial ends after the confirm time (state APPLIED)" '[ "$(state "$L")" = APPLIED ] && [ ! -f "$L/KERN-DATA/update/trial" ]'
 	stop_launch "$L"
@@ -459,9 +472,9 @@ if command -v pkill > /dev/null; then
 	cp -a "$T/b2/KERN" "$L/KERN.new"
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/exit11"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 1
+	wait_for 'grep -q "engine build-1" "$L/KERN-DATA/ran" 2>/dev/null' || true
 	: > "$L/KERN-DATA/update/apply"   # what kern-update apply writes; the engine then exits 11
-	sleep 9
+	wait_for 'grep -q "engine build-2" "$L/KERN-DATA/ran" 2>/dev/null' || true
 	check "launch: engine exit 11 restarts kern-launch, which swaps" '[ "$(cat "$L/KERN/bin/label")" = build-2 ] && grep -q "engine build-2" "$L/KERN-DATA/ran"'
 	stop_launch "$L"
 	# A build 2 whose kern-launch cannot even start would be caught by validate_tree (sh -n); one that crashes
@@ -471,10 +484,10 @@ if command -v pkill > /dev/null; then
 	cp -a "$T/b2/KERN" "$L/KERN.new"; printf '#!/bin/sh\nexit 1\n' > "$L/KERN.new/bin/kern-engine"
 	mkdir -p "$L/KERN-DATA/update"; : > "$L/KERN-DATA/update/apply"
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch.out" 2>&1 &)
-	sleep 6
+	wait_for 'grep -q "giving up" "$L/KERN-DATA/logs/kern.log" 2>/dev/null && ! pgrep -f "$L/KERN/bin/kern-launch" > /dev/null' || true
 	check "launch: a new build whose engine keeps failing ends the session (crash loop guard)" '! pgrep -f "$L/KERN/bin/kern-launch" > /dev/null'
 	(cd "$L" && KERN_RUN_DIR="$L/run" KERN_UPDATE_CONFIRM_S=3 sh "$L/KERN/bin/kern-launch" force > "$L/launch2.out" 2>&1 &)
-	sleep 5
+	wait_for '[ "$(state "$L")" = ROLLED_BACK ]' || true
 	check "launch: the next start goes back to the old build" '[ "$(cat "$L/KERN/bin/label")" = build-1 ] && [ "$(state "$L")" = ROLLED_BACK ]'
 	stop_launch "$L"
 else

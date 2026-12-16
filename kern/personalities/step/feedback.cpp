@@ -148,6 +148,13 @@ void StepMap::render(SurfaceOut& out, SurfaceView& sv, uint64_t now) {
     sv.menu_page = uint8_t(menu_page_);
     sv.proj_cursor = uint8_t(proj_cursor_);
     sv.proj_armed = uint8_t(proj_armed_);
+    if (peek_ == Mode::Menu && earlier_name_[0]) {
+        sv.project_earlier_base = earlier_base_;
+        sv.project_earlier_cursor = uint8_t(earlier_cursor_);
+        sv.project_earlier_confirm = menu_earlier_ready() && earlier_armed_gen_ == view_.project_earlier.generation &&
+                                     proj_armed_ == kArmEarlier + earlier_cursor_ && now - proj_armed_t_ < kArmS;
+        std::memcpy(sv.project_earlier_name, earlier_name_, sizeof earlier_name_);
+    }
     sv.setlist_cursor = uint8_t(set_cursor_);
     sv.find_cat = uint8_t(find_cat_);   // WM6
     sv.find_cursor = uint8_t(find_cursor_);
@@ -723,7 +730,7 @@ void StepMap::render_leds(SurfaceOut& out, uint64_t now) {
             if (v.version >= 53 && v.solo_cue) a = (v.cue_mask >> t) & 1u ? Led::On : Led::Dim;   // the cue's tracks
             break;
         }
-        case Assign::RecArm: a = t == selected_ ? (recording_ && blink(now, 125) ? Led::Dim : Led::On) : Led::Dim; break;
+        case Assign::RecArm: a = t == record_track() ? (recording_ && blink(now, 125) ? Led::Dim : Led::On) : Led::Dim; break;
         case Assign::ClipStop: a = clipstop_[t] ? Led::Off : (trig_now ? Led::On : Led::Dim); break;
         }
         set(track_assign(i), a);
@@ -776,7 +783,7 @@ void StepMap::render_leds(SurfaceOut& out, uint64_t now) {
                 break;
             }
             case Assign::RecArm:
-                as = t == selected_ ? pad_light(kArmHue, recording_ && blink(now, 125) ? 0.3f : kFull) : pad_light(kArmHue, 0.1f);
+                as = t == record_track() ? pad_light(kArmHue, recording_ && blink(now, 125) ? 0.3f : kFull) : pad_light(kArmHue, 0.1f);
                 break;
             case Assign::ClipStop:
                 as = clipstop_[t] ? Rgb{0, 0, 0} : pad_light(kWhite, trig_now ? kMid : 0.15f);

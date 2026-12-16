@@ -126,18 +126,28 @@ bool rec_badge_text(const Model& m, RecBadgeText& o) {
     const EngineView& ev = m.ev;
     o = RecBadgeText{};
     if (!rec_live(m) && !ev.count_in_left) return false;
-    // What REC is doing: erasing notes (DELETE + key), counting in, replacing (the steps of the
-    // cycle still to clear), overdubbing, or REC on a track other than the one shown.
-    o.erase = m.sv.rec_erase_held || ev.rec_erase_count;
     o.count_in = ev.count_in_left != 0;
+    o.erase = !o.count_in && ev.rec_erase_count != 0;
     if (o.erase) std::snprintf(o.what, sizeof o.what, "ERASE");
     else if (ev.count_in_left) { std::snprintf(o.what, sizeof o.what, "COUNT-IN"); std::snprintf(o.num, sizeof o.num, "%d", int(ev.count_in_left)); }
     else if (ev.rec_mode == 1 && ev.rec_replace_left) { std::snprintf(o.what, sizeof o.what, "REPLACE"); std::snprintf(o.num, sizeof o.num, "%d", int(ev.rec_replace_left)); }
     else if (ev.rec_mode == 2) std::snprintf(o.what, sizeof o.what, "OVERDUB");
     else std::snprintf(o.what, sizeof o.what, "REC");
-    // Second line: the record quantize, and the notes written in this pass (or the notes erased).
-    if (ev.rec_erase_count) {
+    int target = ev.rec_track < ev.track_count ? ev.rec_track : 0;
+    if (o.erase) {
         o.erased = true;
+        const uint64_t tracks = ev.version >= 73 ? ev.rec_erase_tracks : 0;
+        const int track_count = std::min(int(ev.track_count), kMaxTracks);
+        if (tracks && (tracks & (tracks - 1))) {
+            int n = std::snprintf(o.sub, sizeof o.sub, "TRACKS");
+            for (int t = 0; t < track_count && n + 4 < int(sizeof o.sub); ++t) {
+                if ((tracks >> t) & 1u) n += std::snprintf(o.sub + n, sizeof o.sub - std::size_t(n), " %02d", t + 1);
+            }
+            return true;
+        }
+        for (int t = 0; t < track_count; ++t) {
+            if ((tracks >> t) & 1u) { target = t; break; }
+        }
         int n = 0;
         for (int i = 0; i < ev.rec_erase_count && i < 8 && n < 30; ++i) {
             char nn[8];
@@ -149,6 +159,10 @@ bool rec_badge_text(const Model& m, RecBadgeText& o) {
         std::snprintf(o.sub, sizeof o.sub, "%s", rec_quantize_name(ev.rec_quantize));
         if (ev.rec_pass_notes) std::snprintf(o.notes, sizeof o.notes, "+%d", int(ev.rec_pass_notes));
     }
+    // Keep the edited destination visible when the screen shows another track.
+    char detail[sizeof o.sub];
+    std::memcpy(detail, o.sub, sizeof detail);
+    std::snprintf(o.sub, sizeof o.sub, "%.12s > %02d %.12s", detail, target + 1, ev.tracks[target].name);
     return true;
 }
 
@@ -180,7 +194,7 @@ bool draw_rec_badge(Gfx& g, const Model& m, float x, float cy) {
     g.circle(x + 12, l1, 4, mix(rc, hex(T.light), 0.25f * pulse));
     g.label(x + 22, l1 + .5f, T.fs12, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text), what);
     if (num[0]) g.text(x + 22 + lw + 6, l1 + 1, kMonoBold, T.fs13, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.light), num);
-    if (ev.rec_erase_count) {
+    if (rt.erased) {
         g.text(x + 22, l2, kMonoBold, T.fs10, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, brighten(rc, 0.3f), sub);
     } else {
         const float qx = x + 22 + g.label(x + 22, l2, T.fs9, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.text3), "Q") + 4;

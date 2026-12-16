@@ -111,7 +111,7 @@ Where ADR-0007 or the docs leave a choice open, this spike made one, listed here
 8. **Untested firmware**: `install.sh` refuses it; at boot the ADR lets KERN start with a warning and the
    offer of MPC. `kern-boot.sh` passes `KERN_FW_UNTESTED=1`.
 9. **Confirmation**: the ADR says every install route waits for a confirmation. Over SSH that is a typed `yes`
-   (needs `ssh -t`); the Developer-mode `autorun.sh` route has no terminal [A58] and is not covered here.
+   (needs `ssh -t`); the Developer-mode `autorun.sh` route has no terminal [A58]: `install.sh --autorun` takes the owner's YES on MPC's screen as the confirmation, and `zip/autorun.sh` logs to the card (2026-12-16; the dry run through it ran on the Force, the write has not).
 10. **`systemctl --no-block start acvs`** in `kern-exit.sh`, where the ADR says `systemctl start acvs`: it
     may run inside a unit's stop, where waiting for the job could stall.
 11. **Remount to read-only can fail** (a file open for writing); the ADR is silent. The scripts warn, and a

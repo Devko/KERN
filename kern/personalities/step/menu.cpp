@@ -34,6 +34,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <algorithm>
 #include "../../ipc/palette.hpp"
 #include "../../platform/platform.hpp"
 #include "find.hpp"
@@ -94,9 +95,25 @@ void StepMap::menu_enter() {
     menu_page_ = 0;
     new_held_ = false;
     proj_armed_ = 0;
+    earlier_name_[0] = 0;
     mpc_ok_ = sys::mpc_switch_available();
     proj_cursor_ = view_.proj_current != 255 ? view_.proj_current : 0;
     send(Cmd::ProjectRescan, 0, 0, 0, 0);   // a copy onto the card since shows without a restart
+}
+
+bool StepMap::menu_earlier_ready() const {
+    const auto& list = view_.project_earlier;
+    return earlier_name_[0] && list.generation != earlier_base_ && std::strcmp(earlier_name_, list.name) == 0;
+}
+
+void StepMap::menu_earlier_request(int project) {
+    if (project < 0 || project >= view_.proj_count || view_.project_busy) return;
+    proj_cursor_ = project;
+    proj_armed_ = 0;
+    earlier_cursor_ = 0;
+    earlier_base_ = view_.project_earlier.generation;
+    std::snprintf(earlier_name_, sizeof earlier_name_, "%s", view_.proj[project].name);
+    send(Cmd::ProjectEarlier, 0, 0, 0, project, int32_t(view_.proj_gen));
 }
 
 void StepMap::menu_jog(int d) {
@@ -118,6 +135,15 @@ void StepMap::menu_jog(int d) {
         return;
     }
     if (menu_page_ != 0 || view_.proj_count == 0) return;
+    if (earlier_name_[0]) {
+        const int n = std::min(int(view_.project_earlier.count), kProjectEarlierMax);
+        if (menu_earlier_ready() && n > 0) {
+            const int c = std::clamp(earlier_cursor_ + (d > 0 ? 1 : d < 0 ? -1 : 0), 0, n - 1);
+            if (c != earlier_cursor_) proj_armed_ = 0;
+            earlier_cursor_ = c;
+        }
+        return;
+    }
     int c = proj_cursor_ + (d > 0 ? 1 : d < 0 ? -1 : 0);
     c = c < 0 ? 0 : c >= view_.proj_count ? view_.proj_count - 1 : c;
     if (c != proj_cursor_) proj_armed_ = 0;
@@ -153,6 +179,17 @@ void StepMap::menu_push(uint64_t now) {
         return;
     }
     if (menu_page_ != 0 || view_.proj_count == 0) return;
+    if (earlier_name_[0]) {
+        const auto& list = view_.project_earlier;
+        if (!menu_earlier_ready() || view_.project_busy || view_.proj_queued || earlier_cursor_ >= list.count) return;
+        if (earlier_armed_gen_ != list.generation) proj_armed_ = 0;
+        earlier_armed_gen_ = list.generation;
+        if (!menu_confirm(kArmEarlier + earlier_cursor_, now)) return;
+        send(Cmd::ProjectEarlierOpen, 0, 0, 0, earlier_cursor_, int32_t(list.generation));
+        earlier_name_[0] = 0;
+        set_mode_now(menu_return_);
+        return;
+    }
     if (proj_cursor_ >= view_.proj_count) proj_cursor_ = view_.proj_count - 1;
     if (view_.proj_queued && !view_.proj_queued_back &&
         (proj_cursor_ == view_.proj_current ||
@@ -175,6 +212,11 @@ void StepMap::menu_push(uint64_t now) {
 }
 
 void StepMap::menu_pad(int n, uint64_t now) {
+    if (earlier_name_[0]) {
+        earlier_name_[0] = 0;
+        proj_armed_ = 0;
+        if (n >= kProjPad0 && n < mpads::kFindCatPad0) return;   // leaving the browser does not load a project
+    }
     if (n == kPadSetList) {
         menu_page_ = 4;
         proj_armed_ = 0;

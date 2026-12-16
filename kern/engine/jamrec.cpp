@@ -2,6 +2,7 @@
 // side (Engine::jam_command, Engine::jam_block) and the storage side (JamWriter). jamrec.hpp has
 // the protocol.
 #include "jamrec.hpp"
+#include "audio_file.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -154,12 +155,21 @@ bool JamWriter::write_header() {
     return std::fseek(f_, 0, SEEK_END) == 0 && ok && std::fflush(f_) == 0;
 }
 
-void JamWriter::close_file() {
-    if (f_ == nullptr) return;
-    write_header();
-    ::fsync(fileno(f_));
-    std::fclose(f_);
+bool JamWriter::close_file() {
+    if (f_ == nullptr) return true;
+    bool ok = std::ferror(f_) == 0;
+    if (std::fflush(f_) != 0) ok = false;
+    struct stat st{};
+    if (::fstat(fileno(f_), &st) == 0 && st.st_size >= 44)
+        bytes_ = uint64_t(st.st_size - 44) / 6 * 6;
+    else ok = false;
+    std::clearerr(f_); // repair the header, retaining the original failure in ok
+    if (!write_header()) ok = false;
+    if (::fsync(fileno(f_)) != 0) ok = false;
+    if (std::fclose(f_) != 0) ok = false;
     f_ = nullptr;
+    if (!ok) mark_audio_incomplete(path_);
+    return ok;
 }
 
 bool JamWriter::open_next(JamRing& g, const char* dir, uint32_t rate) {
@@ -175,11 +185,13 @@ bool JamWriter::open_next(JamRing& g, const char* dir, uint32_t rate) {
         break;
     }
     if (f_ == nullptr) return false;
+    std::snprintf(path_, sizeof path_, "%s", path);
     rate_ = rate;
     bytes_ = header_at_ = sync_at_ = 0;
     if (!write_header()) {
         std::fclose(f_);
         f_ = nullptr;
+        mark_audio_incomplete(path_);
         return false;
     }
     if (g.first.load(std::memory_order_relaxed) == 0) g.first.store(next_, std::memory_order_relaxed);
@@ -189,7 +201,8 @@ bool JamWriter::open_next(JamRing& g, const char* dir, uint32_t rate) {
 }
 
 void JamWriter::fail(JamRing& g, JamRing::Why why) {
-    close_file();   // what made it to the card is a valid file
+    close_file();
+    if (path_[0]) mark_audio_incomplete(path_);
     failed_ = true;
     g.why.store(why, std::memory_order_relaxed);
     uint8_t expect = JamRing::Recording;
@@ -206,7 +219,10 @@ bool JamWriter::drain(JamRing& g, const char* dir, uint32_t rate) {
         if (bytes_ + uint64_t(n) * 6 > limit_) {          // the file is full: the next one, no gap
             uint64_t room = (limit_ - bytes_) / 6;
             if (room == 0) {
-                close_file();
+                if (!close_file()) {
+                    g.why.store(JamRing::WriteFailed, std::memory_order_relaxed);
+                    return false;
+                }
                 if (!open_next(g, dir, rate)) return false;
                 continue;
             }
@@ -234,7 +250,7 @@ bool JamWriter::drain(JamRing& g, const char* dir, uint32_t rate) {
         header_at_ = bytes_;
     }
     if (bytes_ - sync_at_ >= uint64_t(rate_) * 6 * 10) {     // every 10 s: on the card
-        ::fdatasync(fileno(f_));
+        if (::fdatasync(fileno(f_)) != 0) return false;
         sync_at_ = bytes_;
     }
     return true;
@@ -261,11 +277,12 @@ bool JamWriter::service(JamRing& g, const char* dir, uint32_t rate) {
     }
     const uint32_t before = g.r.load(std::memory_order_relaxed);
     if (!drain(g, dir, rate)) {
-        fail(g, f_ == nullptr ? JamRing::NoFolder : JamRing::WriteFailed);
+        fail(g, g.why.load(std::memory_order_relaxed) == JamRing::WriteFailed || f_ != nullptr
+                    ? JamRing::WriteFailed : JamRing::NoFolder);
         return true;
     }
     if (s == JamRing::Stopping) {   // read after the state: every frame of the jam is in
-        close_file();
+        if (!close_file()) g.why.store(JamRing::WriteFailed, std::memory_order_relaxed);
         g.state.store(JamRing::Idle, std::memory_order_release);
         return true;
     }

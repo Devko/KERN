@@ -13,8 +13,11 @@ firmware other than build `20261106132031` has been tried. What is still open:
    in `/tmp`, on 2026-12-12.
 2. **Root access without MockbaMod's leftovers [A60].** The author's Force has both Developer mode and the
    leftovers; a run with Developer mode on and the leftovers gone has not been made.
-3. **Developer mode's `autorun.sh` route [A58]** (installing from the SD card without SSH) is untested and not
-   described here.
+3. **The install through Developer mode's `autorun.sh` [A58]** (INSTALL.md step 3, the default route). On the author's
+   Force the SD slot offers the card's `autorun.sh`, YES runs it as root and the installer's dry run ran that way
+   (2026-12-16, [spikes/autorun-a58](../../spikes/autorun-a58/README.md)). **Not yet run:** the real write through it
+   (`install.sh --autorun`: same code as `--apply`, but the YES on MPC's screen replaces the typed `yes`), a run from a
+   fresh Windows PC with only the two zips [A149], and the route on a firmware after an Akai update (M1u).
 4. **`uninstall.sh` has not been run on a device**; there is no uninstall from KERN's menu yet.
 5. **The starter after an Akai update** (milestone M1u) and any firmware other than the tested build.
 6. **A fresh build from nothing** ([BUILD.md](BUILD.md)): the commands are those of the scripts and

@@ -5,6 +5,9 @@
 #                            would run and every file it would write, with size and sha256. Writes nothing.
 #   sh install.sh --apply    INVASIVE: writes the stub into the root filesystem and /data/kern (eMMC).
 #                            Only with the owner's explicit go-ahead; asks for a typed "yes" (ssh -t).
+#   sh install.sh --autorun  The same install for Akai's Developer-mode autorun (../autorun.sh on the card): no
+#                            terminal, so there is no typed "yes"; the owner's YES on MPC's screen is the
+#                            confirmation. Same checks, same refusals, same writes as --apply.
 #
 # Runs ON THE FORCE as root under BusyBox ash, from a copy of this folder in /tmp (see README.md).
 # Refuses on anything unexpected: untested firmware, acvs not as on 3.10.1, a target that exists,
@@ -16,10 +19,12 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 APPLY=0
+AUTORUN=0
 case ${1:-} in
 --apply) APPLY=1 ;;
+--autorun) APPLY=1; AUTORUN=1 ;;
 '') ;;
-*) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 TESTED_BUILDS="20261106132031"   # /etc/version of MPC OS 3.10.1 on the owner's Force [V:S12 "Identity"]
@@ -163,11 +168,15 @@ fi
 
 # --- 4. Apply ------------------------------------------------------------------------------------------
 echo "This writes the KERN starter to the Force's eMMC: the files above in / and /data/kern."
-[ -t 0 ] || { echo "--apply needs a terminal for the confirmation (ssh -t). Nothing written."; exit 1; }
-printf 'Type yes to go ahead: '
-answer=
-read -r answer || true
-[ "$answer" = yes ] || { echo "not installed: nothing written"; exit 1; }
+if [ $AUTORUN = 1 ]; then
+	echo "Confirmed by the owner's YES on the autorun prompt (no terminal)."
+else
+	[ -t 0 ] || { echo "--apply needs a terminal for the confirmation (ssh -t). Nothing written."; exit 1; }
+	printf 'Type yes to go ahead: '
+	answer=
+	read -r answer || true
+	[ "$answer" = yes ] || { echo "not installed: nothing written"; exit 1; }
+fi
 
 REMOUNTED=0
 BOUND=0

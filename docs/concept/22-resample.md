@@ -81,12 +81,28 @@ PERFORM's LIVE card as RS ARM or RS REC. Commands: `Cmd::Resample` (track = wher
   where MPC never ran is not measured [A85]. `KERN_AUDIO_INPUT=0` keeps capture closed. On the desktop
   (SDL3) the default recording device is opened only with `KERN_AUDIO_INPUT=1`.
 
-## 5. Not in this step
+## 5. Monitoring and further work
 
-- **Hearing the input.** The input is taken, not monitored: the line input as a mixer channel is SM3. Until
-  then an external sound is set by ear on its own output, with Q4's peak as the level.
-- **FREEZE** (STRATA's: a track bounced and replaced by a LOOP track playing it, the machine's CPU freed).
-  The take into a LOOP track plus muting the source does it by hand now.
+- **Hearing the input (SM3).** Tap **INPUT 1/2** beside the master in MIXER. The strip shows the raw input peak
+  and provides a monitor switch, level, pan and four post-fader sends. It starts off with the level around
+  −12 dB. The controls last for the running session. An audio input must be open before monitoring can
+  be enabled. A normal STOP keeps monitoring active. STOP twice or SHIFT + STOP mutes it without changing
+  the strip settings. Muting the strip ramps its direct signal and send
+  feeds down while the returns finish ringing. The monitored sound goes to the main bus and is included in
+  JAM REC and a MASTER take. An INPUT take and the input looper still get the direct input signal.
+  Offline export uses the project and has no live input. The routing is host-tested; hardware monitoring
+  latency and gain staging still need a Force pass.
+- **FREEZE** on the CAPTURE page takes one cycle of the selected track from the same pre-fader tap.
+  Start playback with REC off, then touch FREEZE. The button waits for the current pattern's next start,
+  captures one cycle and switches to that audio. The instrument voices and inserts are bypassed while
+  the cycle plays. Level, pan, mutes, solos, sends, group and master processing stay live.
+  One forward 1× audio track can be frozen at a time in a standalone pattern at a fixed internal tempo.
+  A cycle can be up to 16 seconds. Playback repeats the captured performance, including its probability
+  choices and effects, for the current session. CANCEL FREEZE drops the pending capture. UNFREEZE returns
+  to the instrument at its next trig. Changes to the frozen source, pattern, tempo or transport clear
+  the capture. The cache uses RAM and saves no audio files; projects keep the original instrument, trigs
+  and inserts. On the Force, verify the touch control, cycle seams, return to live trigs, and CPU headroom
+  on a dense synth track with expensive inserts.
 - **Trim and normalize** after the take (PREP, SM1), a take to a new track of its own, the screen (RS3).
 
 ## 6. Work
@@ -97,4 +113,4 @@ PERFORM's LIVE card as RS ARM or RS REC. Commands: `Cmd::Resample` (track = wher
 | RS2 | Panel: SHIFT + MASTER page, MASTER pads 23-24 on it, OLED cards, pad light, LIVE card | *resample* | Done 2026-12-13 (`test_surface_gestures`, `test_surface_bindings`) |
 | RS3 | Screen: the take's state and the settings on MASTER's page, the input meter | *screens* | Done 2026-12-14 on stills ([45 §5](45-touch-screens.md#5-capture-resample-and-the-input-looper-rs3-il3)): the CAPTURE page, left half |
 | RS4 | Input on the Force: capture unlinked beside playback; a take of a synth on inputs 1/2, a master take into LOOP, both heard back in time [A85] | Owner | With the next card (LV25's run) |
-| RS5 | FREEZE a track (§5) | — | Idea |
+| RS5 | FREEZE one track within the current pattern (§5) | | Implemented on the CAPTURE page. Force audio, CPU and touch verification pending. |

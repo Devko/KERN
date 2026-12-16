@@ -26,6 +26,7 @@
 //   input looper     STOP twice: a pass armed or recording is dropped, a layer being recorded ends, the loop is
 //                    muted (it runs on in time; MUTE or the LEVEL knob brings it back). SHIFT + STOP ALL
 //                    leaves it playing, like the master looper (SM19).
+//   INPUT 1/2        the stopping panic mutes the live monitor and keeps the strip settings.
 //   looper           a take armed and not begun is dropped; a loop is kept, its mix at 0 (live):
 //                    the next PLAY plays the patterns, VALUE on slot 16 brings the loop back
 //                    (PerfMix::panic). The stopped transport already silences it.
@@ -63,7 +64,11 @@ void Engine::panic_play() {
 void Engine::panic(bool playing_on) {
     mixer_->panic();
     perf_->panic(!playing_on);
-    if (il_ != nullptr && !playing_on) il_->panic();   // the input looper (SM19)
+    if (!playing_on) {
+        if (il_ != nullptr) il_->panic();   // the input looper (SM19)
+        input_monitor_enabled_ = false;
+        input_monitor_dirty_ = true;
+    }
     xy_on_ = false;
     repeat_->hold(false);
     repeat_div_ = 0;

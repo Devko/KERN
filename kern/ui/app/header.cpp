@@ -227,7 +227,7 @@ public:
         // modifier takes it over (DELETE red, COPY, SELECT), a held mode button (G3) turns it amber
         // with the mode it returns to; content changes cross-fade and the width springs. Recording,
         // a red REC badge stands in for it (REPLACE / OVERDUB, record quantize, notes written).
-        if ((m.sv.modifier && !m.sv.rec_erase_held) || !draw_rec_badge(g, m, T.mode_x, cy)) {
+        if ((m.sv.modifier && !m.ev.rec_erase_count && !m.ev.count_in_left) || !draw_rec_badge(g, m, T.mode_x, cy)) {
             const float mx = T.mode_x, mh = 40, my = cy - mh / 2;
             const float w = std::max(1.f, pill_w_.x);
             const float k = std::clamp(pill_xf_.x, 0.f, 1.f);
@@ -459,7 +459,7 @@ public:
         // is the mode. A held mode button is the hand (crop marks), SELECT / COPY reverse the cell,
         // DELETE reverses it in red. Recording, the cell is the record readout instead.
         RecBadgeText rt;
-        if ((m.sv.modifier && !m.sv.rec_erase_held) || !rec_badge_text(m, rt)) {
+        if ((m.sv.modifier && !m.ev.rec_erase_count && !m.ev.count_in_left) || !rec_badge_text(m, rt)) {
             const float k = std::clamp(pill_xf_.x, 0.f, 1.f);
             const float flash = decay(float(f.now - pill_t_), T.hint_flash);
             const float cx = mode_x + 1, cw = kTabX - mode_x - 1;

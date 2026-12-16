@@ -153,7 +153,7 @@ constexpr int kRowCount = int(sizeof kRows / sizeof kRows[0]);
 struct PadsRow { Mode mode; const char* pads; Act act; };
 constexpr PadsRow kPads[] = {
     {Mode::StepSeq, "STEPS + KEYS", Act::StepPad},
-    {Mode::Matrix, "TRACKS \xC3\x97 STEPS", Act::MatrixPad},
+    {Mode::Matrix, "EDIT STEPS / TRACK ROWS", Act::MatrixPad},
     {Mode::Note, "KEYS", Act::KeyPad},
     {Mode::Clip, "PATTERNS", Act::PatternQueue},
     {Mode::XyFx, "XY FX", Act::XyPad},
@@ -337,6 +337,9 @@ void describe(Held h, const Ctx& c, char* arg, int acap, char* arg2, int a2cap, 
         char pw[24];
         pattern_words(ev, ev.pattern % kPatternSlots, pw, sizeof pw);
         std::snprintf(arg, size_t(acap), "%s at %u.%u", pw, unsigned(ev.bar + 1), unsigned(ev.beat + 1));
+        if (ev.track_count && ev.rec_track < ev.track_count && ev.trig_mask64[ev.rec_track])
+            std::snprintf(ctx, size_t(ccap), "REC %s %02d %.12s", sv.rec_overdub ? "OVERDUB" : "REPLACE",
+                          ev.rec_track + 1, track(ev.rec_track));
         break;
     }
     case Held::CopyFrom:
@@ -435,7 +438,7 @@ ModeLine mode_line(const SurfaceView& sv) {
         }
     // LV28: CLIP's columns 3-8 play MASTER's kills, loops and effects (the table's pad columns,
     // Binding::cols); the pill names them as MASTER's does.
-    if (sv.peek == Mode::Clip && clip_live_layout()) std::snprintf(l.pads, sizeof l.pads, "%s", "PATTERNS + KILLS + LOOP + FX");
+    if (sv.peek == Mode::Clip && clip_live_layout()) std::snprintf(l.pads, sizeof l.pads, "%s", "COL 1-2 PATTERNS / 3-8 FX");
     // LV23: MENU's SET LIST page (SurfaceView v26 menu_page 4): the pads are the set's entries.
     if (sv.peek == Mode::Menu && sv.menu_page == 4) std::snprintf(l.pads, sizeof l.pads, "%s", "SET LIST");
     // MENU's SETTINGS page (SurfaceView v36 menu_page 2): row 2 holds the sections (23 §4).
@@ -458,10 +461,13 @@ ModeLine mode_line(const SurfaceView& sv) {
 bool next_action(const SurfaceView& sv, const EngineView& ev, int held_step, int held_steps, int held_track,
                  Hint& out) {
     out = Hint{};
+    const bool recent_input = (sv.peek == Mode::StepSeq || sv.peek == Mode::Note) &&
+                              !ev.recording && !ev.count_in_left && ev.capture_notes && ev.capture_tracks;
     const Ctx c{sv, ev, held_step, held_steps, held_track};
     for (int i = 0; i < kRowCount; ++i) {
         const Row& r = kRows[i];
         if (!(r.modes & M(sv.peek)) || !active(r.held, c)) continue;
+        if (recent_input && (r.held == Held::Stopped || r.held == Held::StoppedTop)) continue;
         const step::Binding* b = nullptr;
         if (r.act != Act::None) {
             b = row_binding(r, sv.peek);
@@ -473,6 +479,32 @@ bool next_action(const SurfaceView& sv, const EngineView& ev, int held_step, int
         out.tone = r.held == Held::Scene && sv.held_scene == 1 ? HintTone::SceneB : r.tone;
         expand(r.control, arg, arg2, b, sv, out.control, sizeof out.control);
         expand(r.text, arg, arg2, b, sv, out.text, sizeof out.text);
+        return true;
+    }
+    if (recent_input) {
+        std::snprintf(out.control, sizeof out.control, "COPY + REC");
+        char bars[24];
+        if (!ev.capture_min_bars) std::snprintf(bars, sizeof bars, "64 STEP LIMIT");
+        else if (ev.capture_min_bars != ev.capture_bars) std::snprintf(bars, sizeof bars, "%d-%d BARS", ev.capture_min_bars, ev.capture_bars);
+        else std::snprintf(bars, sizeof bars, "%d BAR%s", ev.capture_bars, ev.capture_bars == 1 ? "" : "S");
+        std::snprintf(out.text, sizeof out.text, "RECENT INPUT / %s / %d NOTES", bars, ev.capture_notes);
+        int at = 0, shown = 0;
+        for (int t = 0; t < std::min(int(ev.track_count), kMaxTracks) && at < int(sizeof out.context) - 8; ++t) {
+            if (!(ev.capture_tracks >> t & 1u)) continue;
+            at += std::snprintf(out.context + at, sizeof out.context - size_t(at), "%s%02d", at ? "," : "TO ", t + 1);
+            ++shown;
+        }
+        const int remaining = __builtin_popcountll(ev.capture_tracks) - shown;
+        if (remaining > 0) std::snprintf(out.context + at, sizeof out.context - size_t(at), " +%d", remaining);
+        out.tone = HintTone::Record;
+        return true;
+    }
+    if ((sv.peek == Mode::StepSeq || sv.peek == Mode::Note) && ev.playing && !ev.recording && !ev.count_in_left &&
+        ev.track_count && ev.rec_track < ev.track_count && ev.trig_mask64[ev.rec_track]) {
+        std::snprintf(out.control, sizeof out.control, "REC %s", sv.rec_overdub ? "OVERDUB" : "REPLACE");
+        std::snprintf(out.text, sizeof out.text, "%02d %.12s / %d STEPS / SHIFT + REC SETTINGS", ev.rec_track + 1,
+                      ev.tracks[ev.rec_track].name, ev.tracks[ev.rec_track].length);
+        out.tone = HintTone::Record;
         return true;
     }
     return false;

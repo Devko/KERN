@@ -3,6 +3,7 @@
 // Not real-time, never on the audio thread: it renders on an Engine of its own (a worker thread
 // started by the storage thread) and allocates and writes files freely.
 #include "export.hpp"
+#include "audio_file.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -149,7 +150,14 @@ bool ExportWav::open(const char* path, int format, uint32_t rate) {
     rate_ = rate;
     frames_ = 0;
     failed_ = false;
+    std::snprintf(path_, sizeof path_, "%s", path);
     header();
+    const bool header_ok = std::ferror(f_) == 0;
+    if (std::fflush(f_) != 0 || !header_ok) {
+        failed_ = true;
+        close();
+        return false;
+    }
     return true;
 }
 
@@ -201,11 +209,22 @@ bool ExportWav::write(const float* l, const float* r, int frames) {
 
 bool ExportWav::close() {
     if (f_ == nullptr) return !failed_;
-    std::fflush(f_);
-    std::fseek(f_, 0, SEEK_SET);
-    header();
+    if (std::ferror(f_)) failed_ = true;
+    if (std::fflush(f_) != 0) failed_ = true;
+    const uint32_t frame_bytes = format_ == kExportPcm16 ? 4 : format_ == kExportPcm24 ? 6 : 8;
+    const int header_bytes = format_ == kExportFloat32 ? 58 : 44;
+    struct stat actual{};
+    if (::fstat(fileno(f_), &actual) != 0 || actual.st_size < header_bytes) failed_ = true;
+    else frames_ = uint64_t(actual.st_size - header_bytes) / frame_bytes;
+    std::clearerr(f_);
+    if (std::fseek(f_, 0, SEEK_SET) != 0) failed_ = true;
+    else header();
+    if (std::ferror(f_)) failed_ = true;
+    if (std::fflush(f_) != 0) failed_ = true;
+    if (::fsync(fileno(f_)) != 0) failed_ = true;
     if (std::fclose(f_) != 0) failed_ = true;
     f_ = nullptr;
+    if (failed_) mark_audio_incomplete(path_);
     return !failed_;
 }
 
@@ -381,7 +400,7 @@ bool export_run(Engine& e, const char* folder, const char* name, const ExportOpt
     const uint32_t rate = uint32_t(e.rate() + 0.5f);
     constexpr int B = Engine::kBlock;
     const uint64_t estimate = std::max<uint64_t>(1, export_estimate_frames(p, e.rate()));
-    const uint64_t cap = uint64_t(kExportMaxSeconds) * rate;
+    const uint64_t cap = uint64_t(std::max(1u, std::min(opt.max_seconds, uint32_t(kExportMaxSeconds)))) * rate;
     const bool stems = opt.stems != 0;
 
     char base[96];
@@ -537,11 +556,31 @@ bool export_run(Engine& e, const char* folder, const char* name, const ExportOpt
         std::snprintf(path, sizeof path, "%s/%s.mid", folder, base);
         std::FILE* f = std::fopen(path, "wb");
         if (f == nullptr || std::fwrite(bytes.data(), 1, bytes.size(), f) != bytes.size()) r.err = kExErrWrite;
+        if (f && std::fflush(f) != 0) r.err = kExErrWrite;
+        if (f && ::fsync(fileno(f)) != 0) r.err = kExErrWrite;
         if (f && std::fclose(f) != 0) r.err = kExErrWrite;
         r.midi = r.err == kExErrNone;
         r.notes = midi.notes();
     }
-    if (r.cancelled) {   // a cancelled export leaves nothing behind
+    if (r.capped && r.err == kExErrNone && !r.cancelled) {
+        std::snprintf(path, sizeof path, "%s/CAPPED.txt", folder);
+        FILE* label = std::fopen(path, "wb");
+        if (!label) r.err = kExErrWrite;
+        else {
+            if (std::fprintf(label, "Partial export: duration limit reached.\nRendered %llu frames at %u Hz (%.3f seconds including tail).\n",
+                             static_cast<unsigned long long>(r.frames), rate, double(r.frames) / rate) < 0)
+                r.err = kExErrWrite;
+            if (std::fflush(label) != 0) r.err = kExErrWrite;
+            if (::fsync(fileno(label)) != 0) r.err = kExErrWrite;
+            if (std::fclose(label) != 0) r.err = kExErrWrite;
+        }
+    }
+    if (r.err != kExErrNone) {
+        r.cancelled = false; // a write failure retains recoverable partial files
+        std::snprintf(path, sizeof path, "%s/%s.wav", folder, base);
+        mark_audio_incomplete(path);
+    }
+    if (r.cancelled) {   // a successfully cancelled export leaves nothing behind
         std::snprintf(path, sizeof path, "%s/%s.wav", folder, base);
         ::unlink(path);
         for (Stem& s : sw)

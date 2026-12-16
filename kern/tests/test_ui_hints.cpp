@@ -67,7 +67,9 @@ int main() {
         l = mode_line(sv);
         UCHECK(!std::strcmp(l.name, "MIXER") && !std::strcmp(l.pads, "PAN") && l.peek && !std::strcmp(l.back, "STEP SEQ"));
         sv = idle(Mode::Clip);   // LV28: the table's CLIP keeps patterns in columns 1-2 (Binding::cols)
-        UCHECK(!std::strcmp(mode_line(sv).pads, "PATTERNS + KILLS + LOOP + FX"));
+        UCHECK(!std::strcmp(mode_line(sv).pads, "COL 1-2 PATTERNS / 3-8 FX"));
+        sv = idle(Mode::Matrix);
+        UCHECK(!std::strcmp(mode_line(sv).pads, "EDIT STEPS / TRACK ROWS"));
         sv = idle(Mode::Master);   // the longest: whole (ModeLine::pads holds it)
         UCHECK(!std::strcmp(mode_line(sv).pads, "KILLS + LOOP + FX + JAM REC"));
     }
@@ -367,7 +369,7 @@ int main() {
         UCHECK(!std::strcmp(mode_line(sv).pads, "TONNETZ"));
         sv = idle(Mode::Clip);
         sv.note_layout = 1;   // the layout is NOTE's only
-        UCHECK(!std::strcmp(mode_line(sv).pads, "PATTERNS + KILLS + LOOP + FX"));
+        UCHECK(!std::strcmp(mode_line(sv).pads, "COL 1-2 PATTERNS / 3-8 FX"));
     }
     // LV30 (EngineView v27 perf_reset_pending): RESET PERFORM waiting for the line: an amber prompt
     // with the bar and what cancels it (the table's DELETE + MASTER), one more on the launch chip;
@@ -397,6 +399,40 @@ int main() {
         e.playing = 0;
         UCHECK(launch_pending(e) == 0);
         UCHECK(!next_action(idle(Mode::StepSeq), e, -1, 0, -1, h) || std::strcmp(h.control, "RESET PERFORM"));
+    }
+    // A3/C: before REC, identify the effective destination and destructive mode,
+    // preserving the stopped PLAY hint and all higher-priority held/queued prompts.
+    {
+        EngineView e = view();
+        e.track_count = 8;
+        e.rec_track = 2;
+        e.trig_mask64[2] = 1;
+        e.tracks[2].length = 16;
+        SurfaceView s = idle(Mode::Note);
+        Hint h;
+        UCHECK(next_action(s, e, -1, 0, -1, h));
+        UCHECK(std::strstr(h.context, "REC REPLACE 03 CLAP"));
+        e.playing = 1;
+        UCHECK(next_action(s, e, -1, 0, -1, h));
+        UCHECK(!std::strcmp(h.control, "REC REPLACE") && std::strstr(h.text, "03 CLAP"));
+        s.rec_overdub = 1;
+        UCHECK(next_action(s, e, -1, 0, -1, h) && !std::strcmp(h.control, "REC OVERDUB"));
+        s.modifier = 1;
+        UCHECK(next_action(s, e, -1, 0, -1, h) && std::strcmp(h.control, "REC OVERDUB"));
+    }
+    {
+        EngineView e = view();
+        e.track_count = 16;
+        e.capture_notes = 3;
+        e.capture_bars = 4;
+        e.capture_min_bars = 2;
+        e.capture_tracks = (1ull << 2) | (1ull << 9);
+        SurfaceView s = idle(Mode::Note);
+        Hint h;
+        UCHECK(next_action(s, e, -1, 0, -1, h) && !std::strcmp(h.control, "COPY + REC"));
+        UCHECK(std::strstr(h.text, "2-4 BARS") && std::strstr(h.context, "03") && std::strstr(h.context, "10"));
+        s.modifier = 1;
+        UCHECK(next_action(s, e, -1, 0, -1, h) && std::strcmp(h.control, "COPY + REC"));
     }
     return uitest_result("test_ui_hints");
 }

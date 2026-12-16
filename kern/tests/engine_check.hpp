@@ -67,6 +67,13 @@ inline void run_blocks(Engine& e, int blocks) {
     for (int i = 0; i < blocks; i++) e.render(buf, Engine::kBlock);
 }
 
+// Existing preset/undo tests isolate model behavior from the separately tested background meter.
+[[gnu::noinline]] inline void acknowledge_preview(Engine& e) {
+    PreviewRequest request;
+    while (e.to_preview.pop(request))
+        CHECK(e.from_preview.push(PreviewResult{request.token, request.candidate_seq, request.track, true, 0.f}));
+}
+
 // The project as bytes: the comparison that ignores struct padding.
 inline size_t project_bytes(const Project& p, uint8_t* buf) { return project_write(p, buf, kProjectFileMax); }
 

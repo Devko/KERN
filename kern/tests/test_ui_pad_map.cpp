@@ -84,6 +84,7 @@ void test_every_mode() {
                     for (int c = 0; c < blk[i].w; ++c) ++cover[(blk[i].row + r) * 8 + blk[i].col + c];
             for (int p = 0; p < 64; ++p) UCHECK(cover[p] == 1);
             UCHECK(pm.title[0] != 0);
+            if (mode == Mode::Matrix) UCHECK(std::strstr(pm.note, "EDIT STEPS") && std::strstr(pm.note, "TRACK ROWS"));
         }
 }
 

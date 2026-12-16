@@ -38,6 +38,7 @@
 #include <strings.h>
 #include "ui/app/app.hpp"
 #include "ui/app/draw.hpp"
+#include "ui/app/project_earlier.hpp"
 #include "ui/app/setlist_logic.hpp"
 #include "ui/app/theme.hpp"
 
@@ -95,8 +96,13 @@ struct Button {
     const char* label;
     int id;
 };
-enum BtnId { kLoad, kSave, kSaveAs, kDuplicate, kNew, kDemo, kRename, kDelete, kBtnCount };
-constexpr int kBtnRows = (kBtnCount + 1) / 2;   // two columns; an odd last tile spans both
+enum BtnId { kLoad, kSave, kSaveAs, kDuplicate, kNew, kDemo, kEarlier, kRename, kDelete, kBtnCount };
+constexpr int kBtnRows = 4;
+constexpr const char* kButtonLabel[kBtnCount] = {
+    "LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "EARLIER SAVES", "RENAME", "DELETE"
+};
+constexpr int kHistoryClose = -2, kHistoryRetry = -3, kOutsideHistory = -4;
+constexpr double kEarlierWait = 2.;
 
 }  // namespace
 
@@ -155,6 +161,16 @@ public:
         } else {
             hw_cursor_ = -1;
         }
+        const char* hw_history = m.sv.peek == Mode::Menu ? m.sv.project_earlier_name : "";
+        if (hw_history[0] && (std::strcmp(hw_history, hw_history_) != 0 || m.sv.project_earlier_base != hw_history_base_)) {
+            std::snprintf(hw_history_, sizeof hw_history_, "%s", hw_history);
+            hw_history_base_ = m.sv.project_earlier_base;
+            history_requested_ = f.now;
+            earlier_.follow(hw_history_, hw_history_base_);
+        } else if (!hw_history[0] && hw_history_[0]) {
+            hw_history_[0] = 0;
+            earlier_.close();
+        }
         // A load that waited for the line and went without landing (cancelled): nothing pends.
         if (q_was_ && !ev.proj_queued && pending_[0] && std::strcmp(ev.project_name, pending_) != 0 && !ev.project_busy)
             pending_[0] = 0;
@@ -204,6 +220,9 @@ public:
             pending_[0] || f.now - press_t_ < 0.4)
             f.keep_alive();
         if (armed_ >= 0 && f.now - armed_t_ > kArmS) armed_ = -1;
+        if (earlier_.active() && ((!earlier_.ready(ev) && now_ - history_requested_ < kEarlierWait) ||
+                                  earlier_.confirmation_visible(ev, now_)))
+            f.keep_alive();
         // DELETE held long enough: it goes.
         if (holding_ == kDelete && f.now - hold_t0_ >= kHoldS) {
             holding_ = -1;
@@ -225,13 +244,15 @@ public:
         if (panel_look()) {
             draw_top_panel(g, f, ev, ok);
             draw_list_panel(g, f, ev, ok);
-            draw_detail_panel(g, f, ev, ok);
+            if (earlier_.active()) draw_history(g, m);
+            else draw_detail_panel(g, f, ev, ok);
             if (sheet_.x > 0.01f) draw_sheet_panel(g, f, ev);
             return;
         }
         draw_top(g, f, ev, ok);
         draw_list(g, f, ev, ok);
-        draw_detail(g, f, ev, ok);
+        if (earlier_.active()) draw_history(g, m);
+        else draw_detail(g, f, ev, ok);
         if (sheet_.x > 0.01f) draw_sheet(g, f, ev);
     }
 
@@ -240,6 +261,12 @@ public:
     bool press(Frame& f, Pointer& p) override {
         press_t_ = f.now;
         if (sheet_open_) { sheet_press(f, p); return true; }
+        if (earlier_.active()) {
+            history_down_[p.id] = history_at(f.m.ev, p.x, p.y);
+            history_pressed_gen_[p.id] = f.m.ev.project_earlier.generation;
+            return true;
+        }
+        history_down_[p.id] = kOutsideHistory;
         if (panel_look() && set_cell().contains(p.x, p.y)) { set_down_ = true; return true; }
         if (banner_rect().contains(p.x, p.y) && banner_.x > 0.5f) return true;
         if (list_body().contains(p.x, p.y)) {
@@ -277,6 +304,10 @@ public:
     void release(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
         if (sheet_open_) { sheet_release(f, p); return; }
+        if (earlier_.active() || history_down_[p.id] != kOutsideHistory) {
+            history_release(f, p);
+            return;
+        }
         if (set_down_) {   // LV23: the SET LIST cell pins that page (MENU pad 5 on the panel)
             set_down_ = false;
             if (set_cell().contains(p.x, p.y)) {
@@ -341,6 +372,7 @@ public:
             break;
         case kSave: f.act.cmd(Cmd::ProjectSave); break;
         case kSaveAs: open_sheet(ev, false); break;
+        case kEarlier: request_earlier(f, sel_); break;
         case kRename:   // WG2: the selected project's folder under a new name
             if (sel_ >= 0 && sel_ < n && !queued(ev)) open_sheet(ev, true);
             else if (queued(ev)) f.act.toast("A load waits for its line: cancel it first");
@@ -428,26 +460,126 @@ private:
         const bool have = sel_ >= 0 && sel_ < m.ev.proj_count;
         switch (b) {
         case kLoad: return have && (cancels(m.ev) || !(sel_ == m.ev.proj_current && !m.ev.project_dirty));
-        case kDuplicate: return have;
+        case kDuplicate: case kEarlier: return have;
         case kRename: return have && !queued(m.ev);
         case kDelete: return can_delete(m);
         default: return true;
         }
     }
-    Rect button_rect(int b) const {
+    Rect history_back() const { return {detail_.r() - 112, detail_.y + 16, 96, 48}; }
+    Rect history_retry() const { return {detail_.x + 16, detail_.y + 192, 144, 48}; }
+    Rect history_row(int i) const { return {detail_.x + 16, detail_.y + 144 + float(i) * 68, detail_.w - 32, 68}; }
+    Rect history_open(int i) const {
+        const Rect row = history_row(i);
+        return {row.r() - 144, row.y + 8, 144, 52};
+    }
+    int history_at(const EngineView& v, float x, float y) const {
+        if (history_back().contains(x, y)) return kHistoryClose;
+        if (!earlier_.ready(v))
+            return now_ - history_requested_ >= kEarlierWait && history_retry().contains(x, y) ? kHistoryRetry : -1;
+        for (int i = 0; i < earlier_.count(v); ++i) {
+            if (history_open(i).contains(x, y)) return i;
+        }
+        return -1;
+    }
+    void request_earlier(Frame& f, int project) {
+        history_requested_ = f.now;
+        f.act.send(earlier_.request(f.m.ev, project));
+    }
+    void refresh_history(Frame& f) {
+        const EngineView& v = f.m.ev;
+        for (int i = 0; i < v.proj_count; ++i) {
+            if (std::strcmp(earlier_.name(), v.proj[i].name) != 0) continue;
+            request_earlier(f, i);
+            return;
+        }
+        close_history(f);
+        f.act.toast("Project is no longer listed");
+    }
+    void close_history(Frame& f) {
+        if (hw_history_[0]) f.act.button(Control::Pad0);
+        earlier_.close();
+    }
+    void history_release(Frame& f, Pointer& p) {
+        const int pressed = history_down_[p.id];
+        history_down_[p.id] = kOutsideHistory;
+        const EngineView& v = f.m.ev;
+        if (!earlier_.active() || p.moved || p.long_fired || pressed != history_at(v, p.x, p.y)) return;
+        if (pressed == kHistoryClose) {
+            close_history(f);
+        } else if (pressed == kHistoryRetry && !v.project_busy) {
+            refresh_history(f);
+        } else {
+            Command cmd{};
+            if (earlier_.open_save(v, pressed, history_pressed_gen_[p.id], f.now, cmd)) {
+                close_history(f);
+                f.act.send(cmd);
+            }
+        }
+    }
+    void draw_history(Gfx& g, const Model& m) {
+        const EngineView& v = m.ev;
+        const NVGcolor ink = hex(T.text), secondary = hex(T.text2), quiet = hex(T.text3);
         if (panel_look()) {
-            // Ruled cells across the foot of the detail: rows of two, DELETE alone across the last.
+            g.rect(detail_.x, detail_.y, detail_.w, detail_.h, hex(T.bg));
+            g.vrule(detail_.x, detail_.y, detail_.h);
+        } else {
+            g.slab(detail_.x, detail_.y, detail_.w, detail_.h, T.r16);
+        }
+        const auto key = [&](Rect r, const char* text, NVGcolor c, bool pending = false) {
+            g.ruled_cell(r.x, r.y, r.w, r.h);
+            if (pending) g.pending(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+            g.text_cap(r.cx(), r.y + (r.h - T.fs16 * T.cap_h) * .5f, kSansBold, T.fs16, NVG_ALIGN_CENTER, c, text);
+        };
+        const Rect back = history_back();
+        const float x = detail_.x + 16;
+        key(back, "BACK", ink);
+        g.text_fit(x, back.cy(), back.x - x - 12, kSansBold, T.fs24, kLM, ink, "EARLIER SAVES");
+        g.text_fit(x, detail_.y + 94, detail_.w - 32, kSansBold, T.fs34, kLM, ink, earlier_.name());
+        const bool ready = earlier_.ready(v);
+        const int n = earlier_.count(v);
+        if (!ready) {
+            const bool waiting = now_ - history_requested_ < kEarlierWait;
+            g.legend(x, detail_.y + 150, waiting ? "CHECKING SAVES" : "COULDN'T READ EARLIER SAVES", secondary);
+            if (!waiting) key(history_retry(), "TRY AGAIN", v.project_busy ? quiet : ink);
+            return;
+        }
+        if (!n) {
+            g.legend(x, detail_.y + 150, "NO EARLIER SAVES", secondary);
+            return;
+        }
+        const bool blocked = v.project_busy || v.proj_queued;
+        if (v.proj_queued) g.legend(x, detail_.y + 123, "CANCEL THE WAITING LOAD TO OPEN", hex(T.queue));
+        else if (v.project_dirty) g.legend(x, detail_.y + 123, "UNSAVED EDITS: ASKS FIRST", hex(T.queue));
+        else g.legend(x, detail_.y + 123, "OPENS AS UNSAVED", secondary);
+        for (int i = 0; i < n; ++i) {
+            const Rect row = history_row(i), open = history_open(i);
+            char date[32], size[24];
+            g.hrule(row.x, row.y, row.w, hex(T.rule_faint));
+            const auto& save = v.project_earlier.entry[i];
+            earlier_date(date, sizeof date, save.modified);
+            earlier_size(size, sizeof size, save.bytes);
+            g.textf(row.x, row.cy(), kMono, T.fs15, kLM, quiet, "%02d", i + 1);
+            g.text_fit(row.x + 34, row.y + 24, open.x - row.x - 42, kMono, T.fs16, kLM, ink, date);
+            g.text(row.x + 34, row.y + 45, kMono, T.fs13, kLM, secondary, size);
+            const bool selected = hw_history_[0] && m.sv.project_earlier_cursor == i;
+            if (selected) g.hand(row.x + 1, row.y + 1, row.w - 2, row.h - 2, 1.f, 0.f, T.hand_arm, ink);
+            const bool confirming = earlier_.confirming(v, i, now_) || (selected && m.sv.project_earlier_confirm);
+            key(open, confirming ? "TAP AGAIN" : "OPEN SAVE",
+                blocked ? quiet : confirming ? hex(T.queue) : ink, confirming && !blocked);
+        }
+    }
+    Rect button_rect(int b) const {
+        const bool last = b >= kEarlier;
+        const int row = last ? kBtnRows - 1 : b / 2, col = last ? b - kEarlier : b % 2, cols = last ? 3 : 2;
+        if (panel_look()) {
+            // The bottom band has three actions. The other rows keep two.
             const Rect area{detail_.x, detail_.b() - kBtnRows * kBtnH, detail_.w, kBtnRows * kBtnH};
-            const Rect rr = area.row(b / 2, kBtnRows);
-            if ((kBtnCount & 1) && b == kBtnCount - 1) return rr;
-            return rr.col(b % 2, 2);
+            return area.row(row, kBtnRows).col(col, cols);
         }
         const Rect area{detail_.x + 20, detail_.b() - 20 - kBtnRows * kBtnH - (kBtnRows - 1) * kBtnGap, detail_.w - 40,
                         kBtnRows * kBtnH + (kBtnRows - 1) * kBtnGap};
-        const int row = b / 2, col = b % 2;
-        const Rect rr = area.row(row, kBtnRows, kBtnGap);
-        if ((kBtnCount & 1) && b == kBtnCount - 1) return rr;
-        return rr.col(col, 2, kBtnGap);
+        return area.row(row, kBtnRows, kBtnGap).col(col, cols, kBtnGap);
     }
     int button_at(float x, float y) const {
         for (int b = 0; b < kBtnCount; ++b)
@@ -767,13 +899,12 @@ private:
         }
         nvgRestore(vg);
         // The actions: raised tiles. LOAD carries the project's colour; only DELETE is red.
-        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "RENAME", "DELETE"};
         const bool dirty = ok && ev.project_dirty;
         for (int b = 0; b < kBtnCount; ++b) {
             const Rect r = button_rect(b);
             const bool en = enabled(f.m, b), armed = armed_ == b;
             const float hit = std::min(1.f, decay(float(f.now - tap_t_[b]), T.pulse_tap) + (pressed_ == b ? 0.6f : 0.f));
-            const char* label = kLabel[b];
+            const char* label = kButtonLabel[b];
             const char* sub = nullptr;
             NVGcolor fg = hex(en ? T.text : T.faint), sc = hex(T.text3);
             nvgSave(vg);
@@ -1410,7 +1541,7 @@ private:
         } else if (e.flags & kProjBroken) {
             lc = c = hex(T.warn);
             std::snprintf(a, sizeof a, "UNREADABLE");
-            std::snprintf(b, sizeof b, "OPENS FROM ITS .BAK");
+            std::snprintf(b, sizeof b, "CHECKS EARLIER SAVES");
         } else if (e.flags & kProjHasBak) {
             std::snprintf(a, sizeof a, "FILE");
             std::snprintf(b, sizeof b, "PREVIOUS VERSION KEPT");
@@ -1420,19 +1551,18 @@ private:
         if (b[0]) g.text_fit(x, ty + T.fs20 * T.cap_h, w, kSansBold, T.fs20, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, c, b);
     }
 
-    // The actions: ruled cells (rows of two, DELETE across the last). The hand: a tap flashes the
+    // The actions are ruled cells. A tap flashes the
     // cell reversed. LOAD / NEW / DEMO over unsaved edits: an amber frame, "tap again"; DELETE red,
     // its hold fills it red from the left.
     void draw_buttons_panel(Gfx& g, Frame& f, const EngineView& ev, bool ok) {
         const float U = T.grid_unit;
-        static constexpr const char* kLabel[kBtnCount] = {"LOAD", "SAVE", "SAVE AS", "DUPLICATE", "NEW EMPTY", "LOAD DEMO", "RENAME", "DELETE"};
         const bool dirty = ok && ev.project_dirty;
         for (int b = 0; b < kBtnCount; ++b) {
             const Rect r = button_rect(b);
-            if (b % 2 == 1) g.vrule(r.x, r.y, r.h);
+            if ((b < kEarlier && b % 2 == 1) || b > kEarlier) g.vrule(r.x, r.y, r.h);
             if (b >= 2) g.hrule(r.x, r.y, r.w);
             const bool en = enabled(f.m, b), armed = armed_ == b, cancel = b == kLoad && cancels(ev);
-            const char* label = cancel ? "CANCEL LOAD" : kLabel[b];
+            const char* label = cancel ? "CANCEL LOAD" : kButtonLabel[b];
             const char* sub = nullptr;
             char subbuf[48];
             NVGcolor fg = hex(en ? T.text : T.faint), sc = hex(T.text3);
@@ -1596,7 +1726,13 @@ private:
     int gone_row_ = -1;
     int pressed_ = -1, holding_ = -1, armed_ = -1;
     double hold_t0_ = 0, armed_t_ = 0;
-    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10, -10};
+    double tap_t_[kBtnCount + 1] = {-10, -10, -10, -10, -10, -10, -10, -10, -10, -10};
+    EarlierSaves earlier_;
+    char hw_history_[kProjectNameLen]{};
+    uint32_t hw_history_base_ = 0;
+    double history_requested_ = -10;
+    PerPointer<int> history_down_{kOutsideHistory};
+    PerPointer<uint32_t> history_pressed_gen_;
     // name sheet
     bool sheet_open_ = false, rename_ = false;   // the sheet renames the selected project (WG2) instead of SAVE AS
     int rename_idx_ = -1;

@@ -38,6 +38,7 @@
 #include "ui/data/link.hpp"
 #include "ui/data/script.hpp"
 #include "platform/posix/screen_shm.hpp"
+#include "platform/posix/ready.hpp"
 #include "ui/kit/png.hpp"
 #include "ui/kit/touch_evdev.hpp"
 #include "ui/kit/xform.hpp"
@@ -515,6 +516,7 @@ int main(int argc, char** argv) {
     double last_attach = -10, stats_t = 0, stats_cpu = 0;
     int stats_frames = 0;
     bool running = true, dirty = true;
+    uint32_t ready_engine = 0;
     auto to_logical = [&](float wx, float wy, float& lx, float& ly) {
         const float dens = SDL_GetWindowPixelDensity(win);
         int fw, fh;
@@ -682,6 +684,10 @@ int main(int argc, char** argv) {
         }
         const double c0 = cpu_now();
         const bool changed = link.read(app->model(), now);
+        if (ready_engine && (!link.attached() || !app->model().online || link.engine_pid() != ready_engine)) {
+            kern::clear_process_ready();
+            ready_engine = 0;
+        }
         animating = app->update(now, changed);
         if (changed || animating || dirty) {
             int fw, fh;
@@ -701,6 +707,10 @@ int main(int argc, char** argv) {
             stats_cpu += cpu_now() - c0;
             ++stats_frames;
             if (!screen) SDL_GL_SwapWindow(win);   // blocks to vsync
+            if (!ready_engine && link.attached() && app->model().online && link.engine_pid()) {
+                ready_engine = link.engine_pid();
+                kern::publish_process_ready(ready_engine);
+            }
             dirty = false;
         }
         if (o.stats && now - stats_t > 2.0) {

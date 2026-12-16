@@ -49,8 +49,10 @@ void Engine::export_result(const StorageResult& r) {
         return;
     }
     static const char* const kWhy[] = {"failed", "no chain: set EXP SOURCE to PATTERN", "cannot make KERN-DATA/Export",
-                                       "cannot write the files", "no memory", "already running"};
-    toast("Export: %s", kWhy[r.slot < 6 ? r.slot : 0]);
+                                       "cannot write the files", "no memory", "already running", "missing or unreadable samples"};
+    export_status.err.store(r.slot, std::memory_order_relaxed);
+    export_status.state.store(kExFailed, std::memory_order_relaxed);
+    toast("Export: %s", kWhy[r.slot < 7 ? r.slot : 0]);
 }
 
 void Engine::export_poll() {
@@ -60,10 +62,12 @@ void Engine::export_poll() {
     const uint8_t st = export_status.state.load(std::memory_order_relaxed);
     if (st == kExDone) {
         const uint32_t s = export_status.seconds.load(std::memory_order_relaxed);
-        char base[48];
-        export_folder_name(base, sizeof base, proj_name_);
-        toast("Exported %u:%02u, %u files: Export/%s-%03u", unsigned(s / 60), unsigned(s % 60),
-              unsigned(export_status.files.load()), base, unsigned(export_status.seq.load()));
+        char folder[64];
+        for (size_t i = 0; i < sizeof folder; i++) folder[i] = export_status.folder[i].load(std::memory_order_relaxed);
+        folder[sizeof folder - 1] = 0;
+        // 23-character project + suffix, duration and CAP all fit the 48-byte toast.
+        toast("Export/%s %u:%02u%s", folder, unsigned(s / 60), unsigned(s % 60),
+              export_status.capped.load() ? " CAP" : "");
     } else if (st == kExCancelled) {
         toast("Export cancelled");
     } else if (st == kExFailed) {
@@ -79,6 +83,7 @@ void Engine::build_view_export(EngineView& v) {
     v.ex_state = export_status.state.load(std::memory_order_relaxed);
     v.ex_percent = export_status.percent.load(std::memory_order_relaxed);
     v.ex_err = export_status.err.load(std::memory_order_relaxed);
+    v.ex_capped = export_status.capped.load(std::memory_order_relaxed);
     v.ex_seq = export_status.seq.load(std::memory_order_relaxed);
     v.ex_files = export_status.files.load(std::memory_order_relaxed);
     v.ex_seconds = export_status.seconds.load(std::memory_order_relaxed);

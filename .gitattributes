@@ -1,0 +1,2 @@
+# The Force runs these under BusyBox sh: a CRLF checkout on Windows breaks them.
+spikes/autorun-a58/*.sh text eol=lf

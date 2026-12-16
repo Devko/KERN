@@ -29,8 +29,9 @@
 //                                    .wav for a take on the bar grid
 //
 // Recovery: session.cfg says clean=0 until a clean exit. If the last session did not end cleanly,
-// had unsaved edits at its last autosave, and that autosave is at least as new as the project's
-// file, start-up opens the project's file and offers the autosave (EngineView.recovery).
+// its newest validated snapshot has unsaved edits and matches the project's activation and saved
+// revision, start-up opens the project's file and offers the autosave (EngineView.recovery).
+// Generation orders snapshots; session counters and filesystem timestamps do not establish ownership.
 // A restart after an engine crash within the session (kern-launch passes --restarted; D7, 11 §5)
 // opens that autosave itself, without the offer: a cut power on the next boot still asks.
 // The offered autosave is copied to recover.kern and session.cfg says recover=1 until RECOVER,
@@ -53,6 +54,7 @@
 #include "../core/projfile.hpp"   // ProjectReadNotes
 #include "../ipc/views.hpp"
 #include "jamrec.hpp"
+#include "project_history.hpp"
 #include "resample.hpp"
 
 namespace kern {
@@ -93,6 +95,8 @@ public:
     bool poll(Engine& e);
     // Serves one preset request (Engine::to_presets) if there is one (storage_presets.cpp).
     bool preset_poll(Engine& e);
+    bool preview_poll(Engine& e);
+    struct PreviewWorker;
     // EXPORT (storage_export.cpp): started by StorageOp::Export, reaped by poll() and shutdown().
     struct ExportJob;
     // Serves one sample request (Engine::to_samples) if there is one (storage_samples.cpp).
@@ -122,6 +126,8 @@ public:
     int set_pos() const { return set_pos_; }
 
 private:
+    PreviewWorker* preview_worker_ = nullptr;
+    void preview_shutdown();
     struct Cached {
         char name[kProjectNameLen];
         int64_t mtime_ns;
@@ -131,11 +137,21 @@ private:
     };
     bool save_project(Engine& e, const char* name, bool as_new, uint8_t& err, uint32_t& time);
     bool load_project(Project& p, const char* name, uint32_t& time);   // fills notes_
-    // The newest autosave that opens, newest by file time; none older than not_before_ns (the
-    // project's file: older unsaved edits are not newer than what was saved).
-    bool load_newest_autosave(Project& p, uint32_t& time, int64_t not_before_ns = -1);
+    bool load_earlier(Project& p, const char* primary, uint32_t* time = nullptr, uint64_t* revision = nullptr);
+    void list_earlier(const char* name);
+    bool open_earlier(Engine& e, const StorageRequest& req, char* name, uint32_t& time, uint8_t& saved_sound, uint8_t& err);
+    project_history::File earlier_files_[kProjectEarlierMax]{};
+    ProjectEarlierList earlier_{};
+    uint8_t load_fallback_ = 0;
+    // Newest validated generation belonging to this activation, regardless of session count/time.
+    // Copies the selected bytes into recover.kern for an offer, before scratch is reused.
+    bool load_newest_autosave(Project& p, uint32_t& time, bool offer = false);
+    void autosave_generations();
+    void new_recovery_identity();
+    void opened_project(Engine& e, const StorageRequest& req);
+    void refresh_recovery_baseline();
     bool recover_path(char* out, size_t n) const;   // "<dir>/autosave/recover.kern"
-    bool write_autosave(const Project& p);
+    bool write_autosave(const Project& p, bool dirty);
     void next_default_name(char* out) const;
     void scan_templates(ProjectListData& L);   // WM12
     bool name_taken(const char* name) const;      // case-insensitive (exFAT)
@@ -193,6 +209,13 @@ private:
     bool clean_ = true;
     bool have_session_ = false;
     uint32_t auto_seq_ = 0;
+    uint64_t recovery_identity_ = 0, auto_generation_ = 0;
+    uint64_t recovery_floor_ = 0, offered_generation_ = 0;
+    uint64_t recovery_baseline_ = 0;
+    char recovery_name_[kProjectNameLen] = {};
+    uint64_t offered_identity_ = 0;
+    uint64_t offered_baseline_ = 0;
+    bool exit_save_failed_ = false;
     bool recovery_ = false;                        // the offer stands (session.cfg recover=1)
     bool restart_autosave_ = false;
     uint32_t recovery_time_ = 0;

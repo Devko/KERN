@@ -111,6 +111,10 @@ int main() {
         const Model m = with_notes(a, 1);
         const NoteData n = read_note(m, kT, 2);
         UCHECK(n.on && n.note == 60 && n.len == 6 && n.vel == 80 && n.micro == -5);
+        Model locked = m;
+        locked.ev.lock_mask64[kT] = 1ull << 2;
+        UCHECK(read_note(locked, kT, 2).locked);
+        UCHECK(!read_note(m, kT, 2).locked);
         UCHECK(!read_note(m, kT, 3).on && !read_note(m, kT, 200).on);
         // Without the step detail the note is a trig at the track's middle (the view carries no pitch).
         Model old = m;

@@ -41,7 +41,7 @@ enum Hit : int {
     kRsSource = 0,    // + 0..2: MASTER, INPUT, TRACK (3: the track's - and 4: +)
     kRsLength = 10,   // + index into kResampleBars
     kRsStart = 20,    // + 0..2
-    kRsTake = 30, kRsDrop = 31,
+    kRsTake = 30, kRsDrop = 31, kRsFreeze = 32,
     kLpPress = 40, kLpUndo, kLpRedo, kLpClear, kLpMute, kLpExport,
     kLpLength = 50,   // + index
     kLpMonitor = 60,  // + 0..2
@@ -72,6 +72,7 @@ public:
     Rect rs_meter(const Rect& p) const { return {p.x + legend_w(), rs_row_y(p, 3) + 2 * U(), p.w - legend_w() - 3 * U(), 3 * U()}; }
     Rect rs_take(const Rect& p) const { return {p.x + 2 * U(), rs_row_y(p, 4) + 3 * U(), (p.w - 6 * U()) * .66f, 8 * U()}; }
     Rect rs_drop(const Rect& p) const { const Rect t = rs_take(p); return {t.r() + 2 * U(), t.y, p.r() - 2 * U() - t.r() - 2 * U(), t.h}; }
+    Rect rs_freeze(const Rect& p) const { const Rect t = rs_take(p); return {t.x, t.b() + 9 * U(), p.w * .34f, t.h}; }
 
     // The looper's rows.
     Rect lp_field(const Rect& p) const { return {p.x + 2 * U(), p.y + 16 * U(), p.w - 4 * U(), 20 * U()}; }
@@ -84,7 +85,8 @@ public:
 
     void update(Frame& f) override {
         const EngineView& v = f.m.ev;
-        if (v.rs_state == 1 || v.rs_state == 2 || v.il_state) f.keep_alive();   // the lamp, the playhead
+        if (v.rs_state == 1 || v.rs_state == 2 || v.il_state ||
+            v.freeze_state == kFreezeArmed || v.freeze_state == kFreezeCapturing) f.keep_alive();
         if (drag_ == kLpLevel) f.keep_alive();
     }
 
@@ -221,6 +223,27 @@ public:
             g.legend(p.x + 2 * u, t.b() + 5 * u, "A SAMPLER, LOOP OR GRAIN TRACK TAKES IT AS ONE ZONE", ink4());
         }
         if (down_ == kRsTake) { const Rect t = rs_take(p); g.hand(t.x, t.y, t.w, t.h, 1.f, -2, T.hand_arm, hex(T.light)); }
+        const Rect bz = rs_freeze(p);
+        const bool frozen = v.freeze_state == kFreezePlaying;
+        const bool pending = v.freeze_state == kFreezeArmed || v.freeze_state == kFreezeCapturing;
+        if (frozen) g.reversed(bz.x, bz.y, bz.w, bz.h);
+        else g.ruled_cell(bz.x, bz.y, bz.w, bz.h);
+        if (pending) g.pending(bz.x + 1, bz.y + 1, bz.w - 2, bz.h - 2);
+        g.text_fit(bz.cx(), bz.cy() + T.fs17 * T.cap_h * .5f, bz.w - 4 * u, kSansBold, T.fs17,
+                   NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE, frozen ? hex(T.ink) : pending ? amber() : ink(),
+                   frozen ? "UNFREEZE" : pending ? "CANCEL FREEZE" : "FREEZE");
+        if (down_ == kRsFreeze) g.hand(bz.x, bz.y, bz.w, bz.h, 1.f, -2, T.hand_arm, hex(T.light));
+        char freeze_text[64];
+        if (frozen || pending) {
+            const char* action = frozen ? "FROZEN" : v.freeze_state == kFreezeArmed ? "WAITING FOR CYCLE" : "CAPTURING CYCLE";
+            const int pat = v.freeze_pattern;
+            std::snprintf(freeze_text, sizeof freeze_text, "T%02d  %c%d  \xC2\xB7  %s",
+                          int(v.freeze_track) + 1, 'A' + pat / 8, 1 + pat % 8, action);
+        } else {
+            std::snprintf(freeze_text, sizeof freeze_text, "T%02d  \xC2\xB7  CURRENT PATTERN", int(v.selected_track) + 1);
+        }
+        g.legend(bz.r() + 2 * u, bz.y + u, freeze_text, pending ? amber() : ink2());
+        g.legend(bz.r() + 2 * u, bz.y + 4 * u, "SESSION ONLY", ink3());
     }
 
     void draw_looper(Frame& f, const Rect& p) {
@@ -341,6 +364,7 @@ public:
         for (int i = 0; i < kResampleStarts; ++i) if (cell(l, rs_row_y(l, 2), i, kResampleStarts).contains(x, y)) return kRsStart + i;
         if (rs_take(l).contains(x, y)) return kRsTake;
         if (rs_drop(l).contains(x, y)) return kRsDrop;
+        if (rs_freeze(l).contains(x, y)) return kRsFreeze;
         for (int k = 0; k < 6; ++k) if (lp_ctl(r, k).contains(x, y)) return kLpPress + k;
         for (int i = 0; i < kInLoopMonitors; ++i) if (cell(r, lp_row_y(r, 1), i, kInLoopMonitors).contains(x, y)) return kLpMonitor + i;
         if (Rect{lp_level(r).x - 2 * U(), lp_row_y(r, 2), lp_level(r).w + 4 * U(), row_h()}.contains(x, y)) return kLpLevel;
@@ -380,6 +404,7 @@ public:
         else if (h >= kRsStart && h < kRsStart + kResampleStarts) f.act.cmd(Cmd::ResampleSet, 0, 0, kResampleStart, int16_t(h - kRsStart), 0);
         else if (h == kRsTake) f.act.cmd(Cmd::Resample, sel, 0, 0, v.rs_state == 2 ? 0 : 1, 0);
         else if (h == kRsDrop) f.act.cmd(Cmd::Resample, sel, 0, 0, 2, 0);
+        else if (h == kRsFreeze) f.act.cmd(Cmd::TrackFreeze, sel, 0, 0, v.freeze_state == kFreezeIdle ? 1 : 0, 0);
         else if (h >= kLpPress && h <= kLpExport) {
             static const int kAct[6] = {kInLoopPress, kInLoopUndo, kInLoopRedo, kInLoopClear, kInLoopMute, kInLoopExport};
             f.act.cmd(Cmd::InLooper, sel, 0, 0, int16_t(kAct[h - kLpPress]), 0);

@@ -106,6 +106,7 @@ inline constexpr Entry kEntries[] = {
     // PROJECT
     {7, "SAVE", "SAVE; SHIFT + SAVE: save as", Act::ProjectSave, kAllModes, kNoGo},
     {7, "OPEN", "MENU, pad 1: rows 2-7", Act::MenuPad, M(Mode::Menu), G(Mode::Menu)},
+    {7, "EARLIER SAVES", "MENU, pad 1; hold EDIT + project pad", Act::ProjectEarlier, M(Mode::Menu), kNoGo},
     {7, "NEW / DEMO", "MENU, pad 8 / pad 6", Act::MenuPad, M(Mode::Menu), G(Mode::Menu)},
     {7, "SET LIST", "MENU, pad 5; SHIFT + MENU: next", Act::SetListNext, kAllModes, G(Mode::Menu)},
     {7, "SETTINGS", "MENU, pad 3", Act::MenuPad, M(Mode::Menu), G(Mode::Menu)},

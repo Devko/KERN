@@ -32,13 +32,14 @@ constexpr int kLengthMax = kLengths - 2;
 struct NoteData {
     bool on = false;
     int note = 60, vel = 100, len = 4, micro = 0, prob = 100;
-    bool slide = false, accent = false;
+    bool slide = false, accent = false, locked = false;
 };
 
 inline NoteData read_note(const Model& m, int t, int s) {
     NoteData n;
     if (t < 0 || t >= kMaxTracks || s < 0 || s >= kTrackSteps || !(m.trigs(t) >> s & 1u)) return n;
     n.on = true;
+    n.locked = (m.locks(t) >> s & 1u) != 0;
     n.vel = std::clamp(m.velocity(t, s), 1, 127);
     if (m.ev.detail_flags & kDetailSteps) {
         n.note = std::clamp(int(m.ev.step_note64[s]), 0, kNoteMax);

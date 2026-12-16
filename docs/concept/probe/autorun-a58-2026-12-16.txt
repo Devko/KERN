@@ -1,0 +1,31 @@
+A58 autorun test on the owner's Force, 2026-12-16 (spikes/autorun-a58), MPC OS 3.10.1 build 20261106132031.
+The owner ran it with Developer mode on, the KERN card (exFAT, label KERN) inserted while MPC was running.
+Redacted: nothing needed removing in either result file.
+
+Observations by the owner:
+  1a Developer mode off, card inserted: no dialog.
+  1b Developer mode on, card inserted with MPC running: MPC's dialog "The drive KERN contains an autorun script.
+     Do you want to run it now?" appeared almost at once.
+     (A first try with the card in at restart booted KERN: the starter starts KERN on every boot with the card in.)
+  1c NO: nothing ran, the dialog did not come back.
+  1d YES: nothing visible on screen; MPC stayed normal. ("Do not remove the card" is MPC's warning on pulling a card.)
+
+Step 1 result (autorun-1-probe.sh, written to the card as a58-result.txt):
+ran    : 2026-12-16T07:53:27Z
+argv0  : /media/KERN/autorun.sh
+dir    : /media/KERN   cwd: /
+id     : uid=0(root) gid=0(root)
+shell  : /usr/bin/busybox.nosuid
+parent : /sbin/init
+build  : 20261106132031
+acvs   : active
+mount  : /media/KERN rw,nosuid,nodev,noexec,relatime,nosymfollow
+media  : AkaiForce KERN acvs-synths az01-internal az01-internal-sd
+label  : 0 partition(s) labelled KERN        (a fault of the script's blkid check; the card is mounted as KERN)
+end    : script finished
+
+Step 2 (autorun-2-installer-dryrun.sh, kern-starter/ on the card): the starter installer's dry run ran as root
+from the card with no terminal and wrote nothing. Every device check was ok (root, firmware build tested,
+systemd 255, acvs unit, / read-only ext4 179:6, /data read-write, /bin/sh, 16952 KiB free on /, 5191528 KiB on
+/data). Ten REFUSE lines, all "already installed" (kern-boot.service, the acvs drop-in, /data/kern and its
+files), exit status 1, "REFUSED: 10 problem(s). Nothing written." The plan it printed matched ADR-0007.
