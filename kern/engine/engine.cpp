@@ -2494,18 +2494,13 @@ void Engine::poly_make_room(int t, uint8_t note) {
     mach::PolyMachine* poly = bank_->budget_poly(tr_[t].machine, t);
     if (poly == nullptr || !poly->would_add_voice(note)) return;   // a retrigger in place, or it steals its own
     if (poly_lifted_) return;
-    int cost = 0, voices = 0;
-    for (int i = 0; i < live_->track_count; i++)
-        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) {
-            const int n = p->budget_voices();
-            voices += n;
-            cost += n * int(machine_desc(tr_[i].machine).cost);
-        }
-    const bool hot = cpu_peak_ > kPolyShed && voices >= kPolyShedFloor;   // the block is nearly spent: no voice is added, one is exchanged
+    int voices = 0;
+    const int cost = poly_usage(voices);
+    const bool hot = cpu_peak_ > kPolyShed && voices >= kPolyShedFloor;
     if (cost < kPolyCost && voices < kPolyMaxVoices && !hot) return;
     if (hot && frame_ >= poly_shed_toast_) {
-        poly_shed_toast_ = frame_ + 44100;
-        toast("CPU at %d%%: voices stolen", int(cpu_peak_ * 100.0f + 0.5f));
+        poly_shed_toast_ = frame_ + uint64_t(rate_);
+        toast("CPU at %d%%: freeze a track", int(cpu_peak_ * 100.0f + 0.5f));
     }
     int best_t = -1, best_slot = -1;
     float best = 0.0f;
@@ -2520,7 +2515,22 @@ void Engine::poly_make_room(int t, uint8_t note) {
             best = level;
         }
     }
-    if (best_t >= 0) bank_->budget_poly(tr_[best_t].machine, best_t)->choke(best_slot);
+    if (best_t >= 0) {
+        bank_->budget_poly(tr_[best_t].machine, best_t)->choke(best_slot);
+        poly_limited_until_ = frame_ + uint64_t(rate_ * 2.f);
+    }
+}
+
+int Engine::poly_usage(int& voices) const {
+    voices = 0;
+    int cost = 0;
+    for (int i = 0; i < live_->track_count; i++)
+        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) {
+            const int n = p->budget_voices();
+            voices += n;
+            cost += n * int(machine_desc(tr_[i].machine).cost);
+        }
+    return cost;
 }
 
 int Engine::poly_voices() const {
@@ -2729,6 +2739,9 @@ void Engine::render(float* out, int frames) {
     mixer_->set_key(live_->key_root, live_->key_scale);   // TUNE and HARMONY follow the project's key (FX12)
     render_tracks(frames);
     freeze_capture_block(frames);
+    mixer_->ring_meter(ringing_, ringing_ && input_monitor_enabled_ &&
+                       std::any_of(std::begin(input_monitor_send_), std::end(input_monitor_send_),
+                                   [](float gain) { return gain > 0.f; }));
     input_monitor_block(frames);
     mixer_->finish_block(out, frames);
     il_block(out, frames, st0);   // the input looper's loop and monitor into the mix (idle: nothing added)
@@ -3374,6 +3387,12 @@ void Engine::build_view(EngineView& v) {
     for (int i = 0; i < 256; i++) v.scope[i] = scope_[(scope_at_ + i) & 255];
     spectrum_->read(v.viz_band, &v.viz_seq);   // UI24: the newest analysis
     v.cpu_load = cpu_load_;
+    int voices = 0;
+    const int cost = poly_usage(voices);
+    v.poly_voices = uint8_t(std::min(255, voices));
+    v.poly_load = uint8_t(std::min(100, std::max(cost * 100 / kPolyCost, voices * 100 / kPolyMaxVoices)));
+    v.poly_limited = frame_ < poly_limited_until_;
+    v.cpu_hot = cpu_peak_ > kPolyShed;
     v.xruns = xruns_;
     std::memcpy(v.toast, toast_, sizeof v.toast);
     v.toast_seq = toast_seq_;

@@ -22,7 +22,10 @@ the Force with a scratch project before relying on the workflow during a set.
 
 ## Stage Edits
 
-The STAGE EDITS tab lists the latest twenty automatic checkpoints from dirty set-list changes, LOAD and NEW.
+The STAGE EDITS tab lists the latest twenty automatic checkpoints from dirty set-list changes, LOAD, NEW
+and restores. During live playback, SAVING STAGE EDITS can remain visible after a song change. Until it
+clears, the outgoing copy may still be in memory. A normal shutdown finishes a queued stage write.
+A power cut can lose an unfinished write. SAVE FAILED names the outgoing project for ten seconds.
 RESTORE opens an untitled, unsaved copy so saving it does not overwrite the source project. DISCARD takes
 two presses and moves the checkpoint to Trash. A stage checkpoint can outlive the named source project.
 

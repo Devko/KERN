@@ -503,6 +503,12 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     publish_stage(e);
 }
 
+static bool write_stage_checkpoint(const char* root, const char* name, const Engine& e, uint8_t* scratch) {
+    if (stage_edits::preserve(root, name, e.stage_project(), scratch, std::time(nullptr))) return true;
+    std::fprintf(stderr, "kern-engine: stage checkpoint failed for %s\n", name[0] ? name : "Untitled");
+    return false;
+}
+
 void Storage::shutdown(Engine& e) {
     preview_shutdown();
     export_reap(true);   // an export still running is cancelled and joined: its files are removed
@@ -512,8 +518,12 @@ void Storage::shutdown(Engine& e) {
     // storage loop quit. Apply those notifications before publishing the exit identity, including
     // same-name recovery/load. Other unfinished requests never became the live project.
     StorageRequest pending;
-    while (e.to_storage.pop(pending))
+    while (e.to_storage.pop(pending)) {
         if (pending.op == StorageOp::Opened) opened_project(e, pending);
+        // The last live launch may have handed its outgoing snapshot to the worker
+        // after it stopped. There is only one pinned buffer and no audio reader now.
+        if (pending.op == StorageOp::StageWrite) write_stage_checkpoint(dir_, pending.name, e, buf_);
+    }
     const bool dirty = e.project_dirty();
     if (std::strcmp(cur_, e.project_name())) {
         copy_name(cur_, e.project_name());
@@ -1119,9 +1129,8 @@ bool Storage::poll(Engine& e) {
         ok = open_earlier(e, req, name, res.time, res.flag, err);
         break;
     case StorageOp::StageWrite:
-        ok = stage_edits::preserve(dir_, name, e.stage_project(), buf_, std::time(nullptr));
-        if (!ok) std::fprintf(stderr, "kern-engine: stage checkpoint failed for %s\n", name[0] ? name : "Untitled");
-        else publish_stage(e);
+        ok = write_stage_checkpoint(dir_, name, e, buf_);
+        if (ok) publish_stage(e);
         break;
     case StorageOp::StageList:
         publish_stage(e);

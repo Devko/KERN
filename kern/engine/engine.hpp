@@ -527,6 +527,8 @@ private:
     void dispatch_events();
     void trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flags, uint32_t gate, uint32_t frame, bool held);
     void poly_make_room(int t, uint8_t note);
+    int poly_usage(int& voices) const;
+    uint64_t poly_limited_until_ = 0;
     void master_prepare();
     void apply_machine(int t);
     void all_notes(bool kill);
@@ -1466,6 +1468,8 @@ private:
     uint32_t stage_activation_ = 0, stage_request_activation_ = 0;
     bool stage_inflight_ = false, stage_saved_ = false, stage_failed_ = false;
     bool stage_ignore_failure_ = false;
+    uint64_t stage_warning_until_ = 0;
+    char stage_warning_name_[kProjectNameLen]{};
     bool sl_deferred_ = false;
 
     // presets (storage_presets.cpp)

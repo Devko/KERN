@@ -12,7 +12,14 @@
 namespace kern {
 namespace {
 constexpr int kMaxFreezeSeconds = 16;
-constexpr int kFreezeSeamFrames = 32;
+// Preserve the original maximum crossfade slope (1/32 per sample), but
+// ease both endpoints to avoid a gain derivative jump on bass-heavy loops.
+constexpr int kFreezeSeamFrames = 48;
+float seam_gain(uint32_t pos) {
+    if (pos >= kFreezeSeamFrames) return 1.f;
+    const float x = float(pos) / kFreezeSeamFrames;
+    return x * x * (3.f - 2.f * x);
+}
 }
 
 void Engine::freeze_init() {
@@ -280,11 +287,11 @@ void Engine::freeze_output(float* left, float* right, int frames) const {
         const uint64_t at = frame_ + uint64_t(i);
         const uint64_t origin = freeze_wrap_ >= 0 && i >= freeze_wrap_ ? frame_ + uint64_t(freeze_wrap_) : freeze_origin_;
         const uint32_t pos = uint32_t(std::min<uint64_t>(at - origin, freeze_frames_ - 1));
-        const float seam = float(std::min<uint32_t>(pos, kFreezeSeamFrames)) / kFreezeSeamFrames;
+        const float seam = seam_gain(pos);
         float l = end_l + (freeze_audio_[pos] - end_l) * seam;
         float r = end_r + (cached_r[pos] - end_r) * seam;
         if (at - freeze_switch_frame_ < kFreezeSeamFrames) {
-            const float entry = float(at - freeze_switch_frame_) / kFreezeSeamFrames;
+            const float entry = seam_gain(uint32_t(at - freeze_switch_frame_));
             l = freeze_entry_l_ + (l - freeze_entry_l_) * entry;
             r = freeze_entry_r_ + (r - freeze_entry_r_) * entry;
         }

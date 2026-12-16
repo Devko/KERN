@@ -91,7 +91,7 @@ struct SpscRing {
 constexpr uint32_t kShmMagic = 0x4B45524Eu;   // "KERN"
 
 // Change any struct above or below -> change this number (cheap stand-in for a computed hash).
-constexpr uint32_t kLayoutVersion = 86;  // expansion browsing and live sampler controls
+constexpr uint32_t kLayoutVersion = 87;  // EngineView 82
                                          // 3: kViewVersion 3 (surface agent appends)
                                          // 4: kViewVersion 4 (workflow agent appends)
                                          // 5: kViewVersion 5 (UI agent appends), Control::ScreenStep

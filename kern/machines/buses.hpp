@@ -531,6 +531,14 @@ public:
     // Introspection for the UI and the tests.
     float compressor_gain() const { return compressor_gain_; }
     float peak() const { return peak_; }
+    // RING measures the outgoing project before master, click and looper. Monitor
+    // audio remains in the normal mix, never in the release detector.
+    void ring_meter(bool on, bool shared_sends) {
+        ring_meter_ = on;
+        ring_shared_ = shared_sends;
+        ring_input_ = false;
+    }
+    float ring_peak() const { return ring_peak_; }
     bool delay_running() const { return delay_tail_ > 0 || long_tail_ > 0; }
     bool reverb_running() const { return reverb_tail_ > 0 || hall_tail_ > 0; }
     bool chorus_running() const { return chorus_tail_ > 0; }
@@ -665,6 +673,9 @@ private:
     int ramp_frames_ = 0;
     float inv_frames_ = 1.0f;
 
+    bool ring_meter_ = false, ring_shared_ = false, ring_input_ = false;
+    float ring_peak_ = 0.f;
+    float ring_l_[kMaxFrames] = {}, ring_r_[kMaxFrames] = {};
     float mix_l_[kMaxFrames] = {};
     float mix_r_[kMaxFrames] = {};
     float send_a_[kMaxFrames] = {};

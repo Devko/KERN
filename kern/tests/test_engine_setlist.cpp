@@ -345,14 +345,15 @@ void test_storage_file() {
 }
 
 // NEXT through a set, the preload, cancels, UNDO, the end, stopped, a restart.
-void test_outgoing_ending(bool ring, bool cancel) {
+void test_outgoing_ending(bool ring, bool cancel, bool monitor = false, int bars = 2, bool send = false) {
     Rig r("/tmp/kern-ending-XXXXXX");
     r.start(true);
     r.save_as("ALPHA", 120.f);
     r.save_as("BRAVO", 120.f);
     char path[200];
     r.path("setlist.txt", path, sizeof path);
-    write_text(path, ring ? "ALPHA\tRING\nBRAVO\n" : "ALPHA\tFADE\t2\nBRAVO\n");
+    write_text(path, ring ? "ALPHA\tRING\nBRAVO\n" : bars == 4 ? "ALPHA\tFADE\t4\nBRAVO\n" :
+                     bars == 1 ? "ALPHA\tFADE\t1\nBRAVO\n" : "ALPHA\tFADE\t2\nBRAVO\n");
     Engine& e = *r.e;
     e.command(cmd(Cmd::ProjectRescan));
     settle(e, *r.st, *r.v);
@@ -363,14 +364,29 @@ void test_outgoing_ending(bool ring, bool cancel) {
     e.command(cmd(Cmd::PlayFromTop));
     run_blocks(e, 64);
     e.command(cmd(Cmd::SetListNext));
+    float input[2 * Engine::kBlock], out[2 * Engine::kBlock];
+    for (int i = 0; i < 2 * Engine::kBlock; ++i) input[i] = (i & 32) ? .18f : -.18f;
+    if (monitor) {
+        e.set_input(input);
+        e.command(cmd(Cmd::InputMonitor, 0, 0, kInputMonitorEnabled, 0, 0, 1.f));
+        if (send) e.command(cmd(Cmd::InputMonitor, 0, 0, kInputMonitorSendB, 0, 0, 1.f));
+    }
     const auto until = [&](unsigned frames) {
-        while (e.frame() - start < frames) run_blocks(e, 1);
+        while (e.frame() - start < frames) {
+            if (monitor) e.set_input(input);
+            e.render(out, Engine::kBlock);
+        }
         r.view();
     };
     until(2 * 44100 + 2048);
     CHECK(!std::strcmp(r.v->project_name, "ALPHA"));
     if (!ring) CHECK(e.switch_gain() > .90f && e.switch_gain() < 1.f);
-    until(4 * 44100);
+    until((2 + bars) * 44100);
+    if (monitor) {
+        CHECK(e.last_peak() > .01f);
+        until(4 * 44100 + 2048);
+        CHECK(!std::strcmp(r.v->project_name, "BRAVO"));
+    }
     if (!ring) CHECK(e.switch_gain() > .48f && e.switch_gain() < .52f);
     if (cancel) {
         e.command(cmd(Cmd::ProjectCancel));
@@ -742,6 +758,10 @@ int main() {
     test_outgoing_ending(false, true);
     test_outgoing_ending(false, false);
     test_outgoing_ending(true, false);
+    test_outgoing_ending(true, false, true);
+    test_outgoing_ending(true, false, true, 2, true);
+    test_outgoing_ending(false, true, false, 1);
+    test_outgoing_ending(false, true, false, 4);
     test_next();
     test_rescan();
     test_preload_samples();

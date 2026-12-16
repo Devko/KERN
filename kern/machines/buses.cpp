@@ -1221,6 +1221,11 @@ void Mixer::add_input(const float *interleaved, int frames) {
         out.send_c = diag_[4];
         out.send_d = diag_[5];
     }
+    if (ring_meter_) {
+        ring_input_ = true;
+        std::copy_n(mix_l_, frames_, ring_l_);
+        std::copy_n(mix_r_, frames_, ring_r_);
+    }
     insert.process_pair(scratch_, scratch_r_, frames_, out);
     if (!bad_) return;
     bool finite = true;
@@ -1355,6 +1360,22 @@ void Mixer::delay_process(const float *in_l, const float *in_r, float *out_l, fl
 void Mixer::finish_block(float *out, int frames) {
     const int n = frames_;
 
+    // Isolate only the dry monitor contribution, before drum and group sums.
+    if (ring_meter_ && ring_input_) {
+        for (int i = 0; i < n; ++i) {
+            ring_l_[i] = mix_l_[i] - ring_l_[i];
+            ring_r_[i] = mix_r_[i] - ring_r_[i];
+        }
+    }
+    const auto measure_ring = [&] {
+        ring_peak_ = 0.f;
+        for (int i = 0; i < n; ++i) {
+            const float l = mix_l_[i] - (ring_input_ ? ring_l_[i] : 0.f);
+            const float r = mix_r_[i] - (ring_input_ ? ring_r_[i] : 0.f);
+            ring_peak_ = std::max(ring_peak_, std::max(std::abs(l), std::abs(r)));
+        }
+    };
+
     // AU-1b: the chains were checked one by one (process_track), so the buses start clean; each
     // stage below is checked in turn while diagnosing.
     const bool diag = bad_ && n > 0;
@@ -1371,6 +1392,10 @@ void Mixer::finish_block(float *out, int frames) {
     // --- the drum bus, into the mix before the returns join it -------------------------------
     if (drum_on_ && n > 0) drum_bus(n);
     if (diag) stage_ok("drum bus", &Mixer::heal_drum_bus);
+
+    // Shared returns cannot be separated from an active input send. In that case
+    // meter after groups and drums, and let the wet tails carry over the handoff.
+    if (ring_meter_ && ring_shared_) measure_ring();
 
     // FX2 (25-effects.md): RETURN A-C are slots. OFF is STOCK, the mixer's own effects below, set
     // from MASTER as before; any other type takes the bus instead, and the stock effect, fed
@@ -1581,6 +1606,7 @@ void Mixer::finish_block(float *out, int frames) {
         std::memcpy(pre_l_, mix_l_, sizeof(float) * std::size_t(n));
         std::memcpy(pre_r_, mix_r_, sizeof(float) * std::size_t(n));
     }
+    if (ring_meter_ && !ring_shared_) measure_ring();
     if (n > 0) master(n);
     if (diag) stage_ok("master", &Mixer::heal_master);
     if (fading || master_in_ < kPanicFadeFrames) panic_master(n);

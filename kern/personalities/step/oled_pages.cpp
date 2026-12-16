@@ -1,5 +1,6 @@
 // KERN STEP: the Q-Link OLED pages (see oled_pages.hpp for the grammar). draw_card draws one card;
 // StepMap::render_oleds and StepMap::render_menu_oled derive the cards from the map's state.
+#include "ipc/launch_feedback.hpp"
 #include "oled_pages.hpp"
 
 #include <algorithm>
@@ -1871,7 +1872,8 @@ void StepMap::render_set_oled(int k, SurfaceOut& out, uint64_t now) {
         c.value = "MISSING";
     } else if (v.proj_queued && v.proj_queued_setlist &&
                std::strncmp(v.setlist_name[i], v.proj_queued_name, kProjectNameLen) == 0) {
-        std::snprintf(line, sizeof line, "AT BAR %u", unsigned(v.proj_queued_bar + 1));
+        if (!launch_feedback(v, line, sizeof line))
+            std::snprintf(line, sizeof line, "AT BAR %u", unsigned(v.proj_queued_bar + 1));
         c.value = line;
     } else if (i == v.setlist_next && v.setlist_preload != 0) {
         static constexpr const char* kState[4] = {"", "READING", "READY", "FAILED"};

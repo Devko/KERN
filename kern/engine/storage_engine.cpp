@@ -9,6 +9,7 @@
 #include "../core/song.hpp"
 #include "engine.hpp"
 #include "pressure.hpp"
+#include "../machines/buses.hpp"
 #include "track_rt.hpp"
 
 namespace kern {
@@ -218,7 +219,7 @@ void Engine::project_result(const StorageResult& r) {
                 if (r.ok) sync_owed_ = true;
                 return;
             }
-        } else if (playing_ && launch_quantize_steps() > 0) {
+        } else if (playing_ && (launch_quantize_steps() > 0 || (sl_wait_ && ending_.mode != kSetEndCut))) {
             storage_busy_ = false;   // storage_ is held, not busy: the list and the card stay usable
             busy_kind_ = 0;
             switch_result_ = r;
@@ -351,7 +352,7 @@ void Engine::swap_in_storage() {
     char out_name[kProjectNameLen];
     std::memcpy(out_name, proj_name_, sizeof out_name);
     const bool out_dirty = project_dirty();
-    const bool stage_warn = out_dirty && stage_failed_ && stage_needed();
+    const bool stage_warn = out_dirty && stage_failed_ && stage_revision_ == edit_seq_ && stage_needed();
     const bool stage_kept = out_dirty && stage_saved_ && stage_saved_revision_ == edit_seq_ && stage_needed();
     stage_reset();
     ringing_ = false;
@@ -661,7 +662,7 @@ void Engine::project_queue_tick(int frames) {
             }
             const auto bar = uint64_t(bar16());
             const bool cap = frame_ - ring_start_ >= uint64_t(4.f * rate_);
-            bool active = last_peak_ > .001f || frame_ - ring_start_ < uint64_t(.05f * rate_);
+            bool active = mixer_->ring_peak() > .001f || frame_ - ring_start_ < uint64_t(.05f * rate_);
             for (int t = 0; !active && t < live_->track_count; ++t) active = tr_[t].m->active();
             if ((active && !cap) || !stage_ready()) return;
             pq_line_ = (song_step_ / bar + 1) * bar;
@@ -729,7 +730,7 @@ void Engine::project_cancel(bool quiet) {
     if (pq_state_ == 0 || pq_cancel_) return;
     ringing_ = false;
     stage_failed_ = false;
-    stage_ignore_failure_ = stage_inflight_;
+    if (stage_inflight_ && stage_request_activation_ == stage_activation_) stage_ignore_failure_ = true;
     const bool from_set = sl_wait_;   // LV23: the set list's change
     sl_wait_ = false;
     if (pq_state_ == 1) {   // still being read: the answer is dropped when it comes
@@ -1293,6 +1294,12 @@ void Engine::build_view_projects(EngineView& v) {
         v.proj_queued_bar = v.proj_queued ? uint32_t(line / uint64_t(bar16())) : 0;
         const double ahead = pq_state_ >= 2 && playing_ ? frames_to_step(pq_line_) / double(step_frames()) : 0.0;
         v.proj_queued_steps = float(ahead > 0.0 ? ahead : 0.0);
+        v.launch_saving = v.proj_queued >= 2 && !stage_ready();
+        v.launch_ringing = v.proj_queued == 2 && ringing_;
+        v.launch_release = v.proj_queued == 2 && sl_wait_ && ending_.mode == kSetEndRing && !ringing_;
+        v.checkpoint_pending = stage_inflight_ && !stage_ignore_failure_;
+        v.checkpoint_failed = frame_ < stage_warning_until_;
+        std::memcpy(v.checkpoint_name, stage_warning_name_, sizeof v.checkpoint_name);
         std::memset(v.proj_back_name, 0, sizeof v.proj_back_name);
         if (v.proj_undo_back) std::memcpy(v.proj_back_name, alt_name_, sizeof v.proj_back_name);
     }

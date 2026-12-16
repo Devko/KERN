@@ -141,9 +141,10 @@ backup, then the archives. See `test_engine_earlier_saves` and `test_ui_projects
 **LV45 Set List endings and stage recovery.** Q1 or the touch ending control sets CUT, FADE 1/2/4
 or RING on the outgoing entry. SHIFT + GO skips the ending. The track ramp leaves input and loop
 monitoring alone. RING releases voices, suppresses new triggers, waits up to four seconds for decay,
-then hands off on a bar. A live external input can keep the output above the silence threshold.
-Dirty loads, new projects and set changes checkpoint on the storage worker. A slow checkpoint can delay
-the line. A failed write warns and lets the change through. The latest twenty stage files have their
+then hands off on a bar. The detector excludes direct monitoring, click and looper. Active input sends
+share wet returns, so those returns carry over without holding the detector open.
+Quantized live changes can proceed once the worker owns the latest immutable checkpoint. A later edit
+requires a fresh copy. A failed write warns and lets playback continue. The latest twenty stage files have their
 own restore and discard tab under [Earlier Saves](57-earlier-saves.md).
 
 **LV44 custom XY layouts.** LEFT / RIGHT selects built-in filter and delay or one of three project

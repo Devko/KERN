@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <ctime>
 #include <vector>
 
 #include "engine/machine_bank.hpp"
@@ -204,6 +206,36 @@ void coupled_choke_declines_capture() {
     delete e;
 }
 
+// Optional host benchmark. Report CPU time separately from the musical assertions.
+void measure_freeze() {
+    Engine* e = make_engine(false);
+    e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 240.f));
+    e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Super)));
+    e->command(cmd(Cmd::FxSet, 0, kFxFieldType, kFxTgtInsert1, int(mach::FxType::chorus)));
+    for (int step = 0; step < 16; ++step) e->command(cmd(Cmd::SetStep, 0, step, 0, 1));
+    e->command(cmd(Cmd::PlayFromTop));
+    const auto source = saved_source(*e);
+    auto measure = [&] {
+        run_blocks(*e, 1400);
+        const auto start = std::clock();
+        const int blocks = 14000;
+        const float high = peak(*e, blocks);
+        const auto elapsed = std::clock() - start;
+        CHECK(high > .001f);
+        return 1.e6 * double(elapsed) / CLOCKS_PER_SEC / blocks;
+    };
+    const double live = measure();
+    freeze_at_next_cycle(*e);
+    const double frozen = measure();
+    CHECK(state(*e) == kFreezePlaying);
+    command_freeze(*e, false);
+    const double thawed = measure();
+    CHECK(state(*e) == kFreezeIdle && saved_source(*e) == source);
+    std::printf("SUPERSAW + chorus, process CPU us per block: live %.2f, frozen %.2f, thawed %.2f\n",
+                live, frozen, thawed);
+    delete e;
+}
+
 void thaw_smooths_the_audible_cut() {
     Engine* e = repeat_kick();
     freeze_at_next_cycle(*e);
@@ -236,6 +268,7 @@ void thaw_smooths_the_audible_cut() {
 } // namespace
 
 int main() {
+    if (std::getenv("KERN_BENCH_FREEZE")) measure_freeze();
     if (shard_take()) capture_preserves_source_and_bypasses_voices();
     if (shard_take()) scope_and_invalidation();
     if (shard_take()) sidechain_stays_in_time();

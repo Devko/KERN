@@ -50,8 +50,10 @@ public:
         for (int i = 0; i < n; ++i) {
             blend_ = std::clamp(blend_ + (held_ ? step_ : -step_), 0.f, 1.f);
             if (!held_ && blend_ == 0.f) break;
-            l[i] += (left_[i] * gain_ - l[i]) * blend_;
-            r[i] += (right_[i] * gain_ - r[i]) * blend_;
+            // Zero slope at the wet and dry endpoints, including lost-touch release.
+            const float mix = blend_ * blend_ * (3.f - 2.f * blend_);
+            l[i] += (left_[i] * gain_ - l[i]) * mix;
+            r[i] += (right_[i] * gain_ - r[i]) * mix;
         }
     }
 

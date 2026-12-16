@@ -25,7 +25,16 @@ int main() {
     CHECK(meter.ready() && std::fabs(meter.db() + 6.0206f) < .02f);
     CHECK(std::fabs(r[63] - .2f) < .001f);
     meter.release();
-    for (int k = 0; k < 32; ++k) block(.4f, .2f);
+    block(.4f, .2f);
+    CHECK(std::fabs(r[0] - .2f) < .00001f);
+    float previous = r[0];
+    for (int k = 0; k < 16; ++k) {
+        if (k) block(.4f, .2f);
+        for (float sample : r) {
+            CHECK(sample <= previous + .000001f && previous - sample < .0007f);
+            previous = sample;
+        }
+    }
     CHECK(!meter.active() && r[63] == -.2f);
     meter.start(44100.f);
     for (int k = 0; k < 320; ++k) block(.001f, .9f);

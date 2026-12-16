@@ -1,5 +1,6 @@
 // The poly bench (kDemoPoly, tools/bench-poly.sh, docs/concept/56-poly-bench.md): the machine is found by name,
 // the voice budget is lifted for the bench only, every track's notes sound, and the output is finite.
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -40,6 +41,13 @@ int held_voices(MachineId m, int tracks, float load = 0.0f) {
             const int n = e->poly_voices();
             most = n > most ? n : most;
         }
+    static EngineView view;
+    e->build_view(view);
+    CHECK(view.poly_voices == e->poly_voices());
+    CHECK(view.cpu_hot == (load > Engine::kPolyShed));
+    CHECK(view.poly_load == std::min(100, std::max(int(view.poly_voices) * 100 / Engine::kPolyMaxVoices,
+                      int(view.poly_voices) * machine_desc(m).cost * 100 / Engine::kPolyCost)));
+    if (load > Engine::kPolyShed && tracks >= 4) CHECK(view.poly_limited);
     delete e;
     return most;
 }

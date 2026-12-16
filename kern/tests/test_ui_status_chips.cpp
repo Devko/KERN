@@ -1,6 +1,7 @@
 // The status chips' logic (ui/app/status_chips.hpp) and the pad map's hold rule (pad_hold_active).
 #include <cstring>
 #include "ipc/views.hpp"
+#include "ipc/launch_feedback.hpp"
 #include "tests/ui_check.hpp"
 #include "ui/app/pad_map.hpp"
 #include "ui/app/status_chips.hpp"
@@ -23,6 +24,48 @@ void test_chips() {
     Chip c[kMaxChips];
     ExportMemo ex;
     UCHECK(status_chips(ev, true, ex, c) == 0);   // all quiet: no chips
+
+    ev.playing = 1;
+    char when[24];
+    ev.proj_queued = 2;
+    ev.proj_queued_steps = 4.1f;
+    std::strcpy(ev.proj_queued_name, "BASS");
+    UCHECK(launch_feedback(ev, when, sizeof when) && !std::strcmp(when, "IN 2 BEATS"));
+    ev.meter_den = 1;
+    UCHECK(launch_feedback(ev, when, sizeof when) && std::strstr(when, "IN 3 BEATS"));
+    ev.launch_release = 1;
+    UCHECK(launch_feedback(ev, when, sizeof when) && std::strstr(when, "RING IN"));
+    ev.launch_ringing = 1;
+    UCHECK(launch_feedback(ev, when, sizeof when) && std::strstr(when, "RING TAILS"));
+    ev.launch_saving = 1;
+    UCHECK(launch_feedback(ev, when, sizeof when) && std::strstr(when, "SAVING EDITS"));
+    ev.proj_queued = 3;
+    ev.launch_saving = ev.launch_release = ev.launch_ringing = 0;
+    ev.proj_queued_steps = 2;
+    UCHECK(launch_feedback(ev, when, sizeof when) && std::strstr(when, "IN 1 BEAT"));
+    ev.proj_queued = 0;
+    ev.chain_on = ev.hand_set = 1;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "MANUAL OVERRIDE"));
+    ev.song_flags = kSongFlagHold;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "SONG HOLD"));
+    ev.song_flags |= kSongFlagBack;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "BACK TO SONG"));
+    ev.song_flags = ev.chain_on = ev.hand_set = 0;
+    ev.cpu_hot = 1;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "FREEZE"));
+    UCHECK(status_chips(ev, false, ex, c, false) == 0);
+    UCHECK(status_chips(ev, false, ex, c, true, true) == 0);
+    ev.cpu_hot = 0;
+    ev.poly_limited = 1;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "VOICE LIMIT"));
+    ev.poly_limited = 0;
+    ev.poly_load = 96;
+    UCHECK(status_chips(ev, false, ex, c) == 1 && has(c, 1, "96% USED"));
+    ev.checkpoint_failed = 1;
+    std::strcpy(ev.checkpoint_name, "BASS");
+    UCHECK(status_chips(ev, false, ex, c) == 2 && has(c, 2, "SAVE FAILED / BASS"));
+    ev = EngineView{};
+    ev.version = kViewVersion;
 
     // LV42: the CLIP chip: the newest source, held kClipHoldMs, +n for the others still flagged, rightmost.
     ev.over_kind = 1;

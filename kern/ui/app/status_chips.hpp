@@ -64,7 +64,7 @@ inline bool clip_chip_text(const EngineView& ev, char* out, int n) {
     return true;
 }
 
-inline int status_chips(const EngineView& ev, bool mixer_page, const ExportMemo& ex, Chip* out) {
+inline int status_chips(const EngineView& ev, bool mixer_page, const ExportMemo& ex, Chip* out, bool sustained = true, bool menu = false) {
     int n = 0;
     auto add = [&](ChipTone tone, float run, const char* fmt, auto... a) {
         if (n >= kMaxChips) return;
@@ -78,6 +78,19 @@ inline int status_chips(const EngineView& ev, bool mixer_page, const ExportMemo&
     {   // LV42: first, so it is the one in the corner
         char t[40];
         if (clip_chip_text(ev, t, sizeof t)) add(ChipTone::Clip, -1.f, "%s", t);
+    }
+    if (v >= 82) {
+        if (ev.checkpoint_failed)
+            add(ChipTone::Alert, -1.f, "SAVE FAILED / %.23s", ev.checkpoint_name[0] ? ev.checkpoint_name : "UNTITLED");
+        else if (ev.checkpoint_pending && !ev.launch_saving) add(ChipTone::Pending, -1.f, "SAVING STAGE EDITS");
+        if (!menu && ev.chain_on && ev.playing && !ev.proj_queued) {
+            if (ev.song_flags & kSongFlagBack) add(ChipTone::Pending, -1.f, "BACK TO SONG PENDING");
+            else if (ev.song_flags & kSongFlagHold) add(ChipTone::On, -1.f, "SONG HOLD");
+            else if (ev.hand_set || ev.hand_mutes || ev.auto_held) add(ChipTone::On, -1.f, "MANUAL OVERRIDE");
+        }
+        if (!menu && ev.cpu_hot && sustained) add(ChipTone::Alert, -1.f, "CPU HIGH / FREEZE A TRACK");
+        else if (!menu && ev.poly_limited) add(ChipTone::Alert, -1.f, "VOICE LIMIT / SHORTEN RELEASE");
+        else if (!menu && ev.poly_load >= 90) add(ChipTone::Pending, ev.poly_load * .01f, "VOICES %d / %d%% USED", int(ev.poly_voices), int(ev.poly_load));
     }
     if (v >= 51) {
         if (ev.ex_state == 1) add(ChipTone::Pending, float(ev.ex_percent) / 100.f, "EXPORT %d %%", int(ev.ex_percent));
