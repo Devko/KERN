@@ -1,5 +1,8 @@
 // KERN: the sample folder list (engine/sample_browser.hpp). Storage thread only.
 #include "sample_browser.hpp"
+#include "samples.hpp"
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <cstdio>
 #include <cstring>
@@ -16,11 +19,23 @@ bool is_wav(const char* n) {
     return k > 4 && strcasecmp(n + k - 4, ".wav") == 0;
 }
 
-bool is_dir(const char* root, const char* rel, const char* name) {
-    char p[640];
-    std::snprintf(p, sizeof p, "%s/%s%s%s", root, rel, rel[0] ? "/" : "", name);
-    struct stat st;
-    return ::stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+// Browsing an alias could bypass the expansion's read-only policy.
+DIR* open_folder(const char* root, const char* rel) {
+    if (*rel && !sample_name_ok(rel)) return nullptr;
+    constexpr int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW;
+    int fd = ::open(root, flags);
+    char path[kSamplePathLen];
+    std::snprintf(path, sizeof path, "%s", rel);
+    char* state = nullptr;
+    for (char* part = ::strtok_r(path, "/", &state); fd >= 0 && part; part = ::strtok_r(nullptr, "/", &state)) {
+        const int next = ::openat(fd, part, flags);
+        ::close(fd);
+        fd = next;
+    }
+    if (fd < 0) return nullptr;
+    DIR* result = ::fdopendir(fd);
+    if (!result) ::close(fd);
+    return result;
 }
 
 // Folders first, then by name, case ignored.
@@ -33,20 +48,29 @@ bool before(const SampleEntry& a, const SampleEntry& b) {
 }  // namespace
 
 bool sample_list_read(const char* root, const char* rel, SampleListData& out) {
-    char p[640];
-    std::snprintf(p, sizeof p, "%s/%s", root, rel);
+    if (std::strlen(rel) >= size_t(kSamplePathLen)) return false;
     out.count = 0;
     out.more = 0;
     std::snprintf(out.dir, sizeof out.dir, "%s", rel);
-    DIR* d = ::opendir(p);
+    DIR* d = open_folder(root, rel);
     if (d == nullptr) return false;
     while (dirent* de = ::readdir(d)) {
         const char* n = de->d_name;
         if (n[0] == '.') continue;   // hidden, . and ..
-        if (std::strlen(n) >= size_t(kSampleEntryLen)) continue;   // a name the list cannot show whole
-        if (std::strlen(rel) + 1 + std::strlen(n) >= size_t(kSamplePathLen)) continue;   // nor a project store
-        const bool dir = is_dir(root, rel, n);
-        if (!dir && !is_wav(n)) continue;
+        struct stat st;
+        if (::fstatat(::dirfd(d), n, &st, AT_SYMLINK_NOFOLLOW)) continue;
+        const bool dir = S_ISDIR(st.st_mode);
+        if (!dir && !S_ISREG(st.st_mode)) continue;
+        char path[kSamplePathLen + 256];
+        const int len = std::snprintf(path, sizeof path, "%s%s%s", rel, *rel ? "/" : "", n);
+        if (len < 0 || size_t(len) >= sizeof path) continue;
+        const bool external = expansion_path(path);
+        const bool kit = !dir && external && xpm_path(path);
+        if (!dir && !is_wav(n) && !kit) continue;
+        if (len >= kSamplePathLen) {
+            if (external) out.more = 1;
+            continue;
+        }
         if (out.count == kSampleListMax) {
             out.more = 1;
             continue;
@@ -54,7 +78,7 @@ bool sample_list_read(const char* root, const char* rel, SampleListData& out) {
         SampleEntry& e = out.e[out.count++];
         std::memset(&e, 0, sizeof e);
         std::snprintf(e.name, sizeof e.name, "%s", n);
-        e.flags = dir ? kSampleEntryDir : 0;
+        e.flags = uint8_t((dir ? kSampleEntryDir : 0) | (external ? kSampleEntryReadOnly : 0) | (kit ? kSampleEntryKit : 0));
     }
     ::closedir(d);
     for (int i = 1; i < out.count; i++)
@@ -71,7 +95,7 @@ int sample_folder_wavs(const char* root, const char* rel, char (*names)[kSampleP
     int n = 0;
     if (sample_list_read(root, rel, *l)) {
         for (int i = 0; i < l->count && n < max; i++)
-            if (!(l->e[i].flags & kSampleEntryDir)) std::snprintf(names[n++], kSamplePathLen, "%s", l->e[i].name);
+            if (!(l->e[i].flags & (kSampleEntryDir | kSampleEntryKit))) std::snprintf(names[n++], kSamplePathLen, "%s", l->e[i].name);
     }
     delete l;
     return n;

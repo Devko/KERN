@@ -1,5 +1,6 @@
 // KERN: the sample bank (engine/samples.hpp).
 #include "samples.hpp"
+#include "expansion.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@ namespace kern {
 const char* sample_load_text(SampleLoad r) {
     switch (r) {
         case SampleLoad::Ok: return "";
+        case SampleLoad::Unsupported: return "NOT SUPPORTED";
         case SampleLoad::NoFile: return "NOT FOUND";
         case SampleLoad::NotWav: return "NOT A WAV KERN PLAYS";
         case SampleLoad::TooLong: return "LONGER THAN 10 MIN";
@@ -36,8 +38,11 @@ SampleStore::~SampleStore() {
 
 void SampleStore::free_data(SampleData* d) {
     if (d == nullptr) return;
-    bytes_ -= uint64_t(d->frames) * uint64_t(d->channels) * sizeof(float);
-    std::free(const_cast<float*>(d->data));
+    if (d->kit) bytes_ -= free_kit(d->kit);
+    else {
+        bytes_ -= uint64_t(d->frames) * uint64_t(d->channels) * sizeof(float);
+        std::free(const_cast<float*>(d->data));
+    }
     delete d;
 }
 
@@ -70,8 +75,17 @@ int SampleStore::acquire(const char* dir, const char* name, SampleLoad& why) {
         why = SampleLoad::NoFile;
         return -1;
     }
+    const bool expansion = expansion_path(name);
+    if (expansion && std::strlen(name) >= kSamplePathLen) {
+        why = SampleLoad::Unsupported;
+        return -1;
+    }
     const int have = find(name);
     if (have >= 0) {
+        if (expansion && !expansion_present(dir ? dir : ".", name, owned_[have]->kit)) {
+            why = SampleLoad::NoFile;
+            return -1;
+        }
         if (have == aud_slot_) aud_slot_ = -1;   // wanted now: no longer the audition's to retire
         return have;
     }
@@ -80,6 +94,10 @@ int SampleStore::acquire(const char* dir, const char* name, SampleLoad& why) {
     if (s < 0) {
         why = SampleLoad::NoSlot;
         return -1;
+    }
+    if (expansion) {
+        why = load_expansion(s, dir ? dir : ".", name);
+        return why == SampleLoad::Ok ? s : -1;
     }
     char path[512];
     std::snprintf(path, sizeof path, "%s/%s", dir ? dir : ".", name);
@@ -130,6 +148,11 @@ SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const ch
         return SampleLoad::NoMemory;
     }
     wav_decode(buf, w, data);
+    // Compare the same number of frames even when one file is stereo.
+    double square = 0;
+    const size_t count = size_t(w.frames) * size_t(w.channels);
+    for (size_t i = 0; i < count; ++i) square += double(data[i]) * data[i];
+    d->rms = count ? float(std::sqrt(square / double(count))) : 0.f;
     d->data = data;
     d->serial = ++serial_;
     d->frames = w.frames;

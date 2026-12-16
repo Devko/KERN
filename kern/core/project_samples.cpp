@@ -7,8 +7,16 @@
 
 namespace kern {
 
+static bool current_pad(const Project& p, const XpadEdit& x, uint16_t kits) {
+    if (!x.active || x.kit >= kKits || x.track >= p.track_count || !(kits & (1u << x.kit))) return false;
+    const auto& m = kit_track(p, x.kit, x.track).smap;
+    return m.nzones == 1 && m.zones[0].slot == x.program;
+}
+
 bool project_sample_used(const Project& p, int index) {
     const uint16_t kits = kits_used_mask(p);   // SQ10: a zone in any kit a bank plays keeps its file
+    for (const auto& x : p.xpads)
+        if (x.lo && x.replacement == index && current_pad(p, x, kits)) return true;
     for (int k = 0; k < kKits; k++) {
         if (!((kits >> k) & 1u)) continue;
         for (int t = 0; t < kMaxTracks; t++) {
@@ -21,6 +29,10 @@ bool project_sample_used(const Project& p, int index) {
 }
 
 int project_samples_gc(Project& p) {
+    // Drop detached overrides before reusing either of their file indices.
+    const auto kits = kits_used_mask(p);
+    for (auto& x : p.xpads)
+        if (x.active && !current_pad(p, x, kits)) x = {};
     int n = 0;
     for (int i = 0; i < kProjectSamples; i++) {
         if (p.sample_path[i][0] == 0 || project_sample_used(p, i)) continue;

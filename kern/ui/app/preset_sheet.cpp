@@ -43,6 +43,7 @@
 #include "ui/app/machines.hpp"
 #include "ui/app/preset_sheet.hpp"
 #include "ui/app/theme.hpp"
+#include "ui/app/expansion_panel.hpp"
 
 namespace kern::ui {
 namespace {
@@ -166,6 +167,9 @@ public:
 
     // ---------------------------------------------------------------- update
 
+    ExpansionPanel xp_;
+    bool xp_tab_ = false;
+
     void update(Frame& f) override {
         const EngineView& ev = f.m.ev;
         now_ = f.now;
@@ -208,6 +212,8 @@ public:
             drag_list_ = -1;
             for (ListScroll& l : scroll_) l.dragging = false;
         }
+        xp_tab_ = mach == int(MachineId::Sampler);
+        xp_.update(f, op && xp_tab_ && track_ == ev.selected_track, track_);
         if (!op) leave_level(f, false);   // closed (KEEP, CANCEL, a mode button): an audition stops
         was_open_ = op;
         open_ = op;
@@ -292,7 +298,7 @@ public:
         // Samples: the folder is read again each time SAMPLES comes up (files copied onto the card
         // since show without a restart); a new folder starts at its top.
         const bool smp_view = op && view_ == View::Samples && mbrowse::has_samples_view(ev);
-        if (smp_view && !asked_read_) {
+        if (smp_view && !asked_read_ && !xp_.open()) {
             f.act.send(mbrowse::browse_cmd(ev, 0));
             asked_read_ = true;
         }
@@ -334,7 +340,8 @@ public:
         nvgTranslate(vg, 0, Gfx::snap((1.f - k) * rect.h));
         g.rect(rect.x, rect.y, rect.w, rect.h + 2 * T.grid_unit, hex(T.bg));
         draw_title(g, f, ev);
-        if (naming_) {
+        if (xp_.open()) xp_.draw(f);
+        else if (naming_) {
             draw_naming(g, f, ev);
         } else {
             draw_tabs(g, f);
@@ -360,6 +367,7 @@ public:
     bool press(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
         if (!open_) return false;
+        if (xp_.open()) { xp_.press(f, p); return true; }
         if (naming_) {
             for (int i = 0; i < nkeys_; ++i)
                 if (keys_[i].r.contains(p.x, p.y)) { type(f, i); return true; }
@@ -395,6 +403,7 @@ public:
     }
 
     void drag(Frame& f, Pointer& p) override {
+        if (xp_.open()) { xp_.drag(f, p); return; }
         if (drag_list_ < 0) return;
         if (p.moved) row_down_ = -1;
         const int l = drag_list_;
@@ -404,6 +413,11 @@ public:
 
     void release(Frame& f, Pointer& p) override {
         const EngineView& ev = f.m.ev;
+        if (xp_.open()) {
+            xp_.release(f, p);
+            if (!xp_.open()) { view_ = View::Samples; asked_read_ = true; pick_.clear(); }
+            return;
+        }
         if (preview_raw_down_) {
             preview_raw_down_ = false;
             f.act.cmd(Cmd::PresetPreview, ev.preset_track, 0, 0, 0, 0);
@@ -451,6 +465,11 @@ public:
         if (sw >= 0) {
             if (switch_at(p.x, p.y) != sw) return;
             view_ = sw ? View::Samples : View::Presets;
+            if (sw == 2) {
+                stop_audition(f);
+                xp_.begin(f, track_, {rect.x, title_.b(), rect.w, rect.b() - title_.b()});
+                return;
+            }
             tap_any_ = f.now;
             if (view_ == View::Presets) reveal_ = snap_ = true;
             return;
@@ -588,7 +607,8 @@ private:
                 pick_.set(ev, row);
                 entry_ = row;
                 Command c{};
-                if (mbrowse::tap_audition(ev, row, c)) f.act.send(c);
+                if (mbrowse::is_kit(ev, row)) stop_audition(f);
+                else if (mbrowse::tap_audition(ev, row, c)) f.act.send(c);
             }
             return;
         }
@@ -605,7 +625,7 @@ private:
     // RENAME FILE (the name entry, then SampleRename) and DELETE FILE (two taps, then SampleDelete; the file
     // goes to Trash on the card) of the picked file (WG1). The engine refuses a folder and a file the project plays.
     bool file_picked(const EngineView& ev) const {
-        return mbrowse::sample_valid(ev, entry_) && !mbrowse::is_dir(ev, entry_) && !ev.sample_busy;
+        return mbrowse::sample_valid(ev, entry_) && !mbrowse::is_dir(ev, entry_) && !mbrowse::read_only(ev, entry_) && !ev.sample_busy;
     }
     float decay_left(double now) const { return float(std::clamp(1.0 - (now - fdel_t_) / kDelArmS, 0.0, 1.0)); }
     bool file_armed(const EngineView& ev, double now) const {
@@ -823,10 +843,13 @@ private:
         return -1;
     }
     // PRESETS / SAMPLES (a sample machine).
-    Rect switch_rect(int i) const { return {sw_.x + sw_.w * .5f * float(i), sw_.y, sw_.w * .5f, sw_.h}; }
+    Rect switch_rect(int i) const {
+        const float width = sw_.w / (xp_tab_ ? 3.f : 2.f);
+        return {sw_.x + width * float(i), sw_.y, width, sw_.h};
+    }
     int switch_at(float x, float y) const {
         if (!sampler_ || searching()) return -1;
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < (xp_tab_ ? 3 : 2); ++i)
             if (switch_rect(i).contains(x, y)) return i;
         return -1;
     }
@@ -914,7 +937,12 @@ private:
         g.legend(xm + 2 * U, ly, "MACHINE");
         g.text_fit(xm + 2 * U, base, xp - xm - 4 * U, kSansBold, fs, kLM, ink, machine_label(tv.machine));
         const bool smp = view_ == View::Samples;
-        if (smp) {
+        if (xp_.open()) {
+            g.legend(xp + 2 * U, ly, "SAMPLES");
+            g.text_fit(xp + 2 * U, base, xc - xp - 4 * U, kSansBold, fs, kLM, ink, "EXPANSIONS");
+            g.legend(xc + 2 * U, ly, "SOURCE");
+            g.text_fit(xc + 2 * U, base, xs - xc - 4 * U, kSansBold, T.fs22, kLM, ink, "READ ONLY");
+        } else if (smp) {
             // FOLDER: where the list is; ZONES: the track's, n / 16, missing ones in the warn ink.
             g.legend(xp + 2 * U, ly, "FOLDER");
             char path[kSampleDirLen + 32];
@@ -1096,20 +1124,21 @@ private:
         const float U = T.grid_unit;
         const NVGcolor ink = hex(T.text), ink3 = hex(T.text3);
         g.hrule(sw_.x, sw_.b(), sw_.w);
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < (xp_tab_ ? 3 : 2); ++i) {
             const Rect r = switch_rect(i);
             if (i) g.vrule(r.x, r.y, r.h, hex(T.rule_faint));
-            const bool on = (view_ == View::Samples) == (i == 1);
+            const bool on = i == (view_ == View::Samples ? 1 : 0);
             const float rv = on ? 1.f : 0.f;
             if (on) g.reversed(r.x + (i ? 1 : 0), r.y, r.w - (i ? 1 : 0), r.h);
             if (sw_down_ == i) g.hand(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 1.f, -U * .5f, 2 * U, hex(T.light));
             char sub[40];
             if (i == 0) std::snprintf(sub, sizeof sub, "%d OF THIS MACHINE", psheet::count(ev));
+            else if (i == 2) std::snprintf(sub, sizeof sub, "DRUMS / KEYS / WAV");
             else if (const int miss = mbrowse::missing_count(ev, track_)) std::snprintf(sub, sizeof sub, "%d ZONES  \xC2\xB7  %d MISSING", nzones_, miss);
             else if (one_file()) std::snprintf(sub, sizeof sub, "%s", nzones_ ? "ONE FILE" : "NO FILE: SILENT");
             else std::snprintf(sub, sizeof sub, nzones_ ? "%d ZONES" : "NO ZONES: SILENT", nzones_);
             const float lc = T.fs22 * T.cap_h, ty = r.y + (r.h - lc - U - T.fs_legend * T.cap_h) * .5f;
-            g.text_cap(r.x + 2 * U, ty, on ? kSansBold : kSansSemi, T.fs22, NVG_ALIGN_LEFT, Gfx::rev_ink(ink, rv), i ? "SAMPLES" : "PRESETS");
+            g.text_cap(r.x + 2 * U, ty, on ? kSansBold : kSansSemi, T.fs22, NVG_ALIGN_LEFT, Gfx::rev_ink(ink, rv), i == 2 ? "EXPANSIONS" : i ? "SAMPLES" : "PRESETS");
             g.legend(r.x + 2 * U, ty + lc + U, sub, Gfx::rev_ink(ink3, rv));
         }
     }
@@ -1315,7 +1344,7 @@ private:
         char what[64];
         const int nd = mbrowse::dir_count(ev), nf = mbrowse::sample_count(ev) - nd;
         if (!mbrowse::list_read(ev)) std::snprintf(what, sizeof what, "%s", "READING THE CARD");
-        else if (ev.sample_more) std::snprintf(what, sizeof what, "FIRST %d SHOWN  \xC2\xB7  THE FOLDER HOLDS MORE", kSampleListMax);
+        else if (ev.sample_more) std::snprintf(what, sizeof what, "%d SHOWN  \xC2\xB7  LIST OR PATH LIMIT", nd + nf);
         else if (nd && nf) std::snprintf(what, sizeof what, "%d FOLDERS  \xC2\xB7  %d FILES", nd, nf);
         else if (nd) std::snprintf(what, sizeof what, "%d FOLDERS", nd);
         else std::snprintf(what, sizeof what, "%d FILES", nf);
@@ -1355,7 +1384,7 @@ private:
             const Rect rr{b.x, y, b.w, rh};
             const float base = y + (rh + T.fs20 * T.cap_h) * .5f;
             if (r >= n) {   // the cut: the folder holds more than the view carries
-                g.legend(rr.x + 2 * U, base - T.fs_legend * T.cap_h, "THE LIST ENDS HERE: MORE FILES ON THE CARD", hex(T.warn));
+                g.legend(rr.x + 2 * U, base - T.fs_legend * T.cap_h, "MORE FILES OR PATH OVER 95 BYTES", hex(T.warn));
                 continue;
             }
             const bool dir = mbrowse::is_dir(ev, r);
@@ -1397,7 +1426,8 @@ private:
                 if (aud) {
                     g.vrule(kx, rr.y + 1, rh - 1, faint);
                     const float mh = T.fs20 * T.cap_h, cx = kx + (rr.r() - kx) * .5f, cy = rr.y + rh * .5f;
-                    if (as == mbrowse::Aud::Loading) steps(g, f, cx - 4 * U + U * .25f, cy - U * .75f);
+                    if (mbrowse::is_kit(ev, r)) g.legend(cx, cy - T.fs_legend * T.cap_h * .5f, "KIT", ink2, NVG_ALIGN_CENTER);
+                    else if (as == mbrowse::Aud::Loading) steps(g, f, cx - 4 * U + U * .25f, cy - U * .75f);
                     else play_mark(vg, cx, cy, mh, as == mbrowse::Aud::Sounding ? ink : ink3, as == mbrowse::Aud::Sounding);
                 }
                 if (picked) g.hand(rr.x + 1, rr.y + 1, rr.w - 3, rh - 1, 1.f, -U * .5f, 2 * U, hex(T.light));
@@ -1514,7 +1544,8 @@ private:
             if (sa) {
                 switch (sact) {
                 case SAct::Track:
-                    if (en && mbrowse::is_dir(ev, sx.entry)) std::snprintf(sub, sizeof sub, "%.24s: A ZONE A FILE", ev.sample[sx.entry].name);
+                    if (en && mbrowse::is_kit(ev, sx.entry)) std::snprintf(sub, sizeof sub, "LOAD KIT FROM EXPANSION");
+                    else if (en && mbrowse::is_dir(ev, sx.entry)) std::snprintf(sub, sizeof sub, "%.24s: A ZONE A FILE", ev.sample[sx.entry].name);
                     else if (en) std::snprintf(sub, sizeof sub, "%.24s: ALL KEYS", ev.sample[sx.entry].name);
                     break;
                 case SAct::Zone:
@@ -1597,7 +1628,7 @@ private:
                 const bool en = file_picked(ev);
                 const bool armed = k == 1 && file_armed(ev, f.now);
                 const NVGcolor fg = hex(en ? (k == 1 ? T.rec : T.text) : T.faint);
-                const char* sub = !en ? (ev.sample_busy ? "LOADING" : "PICK A FILE")
+                const char* sub = mbrowse::read_only(ev, entry_) ? "READ ONLY" : !en ? (ev.sample_busy ? "LOADING" : "PICK A FILE")
                                       : k == 0 ? "THE FILE'S NAME" : armed ? "TAP AGAIN: TO TRASH" : "TO TRASH";
                 const float tap = decay(float(f.now - tap_t_[kActs + k]), T.pulse_tap);
                 if (en && tap > 0.01f) g.reversed(r.x + 1, r.y + 1, r.w - 1, r.h - 1, 0.25f * tap);

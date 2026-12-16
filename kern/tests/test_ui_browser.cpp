@@ -9,6 +9,8 @@
 #include "core/machines.hpp"
 #include "tests/ui_check.hpp"
 #include "ui/app/browser.hpp"
+#include "ui/app/app.hpp"
+#include "ui/app/theme.hpp"
 
 using namespace kern;
 using namespace kern::ui;
@@ -210,6 +212,14 @@ int main() {
         UCHECK(std::strcmp(mbrowse::s_why_not(v, 4, cx, SAct::Zone), "PICK A ZONE") == 0);
         cx.zone = 2;    // the zone that adds one
         UCHECK(mbrowse::s_enabled(v, 4, cx, SAct::Zone));
+        v.sample[3].flags = kSampleEntryKit | kSampleEntryReadOnly;
+        v.tracks[4].machine = uint8_t(MachineId::Sampler);
+        Command kit_cmd{};
+        UCHECK(!mbrowse::tap_audition(v, 3, kit_cmd));
+        UCHECK(mbrowse::s_enabled(v, 4, cx, SAct::Track) && !mbrowse::s_enabled(v, 4, cx, SAct::Zone));
+        v.tracks[4].machine = uint8_t(MachineId::Rack);
+        UCHECK(!mbrowse::s_enabled(v, 4, cx, SAct::Track));
+        v.sample[3].flags = 0;
         cx.entry = 1;   // a folder: the track's zones only
         UCHECK(mbrowse::s_enabled(v, 4, cx, SAct::Track) && !mbrowse::s_enabled(v, 4, cx, SAct::Zone));
         UCHECK(std::strcmp(mbrowse::s_why_not(v, 4, cx, SAct::Zone), "A FOLDER: ASSIGN TO TRACK") == 0);
@@ -414,6 +424,185 @@ int main() {
         UCHECK(!mbrowse::s_enabled(v, 4, cx, SAct::Track) && std::strcmp(mbrowse::s_why_not(v, 4, cx, SAct::Track), "A FOLDER: PLAYS ONE FILE") == 0);
         set_machine_catalog(nullptr);
         UCHECK(mbrowse::one_sample(int(MachineId::Loop)) && mbrowse::one_sample(int(MachineId::Grain)) && !mbrowse::one_sample(int(MachineId::Sampler)));   // compiled table
+    }
+    // A real panel-theme tap picks the kit silently. TRACK replaces the instrument in one request.
+    {
+        Theme panel = theme_defaults();
+        panel.look_panel = 1.f;
+        theme_apply(panel);
+        static ShmLayout shm{};
+        Link link;
+        link.attach_local(&shm);
+        Gfx gfx;
+        App app(gfx, link, false);
+        Widget root;
+        root.rect = {0, 0, th::W, th::H};
+        Widget* sheet = make_preset_sheet(root);
+        Model& m = app.model();
+        m.engine = true;
+        EngineView& v = m.ev;
+        v.version = kViewVersion;
+        v.track_count = 1;
+        v.tracks[0].machine = uint8_t(MachineId::Sampler);
+        v.preset_browsing = 1;
+        v.sample_count = 1;
+        v.sample_gen = 24;
+        entry(v, 0, "Test.xpm", false);
+        v.sample[0].flags = kSampleEntryKit | kSampleEntryReadOnly;
+        bool alive = false;
+        Frame f{gfx, nullptr, m, app.actions(), 5., .016f, &alive};
+        mbrowse::open_request() = 1;
+        for (int i = 0; i < 30; i++) sheet->update(f);
+        PointerRouter touch;
+        auto tap = [&](float x, float y) {
+            touch.down(f, &root, 1, x, y);
+            touch.up(f, 1, x, y);
+            sheet->update(f);
+        };
+        Command c{};
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse);
+        const float y = th::kMainY + T.psh_title_h;
+        tap(T.brw_mach_w + T.brw_files_w * .5f, y + T.brw_tab_h + T.brw_view_h + T.brw_crumb_h + T.brw_file_h * .5f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        tap(th::W - T.psh_act_w * .5f, y + 2 * T.psh_head_h + 2.5f * T.psh_act_h);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.a == -1 && c.param == 0 && c.b == 24);
+        // The third sample tab opens a dedicated paged program browser.
+        tap(T.brw_mach_w + (th::W - T.brw_mach_w - T.psh_act_w) * .83f, y + T.brw_tab_h + T.brw_view_h * .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 4);
+        const auto xp = [&](float col, float row) {
+            tap(th::W * col / 10, y + (th::kMainH - T.psh_title_h) * row / 8);
+        };
+        v.xp_filter = 4;
+        v.xp_total = 1;
+        sheet->update(f);
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 0 && c.b == 24);
+        v.xpm_preview = 1;
+        f.now += .5;
+        sheet->update(f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpKeep);
+        xp(5, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpGroove);
+        xp(7, 4.5f);  // audition selector
+        xp(2, 2.5f);  // HOUSE
+        xp(5, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpGroove && c.step == 1);
+        v.playing = 1;
+        xp(9, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.step == 1 && c.param == 0);
+        v.xp_pending = 1;
+        xp(9, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        v.xp_pending = v.playing = 0;
+        v.xpm_preview = 0;
+        xp(5.7f, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 9 && c.param == 0);
+        xp(9, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleAssign && c.a == -1 && c.param == 0 && c.b == 24);
+        xp(2.4f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 5);
+        v.xp_filter = 5;
+        ++v.sample_gen;
+        v.xpm_drum = v.xpm_kind = 1;
+        v.xpm_note = 42;
+        sheet->update(f);
+        xp(7, 2.5f);  // search
+        xp(.5f, 3.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 11 && c.param == 'Q');
+        xp(9.5f, 6.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.a == 11 && c.param == 8);
+        xp(9, 7.5f);  // done
+        v.sample_pack_count = 2;
+        xp(9.7f, 3.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 12 && c.param == 1);
+        xp(7, 5.5f);  // edit
+        xp(2.95f, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpPad && c.a == 42 && c.step == 0 && c.b == 1);
+        xp(2.95f, 3.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpShape && c.step == 0 && c.a == 42 && c.b == 1);
+        touch.down(f, &root, 1, th::W*.295f, y+(th::kMainH-T.psh_title_h)*3.5f/8);
+        v.xpm_note = 43;
+        sheet->update(f);
+        touch.up(f, 1, th::W*.295f, y+(th::kMainH-T.psh_title_h)*3.5f/8);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        xp(9, .5f);
+        v.xpm_drum = 0;
+        v.xpm_kind = 2;
+        xp(7, 5.5f);
+        xp(4.7f, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpShape && c.step == 0 && c.a == 128);
+        const float field_y = y + (th::kMainH - T.psh_title_h) * 1.5f / 8;
+        touch.down(f, &root, 1, th::W * .25f, field_y);
+        touch.move(f, 1, th::W * .45f, field_y);
+        touch.up(f, 1, th::W * .45f, field_y);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpShape && c.step == 0 && c.a == 128 && c.b == 64);
+        xp(9, .5f);
+        xp(9, 5.5f);  // user kits
+        xp(1.9f, 1.5f);  // slot 2
+        xp(8, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpSave && c.a == 2);
+        v.xp_slots = 2;
+        xp(8, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c));  // existing slot requires confirmation
+        f.now += 5;
+        sheet->update(f);
+        xp(8, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c));  // expired confirmation
+        xp(8, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpSave && c.a == 2);
+        v.playing = 1;
+        xp(2, 7.5f);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        v.playing = 0;
+        xp(2, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.param == kXpLoad && c.a == 2);
+        xp(9, .5f);
+        v.xpm_drum = v.xpm_kind = 1;
+        v.xpm_note = 42;
+        xp(4.0f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 6);
+        v.xp_filter = 6;
+        ++v.sample_gen;
+        entry(v, 0, "USB/Test/Expansions/Pack/Hit.wav", false);
+        v.sample[0].flags = kSampleEntryReadOnly;
+        sheet->update(f);
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.step == 1);
+        xp(8, 6.5f);  // open replacement controls
+        const float vel_y = y+(th::kMainH-T.psh_title_h)*5.5f/8;
+        touch.down(f, &root, 1, th::W*.15f, vel_y);
+        touch.move(f, 1, th::W*.5f, vel_y);
+        touch.up(f, 1, th::W*.5f, vel_y);
+        xp(9.8f, 5.5f);
+        xp(8, 6.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpSwap && c.step == 42 && c.a == 0 && c.f == 65);
+        v.sample_count = 8;
+        v.xp_total = 8;
+        xp(3.5f, 7.5f);
+        xp(1, 1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 6);
+        touch.down(f, &root, 1, th::W*.9f, y+(th::kMainH-T.psh_title_h)*7.5f/8);
+        ++v.sample_gen;
+        sheet->update(f);
+        touch.up(f, 1, th::W*.9f, y+(th::kMainH-T.psh_title_h)*7.5f/8);
+        UCHECK(!shm.ui_to_engine.pop(c));
+        v.xp_total = 256;
+        xp(3.5f, 7.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 6 && c.param == 1);
+        v.xp_page = 1;
+        ++v.sample_gen;
+        sheet->update(f);
+        xp(8.5f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpCancel);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 10);
+        v.xp_page = 0;
+        ++v.sample_gen;
+        sheet->update(f);
+        xp(1,1.5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpHear && c.a == 0);
+        xp(9.5f, .5f);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::Expansion && c.param == kXpCancel);
+        UCHECK(shm.ui_to_engine.pop(c) && c.type == Cmd::SampleBrowse && c.a == 3);
     }
     return uitest_result("test_ui_browser");
 }

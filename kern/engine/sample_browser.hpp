@@ -17,7 +17,14 @@ struct SampleListData {
     char dir[kSampleDirLen];         // below Samples/, "" the top
     uint16_t count;
     uint8_t more;                    // the folder holds more than kSampleListMax
-    uint8_t pad_;
+    uint8_t filter;                  // 0 folders, 4 drums, 5 keys, 6 WAVs, 7 favorites, 8 recent
+    uint8_t scanning;
+    uint16_t page;
+    uint32_t total;
+    uint32_t overlong;
+    uint32_t unsupported;            // skipped program headers in this index
+    char query[24], pack[96], slot_names[32][32];
+    uint32_t pack_index, pack_count;
     SampleEntry e[kSampleListMax];
 };
 

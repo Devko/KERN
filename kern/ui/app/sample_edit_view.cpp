@@ -246,7 +246,7 @@ public:
         char s[96];
         if (v.sample_nzones > 0 && v.smp_frames) {
             const float sec = float(v.smp_frames) / float(std::max<uint32_t>(1, v.smp_rate));
-            std::snprintf(s, sizeof s, "T%d \xC2\xB7 %s \xC2\xB7 %.2f S \xC2\xB7 %.1f KHZ %s", t + 1, v.sample_zone_name[0], sec, float(v.smp_rate) / 1000.f,
+            std::snprintf(s, sizeof s, "T%d \xC2\xB7 %.39s \xC2\xB7 %.2f S \xC2\xB7 %.1f KHZ %s", t + 1, v.sample_zone_name[0], sec, float(v.smp_rate) / 1000.f,
                           v.smp_channels == 2 ? "STEREO" : "MONO");
         } else if (!takes_edits(v)) {
             std::snprintf(s, sizeof s, "T%d TAKES NO SAMPLES", t + 1);

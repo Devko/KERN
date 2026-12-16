@@ -39,6 +39,11 @@ public:
     static constexpr float kDeclickMs = 1.0f;    // a seam with no audio either side: the step decays
 
     void init(float sample_rate) override;
+    void kit_shapes(const XpadShape* shapes) { shapes_ = shapes; }
+    const float* kit_send() const { return send_live_ ? send_ : nullptr; }
+    void kit_swaps(const KitSwap* swaps) { kit_swaps_ = swaps; }
+    void kit_pads(const PadVoice* pads) { kit_pads_ = pads; }
+    void kit_trim(float linear) { kit_trim_ = linear; }
     void set_table(const SampleTable* table) { table_ = table; }
     void set_map(const SampleMap& map) { map_ = map; }   // the audio thread (a command)
     // The drum rack (docs/concept/55-drum-rack.md): every zone is a pad that answers the note equal to its
@@ -100,6 +105,9 @@ private:
         float jump[2] = {0.0f, 0.0f};    // seam 3: the step left to decay
         float prev[2] = {0.0f, 0.0f};    // seam 3: the last frame read
         bool edge_in = false, edge_out = false;   // fades where the region starts / ends inside the audio
+        bool keygroup = false;
+        float attack_step = 1.f, decay_coef = 0.f, sustain_level = 1.f, release_coef = 0.f;
+        float send = 0.f, filter = 0.f, lp_l = 0.f, lp_r = 0.f;
         float gain = 1.0f;
         Stage stage = idle;
         float env = 0.0f;
@@ -115,11 +123,21 @@ private:
     };
 
     uint32_t preview_first_ = 0, preview_end_ = 0;
-    bool setup(Voice& v, const Trig& t, int zone, float zone_gain);
+    bool setup(Voice& v, const Trig& t, int zone, float zone_gain, const SampleKitLayer* layer = nullptr, bool keys = false);
+    void trigger_kit(const Trig& t, const SampleKit& kit);
+    void make_room(const Trig& t, int voices);
     void note_off(Voice& v);
-    void render_voice(Voice& v, float* l, float* r, int frames, bool stereo);
+    void render_voice(Voice& v, float* l, float* r, int frames, bool stereo, int offset);
     int pick_slot(int avoid = -1);   // avoid: a slot just taken this trigger, never picked again
 
+    const XpadShape* shapes_ = nullptr;
+    float send_[KERN_BLOCK_FRAMES]{};
+    bool send_live_ = false;
+    int send_frames_ = 0;
+    uint32_t turns_[128]{}, random_ = 0xb94f3a55u;
+    const KitSwap* kit_swaps_ = nullptr;
+    const PadVoice* kit_pads_ = nullptr;
+    float kit_trim_ = 1.f;
     const SampleTable* table_ = nullptr;
     SampleMap map_{};   // no zones: silent
     float rate_ = 44100.0f;

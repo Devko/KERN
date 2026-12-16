@@ -244,6 +244,10 @@ void Engine::set_project(const Project& p) {
     psample_track_ = audition_wait_ = -1;
     if (rs_phase_) rs_destination_ = kTakeChanged;
     fx_listen_clear();
+    xp_cancel();
+    swap_note_ = -1;
+    kit_invalid_ = true;
+    for (auto& pads : pad_cache_) pads.kit = -1;
     stage_clear();
     mix_reference_clear();
     freeze_clear();
@@ -454,6 +458,10 @@ void Engine::command(const Command& c) {
         midi_learn_command(c);
         return;
     }
+    if (c.type == Cmd::Expansion && c.param == kXpKeep) { xp_command(c); return; }
+    if ((c.type == Cmd::PresetBrowse && c.a != 1) || c.type == Cmd::Panic || c.type == Cmd::SampleClear ||
+        c.type == Cmd::SampleAssign || c.type == Cmd::SampleAudition ||
+        (c.type == Cmd::SampleBrowse && c.a != 9 && c.a != 0)) xp_cancel();
     if (c.type == Cmd::FxListen) { fx_listen_command(c); return; }
     // Editing an isolated stage slot must not thaw a frozen instrument.
     if (c.type == Cmd::Stage && c.param != kStageLaunch && c.param != kStageRecall) {
@@ -861,6 +869,7 @@ void Engine::handle(const Command& c) {
         case Cmd::Save: case Cmd::Load: case Cmd::RecordArm: case Cmd::ClipStop: case Cmd::SceneRecall:
         case Cmd::SetRecordTo: break;   // a session setting, not saved
         case Cmd::Stage: stage_command(c); return;
+        case Cmd::Expansion: xp_command(c); return;
         case Cmd::MusicCreate: music_create(c); return;
         case Cmd::MixReference: mix_reference_command(c); return;
         case Cmd::TrackFreeze: freeze_command(c); return;
@@ -1497,6 +1506,7 @@ void Engine::handle(const Command& c) {
             break;
         // live play
         case Cmd::NoteOn:
+            if (edit_track && c.a >= 0 && c.a <= 127) last_pad_[t] = uint8_t(c.a);
             if (edit_track)   // the arp plays the held keys (and knows them when it is turned on)
                 arp_key(t, uint8_t(c.a < 0 ? 0 : (c.a > 127 ? 127 : c.a)), uint8_t(c.b < 1 ? 1 : (c.b > 127 ? 127 : c.b)), true);
             if (edit_track && !p.tracks[t].arp_on && nevents_ < kMaxEvents) {
@@ -1900,6 +1910,7 @@ int Engine::snapshot_stage(int stage, Project& s) {
     std::memcpy(s.xy_layouts, p.xy_layouts, sizeof s.xy_layouts);
     s.xy_layout_slot = p.xy_layout_slot;
     // The SAMPLER's sample names (15 SP5): 12 KiB, the zones are in the tracks above.
+    std::memcpy(s.xpads, p.xpads, sizeof s.xpads);
     std::memcpy(s.sample_path, p.sample_path, sizeof s.sample_path);
     std::memcpy(s.sample_slot, p.sample_slot, sizeof s.sample_slot);
     std::memcpy(s.sample_serial, p.sample_serial, sizeof s.sample_serial);
@@ -1912,7 +1923,7 @@ int Engine::snapshot_stage(int stage, Project& s) {
     std::memcpy(s.mastering, p.mastering, sizeof s.mastering);   // SN10 / SN11
     std::memcpy(s.sidechain, p.sidechain, sizeof s.sidechain);
     std::memcpy(s.choke_group, p.choke_group, sizeof s.choke_group);
-    return int(sizeof(Track)) * n + 4096 + int(sizeof s.sample_path) + int(sizeof s.section) + int(sizeof s.xy_layouts);
+    return int(sizeof(Track)) * n + 4096 + int(sizeof s.xpads) + int(sizeof s.sample_path) + int(sizeof s.section) + int(sizeof s.xy_layouts);
 }
 
 void Engine::poll_storage() {
@@ -2355,6 +2366,7 @@ void Engine::resolve_track(int t) {
     if (machine_has(m, kMachSampleMap)) {   // the track's zones, as bank slots (15 SP5): SAMPLER, LOOP
         SampleMap sm;
         project_sample_map(*live_, t, sm);
+        if (m == MachineId::Sampler) xp_map(t, sm);
         bank_->set_sample_map(m, t, sm);
     }
 
@@ -2662,6 +2674,7 @@ void Engine::render(float* out, int frames) {
     block_ticks_ = playing_ && st0 >= 0.0 ? st0 : -1.0;
     tempo_ramp_tick(frames);   // LV24: this block's tempo, before the clock's lines are placed
     freeze_block_start();
+    xp_bar(frames);
     sequence(frames);
     capture_block();   // motion lanes: recorded and played (LV34, capture.cpp)
     clock_block(st0, frames);   // MIDI clock out (midiclock.cpp)
@@ -2706,6 +2719,7 @@ void Engine::render(float* out, int frames) {
             r.chain_valid = true;
         }
     }
+    xp_tick();
     freeze_check_scope();
     dispatch_events();
     freeze_replay_duck(frames);
@@ -2836,7 +2850,9 @@ void Engine::render_track(int t, int lane) {
     }
     auto mix_track = [&](float* left, float* right) {
         if (t != freeze_thaw_track_) {
-            mixer_->process_track(t, left, right, tap_l, tap_r, false, o, ln.mix);
+            const auto* pad_send = r.machine == MachineId::Sampler && !(job_flags_[t] & kJobIdle)
+                ? bank_->track(t).sampler.kit_send() : nullptr;
+            mixer_->process_track(t, left, right, tap_l, tap_r, false, o, ln.mix, false, nullptr, pad_send, r.mix.level);
             return;
         }
         freeze_output(ln.c, ln.d, frames);

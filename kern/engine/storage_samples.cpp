@@ -14,6 +14,7 @@
 #include "factory_samples.hpp"
 #include "machine_bank.hpp"
 #include "storage.hpp"
+#include "expansion_index.hpp"
 
 namespace kern {
 
@@ -86,7 +87,21 @@ void push_result(Engine& e, const SampleResult& r) {
 
 bool Storage::sample_poll(Engine& e) {
     StorageRequest req;
-    if (!e.to_samples.pop(req)) return false;
+    SampleListData& L = *slist_;
+    auto& catalog = *expansion_index_;
+    const auto publish = [&] {
+        if (!++L.gen) L.gen = 1;
+        e.sample_list.write(L);
+    };
+    if (!e.to_samples.pop(req)) {
+        if (!catalog.scanning()) return false;
+        catalog.step();
+        if (!catalog.scanning() && L.filter) {
+            catalog.show(L,L.filter,L.page);
+            publish();
+        }
+        return true;
+    }
     char root[512];
     std::snprintf(root, sizeof root, "%s/Samples", dir_);
     if (factory_samples_) {   // the first request (the engine's first scan): KERN Factory/ before the list
@@ -95,8 +110,72 @@ bool Storage::sample_poll(Engine& e) {
         if (n > 0) std::fprintf(stderr, "kern-engine: wrote %d factory samples to %s/%s\n", n, root, kFactorySampleDir);
         if (n < 0) std::fprintf(stderr, "kern-engine: factory samples: could not write %s/%s\n", root, kFactorySampleDir);
     }
-    SampleListData& L = *slist_;
+    if (req.op == StorageOp::KitSave || req.op == StorageOp::KitLoad) {
+        auto& transfer = e.kit_transfer;
+        const bool save = req.op == StorageOp::KitSave;
+        SampleResult result{};
+        result.audition = save ? 7 : 8;
+        result.track = req.slot;
+        result.zone = -1;
+        result.ok = save ? kit_save(dir_, req.index, transfer.file) : kit_load(dir_, req.index, transfer.file);
+        if (save && result.ok) {
+            kit_names(dir_, L.slot_names);
+            publish();
+        } else if (result.ok) {
+            auto& store = e.machine_bank().samples();
+            auto fetch = [&](const char* path, int i) {
+                SampleLoad why = SampleLoad::Ok;
+                const int slot = store.acquire(root,path,why);
+                if (slot < 0) { result.err = uint8_t(why); return false; }
+                transfer.slots[i] = uint8_t(slot);
+                transfer.serials[i] = store.serial(slot);
+                return true;
+            };
+            result.ok = fetch(transfer.file.program,128);
+            for (int i=0; result.ok && i<128; ++i) {
+                const auto& h = transfer.file.hits[i];
+                if (h.active && h.lo) result.ok = fetch(h.path,i);
+            }
+            if (result.ok) {
+                result.n = 1;
+                auto& z = result.z[0];
+                std::memcpy(z.path,transfer.file.program,sizeof z.path);
+                z.slot = transfer.slots[128];
+                z.serial = transfer.serials[128];
+                z.root = 60;
+                z.vel_lo = 1;
+                z.vel_hi = z.key_hi = 127;
+            }
+        }
+        push_result(e,result);
+        return true;
+    }
     if (req.op == StorageOp::SampleScan) {
+        if ((req.flag >= 4 && req.flag <= 12) || (!req.flag && L.filter)) {
+            int filter = L.filter ? L.filter : 4;
+            int page = L.page;
+            if (req.flag >= 4 && req.flag <= 8) { filter = req.flag; page = req.index; }
+            if (req.flag == 9) {
+                if (!L.filter || req.gen != L.gen || req.index < 0 || req.index >= L.count) return true;
+                if (!catalog.toggle(L.e[req.index].name))
+                    std::fprintf(stderr, "kern-engine: expansion favorites full or write failed\n");
+            }
+            if (req.flag == 11) { catalog.edit(req.index); page = 0; }
+            if (req.flag == 12) { catalog.choose(req.index); page = 0; }
+            if (req.flag == 10 || !catalog.started()) {
+                if (!catalog.started()) catalog.load_favorites(dir_);
+                kit_names(dir_, L.slot_names);
+                catalog.begin(root);
+                page = 0;
+            }
+            catalog.show(L, filter, page);
+            publish();
+            return true;
+        }
+        L.scanning = L.filter = 0;
+        L.page = L.total = L.unsupported = L.overlong = 0;
+        L.query[0] = L.pack[0] = 0;
+        L.pack_index = L.pack_count = 0;
         char rel[kSamplePathLen];
         std::snprintf(rel, sizeof rel, "%s", L.dir);
         if (req.flag == 1 && req.gen == L.gen && req.index >= 0 && req.index < L.count &&
@@ -113,9 +192,7 @@ bool Storage::sample_poll(Engine& e) {
             L.count = 0;
             L.dir[0] = 0;
         }
-        L.gen++;
-        if (L.gen == 0) L.gen = 1;
-        e.sample_list.write(L);
+        publish();
         return true;
     }
     if (req.op == StorageOp::SampleAudition) {
@@ -125,10 +202,11 @@ bool Storage::sample_poll(Engine& e) {
             return true;
         }
         SampleResult* res = new SampleResult();
-        res->audition = 1;
+        const bool preview = req.flag == 2;
+        res->audition = preview ? 6 : 1;
         res->track = req.slot;
         SampleLoad why = SampleLoad::Ok;
-        if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & kSampleEntryDir)) {
+        if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & (kSampleEntryDir | (preview ? 0 : kSampleEntryKit)))) {
             res->err = 255;
         } else {
             const SampleEntry& en = L.e[req.index];
@@ -137,6 +215,7 @@ bool Storage::sample_poll(Engine& e) {
             join(path, L.dir, en.name);
             const int s = st.audition(root, path, why);
             if (s >= 0) {
+                if (preview) std::snprintf(res->z[0].path, sizeof res->z[0].path, "%s", path);
                 res->z[0].slot = uint8_t(s);
                 res->z[0].serial = st.serial(s);
                 res->n = 1;
@@ -208,6 +287,7 @@ bool Storage::sample_poll(Engine& e) {
     const bool dir = (en.flags & kSampleEntryDir) != 0;
     if (dir) res->zone = -1;
     assign_into(e, root, path, dir, *res, why);
+    if (!dir && res->n) catalog.remember(path,en.flags);
     res->ok = res->n > 0 ? 1 : 0;
     res->err = uint8_t(why);
     push_result(e, *res);
@@ -224,7 +304,7 @@ void Storage::sample_file(Engine& e, const char* root, const StorageRequest& req
     SampleResult* res = new SampleResult();
     res->audition = ren ? 5 : 4;
     res->zone = -1;
-    if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & kSampleEntryDir)) {
+    if (req.gen != L.gen || req.index < 0 || req.index >= L.count || (L.e[req.index].flags & (kSampleEntryDir | kSampleEntryReadOnly))) {
         res->err = 255;
         push_result(e, *res);
         delete res;

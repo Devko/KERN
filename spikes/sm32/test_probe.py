@@ -39,6 +39,19 @@ class Probe(unittest.TestCase):
         self.assertIn(b'SM32 plain schema', result.stdout)
         self.assertEqual(result.returncode, 0)
 
+    def test_runtime_volume(self):
+        usb = self.root / 'Samples/USB'
+        pack = usb / 'secret volume/Expansions'
+        pack.mkdir(parents=True)
+        (usb / 'alias').symlink_to(pack.parent)
+        (usb / 'other').mkdir()
+        (usb / 'other/Expansions').symlink_to(pack)
+        script = PROBE.read_text().replace('/run/kern/card/KERN-DATA', str(self.root))
+        script = script.replace('/media/* /mnt/* /data', '/nonexistent-sm32')
+        r = subprocess.run(['sh', '-s', '--', 'discover'], input=script, text=True,
+                           capture_output=True, timeout=5, check=True)
+        self.assertEqual(r.stdout, 'candidate KERN-DATA/Samples/USB/<volume>/Expansions\n')
+
     def test_inventory(self):
         (self.root / 'PRIVATE.WAV').touch()
         (self.root / 'PRIVATE.xpj').touch()
@@ -60,8 +73,29 @@ class Probe(unittest.TestCase):
         self.assertIn('/Volume decimal', out)
         self.assertIn('/Pan decimal', out)
 
+    def test_drum_fields(self):
+        self.prog.write_text("""<MPCVObject><Program type="Drum">
+<Instruments><Instrument number="3"><Layers><Layer number="2">
+<TuneCoarse>-3</TuneCoarse><TuneFine>7</TuneFine>
+<VelStart>42</VelStart><VelEnd>90</VelEnd>
+<SampleName>PRIVATE</SampleName><SampleFile/>
+</Layer></Layers></Instrument></Instruments></Program></MPCVObject>""")
+        out = self.probe('plain', self.prog)
+        path = '/MPCVObject/Program/Instruments/Instrument/Layers/Layer/'
+        for field in ('TuneCoarse integer', 'TuneFine integer', 'VelStart integer',
+                      'VelEnd integer', 'SampleName text', 'SampleFile empty'):
+            self.assertIn(path + field + ' 1', out)
+
+    def test_large_program(self):
+        # Plenty of tiny fields can fit inside the byte cap.
+        self.prog.write_text('\ufeff<Music><Version><File_Version>1.5</File_Version></Version>'
+                             + '<PadNote><Note>1</Note></PadNote>' * 13000 + '</Music>')
+        out = self.probe('plain', self.prog)
+        self.assertIn('File_Version decimal 1', out)
+        self.assertIn('PadNote/Note integer 13000', out)
+
     def test_invalid(self):
-        for text in ('', 'bad', '<!DOCTYPE private><Program/>', '<Program><Layer></Program>',
+        for text in ('', 'bad', '<Program><Signature/></Program>', '<!DOCTYPE private><Program/>', '<Program><Layer></Program>',
                      '<Program><SampleFile>private', '<Program>' + 'x'*1100000 + '</Program>'):
             self.prog.write_text(text)
             self.assertEqual('SM32 not supported', self.probe('plain', self.prog).strip())

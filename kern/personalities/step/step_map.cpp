@@ -83,6 +83,14 @@ int StepMap::note_for_key(int row_from_bottom, int col) const {
 // own note (EngineView.pad_note, as DRUMS does; TUNE moves it); PROGRESSION plays a chord where the
 // track's machine plays chords, else the chord's root; TONNETZ a note a pad.
 int StepMap::pad_notes(int rfb, int col, int* out) const {
+    if (xpm_kind() == 1) {
+        out[0] = view_.xpm_notes[xpm_pad(rfb, col)];
+        return out[0] < 128 ? 1 : 0;
+    }
+    if (xpm_kind() == 2 && key_layout() == kLayKeys) {
+        out[0] = 12 * (octave_ + 1) + root_ + rfb * 5 + col;
+        return out[0] < 128 ? 1 : 0;
+    }
     if (rack_track(key_track())) {   // the drum rack (55): a pad a sound, the block repeated over the grid
         out[0] = kRackFirstNote + level_index(rfb, col);
         return 1;
@@ -241,7 +249,7 @@ int StepMap::collect_mods(Mod* out) const {
     if (arp_held_) out[n++] = Mod::HoldArp;
     if (held_pattern_ >= 0) out[n++] = Mod::HoldPattern;
     if (held_slot_ >= 0) out[n++] = Mod::HoldSlot;   // SQ7
-    if (peek_ == Mode::Note && note_layout_ == 1) out[n++] = Mod::DrumLayout;   // LV31
+    if (peek_ == Mode::Note && key_layout() == 1) out[n++] = Mod::DrumLayout;   // LV31
     if (held_steps_) out[n++] = Mod::HoldStep;
     if (held_track_ >= 0) out[n++] = Mod::HoldTrack;
     if (repeat_n_ > 0) out[n++] = Mod::HoldRepeat;
@@ -256,7 +264,10 @@ int StepMap::collect_mods(Mod* out) const {
 // ---------------------------------------------------------------- engine view
 
 void StepMap::on_view(const EngineView& v, uint64_t now) {
+    if (v.selected_track != view_.selected_track || v.xpm_kind != view_.xpm_kind || v.xpm_preview != view_.xpm_preview)
+        xpm_page_ = 0;
     view_ = v;
+    if (xpm_page_ && !xpm_upper()) xpm_page_ = 0;
     if (stage_history_) earlier_cursor_ = std::min<int>(earlier_cursor_, std::max(0, int(v.project_stage.count) - 1));
     if (settings_shown()) settings_on_view(now);   // SETTINGS asks for the readings (23)
     if (v.version >= 32) {   // 20: a new MUTATE / GEN draw flashes its pad
@@ -481,7 +492,12 @@ void StepMap::on_event(const ControlEvent& e, uint64_t now) {
     Mod mods[int(Mod::kCount)];
     const int nm = collect_mods(mods);
     const Binding* b = lookup(c, trig, peek_, mods, nm);
-    if (b) dispatch(*b, e, now);
+    if (b && trig == Trig::Press && is_pad(c) && xpm_preview() &&
+        (b->act == Act::BrowsePad || b->mod == Mod::None)) {
+        Binding play = *b;
+        play.act = Act::KeyPad;
+        dispatch(play, e, now);
+    } else if (b) dispatch(*b, e, now);
 }
 
 void StepMap::mode_press(Control c, Mode m, uint64_t now) {
@@ -1118,7 +1134,11 @@ void StepMap::dispatch(const Binding& b, const ControlEvent& e, uint64_t now) {
             if (c == Control::Right) bank_to(jump ? (track_bank_ == last ? last + 1 : last) : track_bank_ + 1, jump);
             // UP / DOWN: the keys' octave (SHIFT: root), only where keys are on the pads. In MIXER,
             // MASTER, XYFX and MENU they would move the octave unseen.
-            const bool keys = peek_ == Mode::StepSeq || (peek_ == Mode::Note && note_layout_ != 1);
+            const bool keys = peek_ == Mode::StepSeq || (peek_ == Mode::Note && key_layout() != 1) || xpm_preview();
+            if (keys && !jump && xpm_kind() == 1 && (c == Control::Up || c == Control::Down)) {
+                xpm_page_ = c == Control::Up && xpm_upper() ? 1 : 0;
+                break;
+            }
             if ((c == Control::Up || c == Control::Down) && keys) {
                 const int d = c == Control::Up ? 1 : -1;
                 if (jump) { root_ = (root_ + 12 + d) % 12; key_set(); }   // SHIFT + up/down: root (the project's key)
@@ -1878,7 +1898,7 @@ void StepMap::press_pad(const Binding& b, int n, int vel, uint64_t now) {
         break;
     }
     case Act::RecErase:
-        if (peek_ == Mode::Note && note_layout_ == 1) {   // the drum layout (LV31): the column's track
+        if (peek_ == Mode::Note && key_layout() == 1) {   // the drum layout (LV31): the column's track
             const int t = track_bank_ * 8 + col;
             if (t >= ntracks) { p.act = Act::None; break; }
             if (!recording_) { p.act = Act::DrumPad; drum_hit(); break; }   // not recording: it plays

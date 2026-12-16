@@ -169,7 +169,24 @@ public:
     }
     bool chords_layout() const { return peek_ == Mode::Note && note_layout_ == 2; }
     // The layout the key pads have now: NOTE's choice in NOTE, KEYS elsewhere (STEP SEQ's keys).
-    int key_layout() const { return peek_ == Mode::Note ? note_layout_ : 0; }
+    // Only the selected track publishes its program. Never send that pad map to
+    // a different pinned recording target, even during a browser audition.
+    int xpm_kind() const {
+        return have_view_ && selected_ >= 0 && selected_ < kMaxTracks && view_.selected_track == selected_ && key_track() == selected_ &&
+               view_.tracks[selected_].machine == uint8_t(MachineId::Sampler) ? view_.xpm_kind : 0;
+    }
+    bool xpm_preview() const { return xpm_kind() && (view_.xpm_preview || (browse_ && view_.xp_filter)); }
+    int key_layout() const {
+        return peek_ == Mode::Note && xpm_kind() != 1 && !xpm_preview() ? note_layout_ : 0;
+    }
+    bool xpm_upper() const {
+        for (int i = 64; i < 128; ++i) if (view_.xpm_notes[i] < 128) return true;
+        return false;
+    }
+    int xpm_page_ = 0;
+    int xpm_pad(int rfb, int col) const {
+        return xpm_page_ * 64 + (rfb / 4 * 2 + col / 4) * 16 + (rfb % 4) * 4 + col % 4;
+    }
     // LV39 / LV40: the notes the key pad (row from bottom, column) plays: out[0] is the pad's own note
     // (a progression's chord root), then the rest of its chord; returns the count (1 for most layouts).
     int pad_notes(int row_from_bottom, int col, int* out) const;

@@ -318,6 +318,8 @@ inline bool has_samples_view(const EngineView& ev) { return ev.version >= 25; }
 inline int sample_count(const EngineView& ev) { return has_samples_view(ev) ? std::min<int>(ev.sample_count, kSampleListMax) : 0; }
 inline bool sample_valid(const EngineView& ev, int i) { return i >= 0 && i < sample_count(ev); }
 inline bool is_dir(const EngineView& ev, int i) { return sample_valid(ev, i) && (ev.sample[i].flags & kSampleEntryDir); }
+inline bool is_kit(const EngineView& ev, int i) { return sample_valid(ev, i) && (ev.sample[i].flags & kSampleEntryKit); }
+inline bool read_only(const EngineView& ev, int i) { return sample_valid(ev, i) && (ev.sample[i].flags & kSampleEntryReadOnly); }
 inline bool list_read(const EngineView& ev) { return has_samples_view(ev) && ev.sample_gen != 0; }
 inline bool at_top(const EngineView& ev) { return ev.sample_dir[0] == 0; }
 // Folders in the list (they come first).
@@ -454,7 +456,7 @@ inline Command audition_cmd(const EngineView& ev, int a, int entry = 0) {
 // What a tap on entry i sends: a = 1 (play it, from the start) or a = 0 (it is the one heard or
 // loading: stop). False: nothing (a folder, not an entry, an engine without the audition).
 inline bool tap_audition(const EngineView& ev, int i, Command& out) {
-    if (!has_audition_view(ev) || !sample_valid(ev, i) || is_dir(ev, i)) return false;
+    if (!has_audition_view(ev) || !sample_valid(ev, i) || is_dir(ev, i) || is_kit(ev, i)) return false;
     out = audition_cmd(ev, audition_of(ev, i) != Aud::Off ? 0 : 1, i);
     return true;
 }
@@ -491,6 +493,8 @@ struct SCtx {
 };
 inline bool s_enabled(const EngineView& ev, int track, const SCtx& c, SAct a) {
     if (!has_samples_view(ev) || !c.sampler || ev.sample_busy) return false;
+    if (a != SAct::Clear && is_kit(ev, c.entry))
+        return a == SAct::Track && track >= 0 && track < kMaxTracks && ev.tracks[track].machine == uint8_t(MachineId::Sampler);
     switch (a) {
     case SAct::Track: return sample_valid(ev, c.entry) && !(c.one && is_dir(ev, c.entry));
     case SAct::Zone: return !c.one && sample_valid(ev, c.entry) && !is_dir(ev, c.entry) && zone_target_ok(ev, track, c.zone);
@@ -504,6 +508,7 @@ inline const char* s_why_not(const EngineView& ev, int track, const SCtx& c, SAc
     if (!c.sampler) return "NOT A SAMPLER TRACK";
     if (ev.sample_busy) return "LOADING SAMPLES";
     if (a == SAct::Clear) return "NO ZONES";
+    if (is_kit(ev, c.entry)) return "KIT NEEDS SAMPLER TRACK";
     if (c.one && a == SAct::Zone) return "ONE FILE: ASSIGN TO TRACK";
     if (!sample_valid(ev, c.entry)) return "PICK A FILE";
     if (c.one && is_dir(ev, c.entry)) return "A FOLDER: PLAYS ONE FILE";

@@ -1,6 +1,7 @@
 // KERN: SAMPLER (machines/sampler.hpp).
 #include "sampler.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace kern::mach {
@@ -80,17 +81,23 @@ const char* Sampler::param_name(int index) const {
     return index >= 0 && index < 12 ? kNames[index] : "";
 }
 
-bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
+bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain, const SampleKitLayer* layer, bool keys) {
     if (table_ == nullptr || map_.nzones == 0 || z < 0 || z >= map_.nzones) return false;
     const SampleZone& zone = map_.zones[z];
-    const SampleData* s = table_->get(zone.slot);
-    if (s == nullptr || s->data == nullptr || s->frames < 2) return false;
-    if (zone.serial != 0 && s->serial != zone.serial) return false;   // the slot was reloaded since
+    // A kit's serial belongs to the parent slot, checked once at trigger time.
+    const SampleData* s = layer ? layer->sample : table_->get(zone.slot);
+    if (!s || s->kit || !s->data || s->frames < 2) return false;
+    if (!layer && zone.serial != 0 && s->serial != zone.serial) return false;
     uint32_t rs = 0, re = s->frames;
     float semis = 0.0f;
     float start = start_;
     SamplerPlay play = play_;
-    if (rack_) {   // a pad plays its own sample at its own pitch
+    const PadVoice* edit = layer && !keys && kit_pads_ && t.note < 128 ? &kit_pads_[t.note] : nullptr;
+    if (layer) {
+        semis = layer->semis;
+        if (edit) semis += float(edit->tune) + .01f * float(edit->fine);
+        play = keys ? (s->has_loop ? SamplerPlay::loop : SamplerPlay::gate) : SamplerPlay::one_shot;
+    } else if (rack_) {   // a pad plays its own sample at its own pitch
         semis = float(zone.pad.tune) + float(zone.pad.fine) * 0.01f;
         start = float(zone.pad.start) * (1.0f / 127.0f);
         play = (zone.pad.flags & kPadReverse) ? SamplerPlay::reverse : (zone.pad.flags & kPadGate) ? SamplerPlay::gate : SamplerPlay::one_shot;
@@ -100,6 +107,8 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
         const int root = zone.root == kZoneFileRoot ? (s->root >= 0 ? s->root : 60) : int(zone.root);
         semis = float(int(t.note) - root);
     }
+    const auto* shape = layer && shapes_ && t.note < 128 ? &shapes_[keys ? 128 : t.note] : nullptr;
+    if (shape && shape->start) start = unit(shape->start);
     uint32_t st = rs + uint32_t(start * float(re - rs));
     if (preview_end_ && preview_end_ <= re && preview_first_ < preview_end_) {
         st = preview_first_;
@@ -118,11 +127,21 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
     v.dir = play == SamplerPlay::reverse ? -1 : 1;
     v.start = st;
     v.end = en;
-    v.loop = play == SamplerPlay::loop;
+    uint32_t loop_a = 0, loop_b = 0;
+    if (shape && shape->loop_end > shape->loop_start) {
+        loop_a = std::max(st, uint32_t(uint64_t(s->frames) * shape->loop_start / 127));
+        loop_b = std::min(en, uint32_t(uint64_t(s->frames) * shape->loop_end / 127));
+    }
+    const bool custom_loop = loop_b > loop_a + 1;
+    v.loop = custom_loop || play == SamplerPlay::loop;
     if (v.loop) {
-        const bool file_loop = mode_ != SamplerMode::slice && s->has_loop && s->loop_start >= st && s->loop_end < en;
+        const bool file_loop = (keys || mode_ != SamplerMode::slice) && s->has_loop && s->loop_start >= st && s->loop_end < en;
         v.lstart = file_loop ? s->loop_start : st;
         v.lend = file_loop ? s->loop_end + 1 : en;
+        if (custom_loop) {
+            v.lstart = loop_a;
+            v.lend = loop_b;
+        }
         // The seam (review AU-10): kSeamMs of crossfade, at most half the loop; audio past the
         // loop end first, else audio before the loop start, else a decaying step.
         const double len = double(v.lend) - double(v.lstart);
@@ -135,7 +154,7 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
             else v.seam = 3;
         }
     }
-    v.gated = play == SamplerPlay::gate || play == SamplerPlay::loop;
+    v.gated = play == SamplerPlay::gate || v.loop || (shape && shape->release);
     v.loop_once = v.loop && t.gate_frames == 0 && !t.held;
     v.gate = t.gate_frames == 0 ? -1 : int(t.gate_frames > uint32_t(kGateMax) ? kGateMax : t.gate_frames);
     v.edge_in = v.dir > 0 ? st > 0 : en < s->frames;
@@ -144,6 +163,63 @@ bool Sampler::setup(Voice& v, const Trig& t, int z, float zone_gain) {
     const float vel = float(t.velocity) * (1.0f / 127.0f);
     v.gain = (1.0f - vel_amt_ + vel_amt_ * vel * vel) * (t.accent ? 1.25f : 1.0f) * zone_gain;
     v.in = v.edge_in ? 0.0f : 1.0f;
+    v.gain *= kit_trim_;
+    if (layer) {
+        float pan = layer->pan;
+        v.choke_group = layer->choke;
+        if (edit) {
+            v.gain *= std::exp2(float(edit->level) / 6.0206f);
+            pan = std::clamp(pan + float(edit->pan) / 63.f, -1.f, 1.f);
+            if (edit->flags & kPadChokeMask) v.choke_group = edit->flags & kPadChokeMask;
+            if (edit->decay) {
+                v.pdec = true;
+                v.pad_coef = coef_for_ms(10.f * std::exp2(8.f * unit(edit->decay)), rate_);
+            }
+        }
+        if (pan != 0.f) width_gains(pan, v.pgl, v.pgr);
+        if (keys) {
+            // Imported normalized ADSR positions use the existing SAMPLER time curves.
+            v.keygroup = true;
+            const auto& env = layer->env;
+            const float frames = .0005f * rate_ * std::exp2(12.f * env.attack);
+            v.attack_step = env.attack <= 0.f || frames < 1.f ? 1.f : 1.f / frames;
+            v.decay_coef = coef_for_ms(5.f * std::exp2(10.f * env.decay), rate_);
+            v.sustain_level = env.sustain;
+            v.release_coef = coef_for_ms(5.f * std::exp2(10.f * env.release), rate_);
+        }
+        if (shape) {
+            v.send = unit(shape->send);
+            if (shape->filter) {
+                const float cutoff = 18000.f * std::exp2(-7.f * unit(shape->filter));
+                v.filter = 1.f - std::exp(-6.2831853f * cutoff / rate_);
+            }
+            if (!keys && (shape->attack || shape->release)) {
+                v.keygroup = true; // use voice-local ADSR
+                v.attack_step = atk_step_;
+                v.decay_coef = dec_coef_;
+                v.sustain_level = sus_;
+                v.release_coef = rel_coef_;
+            }
+            if (shape->attack)
+                v.attack_step = std::min(1.f, 1.f / (.0005f * rate_ * std::exp2(12.f * unit(shape->attack))));
+            if (shape->release)
+                v.release_coef = coef_for_ms(5.f * std::exp2(10.f * unit(shape->release)), rate_);
+            if (keys) {
+                v.gain *= 1.f - unit(shape->expression) * (1.f - vel);
+                if (shape->articulation == 1) { // short
+                    const int cap = int(.09f * rate_);
+                    if (v.gate < 0 || v.gate > cap) v.gate = cap;
+                    v.release_coef = coef_for_ms(30.f, rate_);
+                } else if (shape->articulation == 2) { // sustain
+                    v.sustain_level = 1.f;
+                    v.release_coef = std::max(v.release_coef, coef_for_ms(420.f, rate_));
+                } else if (shape->articulation == 3) { // soft
+                    v.attack_step = std::min(v.attack_step, 1.f / (.025f * rate_));
+                    v.gain *= .7f;
+                }
+            }
+        }
+    }
     if (rack_) {
         v.gain *= std::exp2(float(zone.pad.level) * (1.0f / 6.0206f));   // dB
         if (zone.pad.pan != 0) {   // constant power, 1 and 1 in the middle
@@ -186,7 +262,68 @@ void Sampler::audition_region(const Trig& t, uint32_t first, uint32_t end) {
     preview_first_ = preview_end_ = 0;
 }
 
+// The bank owns all children of a kit until the last voice releases the
+// parent slot. The audio thread only visits this note's four possible layers.
+void Sampler::trigger_kit(const Trig& t, const SampleKit& kit) {
+    if (t.note >= 128) return;
+    const auto& pad = kit.notes[t.note];
+    Voice hits[4];
+    int n = 0;
+    const KitSwap* swap = kit_swaps_ && !kit.keygroup ? &kit_swaps_[t.note] : nullptr;
+    if (swap && swap->serial && t.velocity >= swap->lo && t.velocity <= swap->hi) {
+        const auto* replacement = table_->get(swap->slot);
+        if (replacement && replacement->serial == swap->serial && !replacement->kit) {
+            SampleKitLayer layer{replacement, 1, 127, 0.f, 1.f, 0.f};
+            if (pad.count) layer.choke = pad.layers[0].choke;
+            if (setup(hits[0], t, 0, 1.f, &layer)) hits[n++].slot = swap->slot;
+        }
+    }
+    const bool replaced = n != 0;
+    for (int i = 0; !replaced && i < pad.count && i < 4; ++i) {
+        const auto& layer = pad.layers[i];
+        if (t.velocity < layer.lo || t.velocity > layer.hi || layer.gain <= 0.f) continue;
+        if (setup(hits[n], t, 0, layer.gain, &layer, kit.keygroup)) ++n;
+    }
+    if (!n) return;
+    const int mode = shapes_ ? shapes_[kit.keygroup ? 128 : t.note].mode : 0;
+    if (n > 1 && (mode == 1 || mode == 2)) {
+        uint32_t pick = 0;
+        if (mode == 1) pick = turns_[t.note]++;
+        else {
+            random_ ^= random_ << 13;
+            random_ ^= random_ >> 17;
+            random_ ^= random_ << 5;
+            pick = random_;
+        }
+        hits[0] = hits[pick % unsigned(n)];
+        n = 1;
+    }
+    if (hits[0].choke_group) {
+        for (auto& v : v_) {
+            if (!v.busy() || v.note == int(t.note) || v.choke_group != hits[0].choke_group) continue;
+            if (v.pending) v = Voice{};
+            else v.choking = true;
+        }
+    }
+    make_room(t, n);
+    for (int i = 0; i < n; ++i) {
+        Voice& v = v_[pick_slot()];
+        v = hits[i];
+        v.pending = true;
+        v.wait = int(t.frame > uint32_t(kWaitMax) ? uint32_t(kWaitMax) : t.frame);
+    }
+    active_ = true;
+}
+
 void Sampler::trigger(const Trig& t) {
+    if (!rack_ && map_.nzones == 1 && table_) {
+        const SampleZone& zone = map_.zones[0];
+        const SampleData* parent = table_->get(zone.slot);
+        if (parent && parent->kit) {
+            if (!zone.serial || zone.serial == parent->serial) trigger_kit(t, *parent->kit);
+            return;
+        }
+    }
     Voice nv, nv2;
     bool second = false;
     if (rack_) {   // the pad whose note it is
@@ -207,18 +344,7 @@ void Sampler::trigger(const Trig& t) {
     } else if (!setup(nv, t, 0, 1.0f)) {
         return;
     }
-    // The same note again: the old one is cut (2 ms), as a drum machine retriggers.
-    for (Voice& v : v_) {
-        if (v.note != int(t.note) || v.choking || !v.busy()) continue;
-        if (v.pending) v = Voice{};   // never started
-        else v.choking = true;
-    }
-    if (budget_voices() >= kVoices) {
-        float level = 0.0f;
-        const int q = quietest_voice(level);
-        if (q >= 0) v_[q].choking = true;
-        else for (Voice& v : v_) if (v.pending) { v = Voice{}; break; }
-    }
+    make_room(t, 1);
     const int i = pick_slot();
     v_[i] = nv;
     v_[i].pending = true;
@@ -230,6 +356,22 @@ void Sampler::trigger(const Trig& t) {
         v_[j].wait = v_[i].wait;
     }
     active_ = true;
+}
+
+void Sampler::make_room(const Trig& t, int voices) {
+    // Retrigger the whole pad once, so simultaneous layers do not choke one another.
+    for (Voice& v : v_) {
+        if (v.note != int(t.note) || v.choking || !v.busy()) continue;
+        if (v.pending) v = Voice{};
+        else v.choking = true;
+    }
+    const int excess = budget_voices() + voices - kVoices;
+    for (int i = 0; i < excess; ++i) {
+        float level = 0.0f;
+        const int q = quietest_voice(level);
+        if (q >= 0) v_[q].choking = true;
+        else for (Voice& v : v_) if (v.pending) { v = Voice{}; break; }
+    }
 }
 
 void Sampler::note_off(Voice& v) {
@@ -258,13 +400,17 @@ void Sampler::kill_all() {
     active_ = false;
 }
 
-void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo) {
+void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo, int offset) {
     const SampleData& s = *v.s;
     const float* d = s.data;
     const int ch = s.channels;
     const int64_t last = int64_t(s.frames) - 1;
     const double step = v.ratio * double(std::exp2(tune_ * (1.0f / 12.0f)) * pitch_mod_ratio());
     const float fade_frames = 1.0f / fade_step_;
+    const float atk = v.keygroup ? v.attack_step : atk_step_;
+    const float dec = v.keygroup ? v.decay_coef : dec_coef_;
+    const float sus = v.keygroup ? v.sustain_level : sus_;
+    const float rel = v.keygroup ? v.release_coef : rel_coef_;
     const double loop_len = double(v.lend) - double(v.lstart);
     for (int i = 0; i < frames; i++) {
         if (v.gate >= 0) {
@@ -277,21 +423,21 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
         }
         switch (v.stage) {
             case attack:
-                v.env += atk_step_;
+                v.env += atk;
                 if (v.env >= 1.0f) {
                     v.env = 1.0f;
                     v.stage = decay;
                 }
                 break;
             case decay:
-                v.env = sus_ + (v.env - sus_) * dec_coef_;
-                if (v.env - sus_ < kEnvFloor) {
-                    v.env = sus_;
+                v.env = sus + (v.env - sus) * dec;
+                if (v.env - sus < kEnvFloor) {
+                    v.env = sus;
                     v.stage = sustain;
                 }
                 break;
-            case sustain: v.env = sus_; break;
-            case release_: v.env *= rel_coef_; break;
+            case sustain: v.env = sus; break;
+            case release_: v.env *= rel; break;
             case idle: break;
         }
         if (v.env < kEnvFloor && v.stage != attack) {
@@ -350,6 +496,21 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
                 v.prev[1] = b;
             }
         }
+        if (v.filter > 0.f) {
+            v.lp_l += v.filter * (a - v.lp_l);
+            a = v.lp_l;
+            if (ch == 2) {
+                v.lp_r += v.filter * (b - v.lp_r);
+                b = v.lp_r;
+            }
+        }
+        if (v.send > 0.f && send_frames_) {
+            if (!send_live_) {
+                std::fill_n(send_, send_frames_, 0.f);
+                send_live_ = true;
+            }
+            send_[i + offset] += .5f * e * v.send * (a * v.pgl + (ch == 2 ? b : a) * v.pgr);
+        }
         if (ch == 2) {
             if (stereo) {
                 l[i] += e * a * v.pgl;
@@ -389,6 +550,8 @@ void Sampler::render_voice(Voice& v, float* l, float* r, int frames, bool stereo
 }
 
 void Sampler::render_add(float* out, int frames) {
+    send_live_ = false;
+    send_frames_ = frames <= int(KERN_BLOCK_FRAMES) ? frames : 0;
     if (!active_) return;
     bool busy = false;
     for (Voice& v : v_) {
@@ -405,13 +568,15 @@ void Sampler::render_add(float* out, int frames) {
             v.wait = 0;
             v.stage = attack;
         }
-        render_voice(v, out + off, nullptr, frames - off, false);
+        render_voice(v, out + off, nullptr, frames - off, false, off);
         busy = busy || v.busy();
     }
     active_ = busy;
 }
 
 void Sampler::render_add_stereo(float* left, float* right, int frames) {
+    send_live_ = false;
+    send_frames_ = frames <= int(KERN_BLOCK_FRAMES) ? frames : 0;
     if (!active_) return;
     bool busy = false;
     for (Voice& v : v_) {
@@ -428,7 +593,7 @@ void Sampler::render_add_stereo(float* left, float* right, int frames) {
             v.wait = 0;
             v.stage = attack;
         }
-        render_voice(v, left + off, right + off, frames - off, true);
+        render_voice(v, left + off, right + off, frames - off, true, off);
         busy = busy || v.busy();
     }
     active_ = busy;

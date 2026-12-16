@@ -8,6 +8,17 @@ KERN is in beta. Every build the update server offers on the DEV line has a sect
 `v0.03` is what CARD > BUILD shows; the build id next to it can stay the same between versions. Downloads and
 signatures are on <https://kern.einblick.dev/>, not in the GitHub releases.
 
+## v0.09
+2026-12-16, DEV. Shared view 81 and layout 86, so the UI and the engine ship together. Only the read-only file listing of the expansion work has run on a Force; browsing, playing and editing have not.
+- Expansions, read-only: on a SAMPLER track, SHIFT + LOAD > EXPANSIONS browses the drum, keygroup and WAV sounds of plain expansion
+  files you already own. KERN reads them in place, copies nothing, and skips locked or encrypted programs (it counts what it skips).
+- Play and audition: pads or the stopped groove, a house, breaks or hip-hop pattern, or project-key chords, bass and melody for
+  keygroups. Preview is immediate, and ASSIGN NEXT BAR switches on the bar (Cancel puts the original sound map back).
+- Drum edits: four coloured pad quadrants, tuning, level, pan, decay and choke, a replacement hit above a velocity threshold, and filter,
+  attack, release, START and LOOP positions, a pre-insert SEND B and layer choice. Save and reopen.
+- Search by file name, pick a pack, and keep up to 128 favourites across restarts. 32 custom kit slots (`KERN-DATA/Kits/01.kit` to
+  `32.kit`) hold a program's paths and your edits; no expansion audio or XML is ever stored or shipped.
+
 ## v0.08
 2026-12-16, DEV. The UI, the surface and the engine move together: shared view 78 and layout 83, so update all of it at once (an update replaces the whole card folder anyway).
 - STEP > QUANT > CREATE: groove transfer, protected variations, take comparison, harmony-based bass and a 16-bar section arc.

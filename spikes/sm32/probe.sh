@@ -17,9 +17,11 @@ safe_path() {
 # Name matches only. No recursive search through application or system files.
 discover() {
     found=0
-    for base in /media/* /mnt/* /data; do
+    usb='/run/kern/card/KERN-DATA/Samples/USB'
+    for base in /media/* /mnt/* /data "$usb"/*; do
         safe_path "$base" && [ -d "$base" ] || continue
         case "$base" in
+            "$usb"/*) where='KERN-DATA/Samples/USB/<volume>' ;;
             /media/*) where='/media/<volume>' ;;
             /mnt/*) where='/mnt/<volume>' ;;
             *) where='/data' ;;
@@ -74,24 +76,26 @@ function shape(x) {
 function report(path, kind, key) {
     key=path " " kind
     if (!(key in counts)) {
-        if (total >= 180) reject()
+        if (total >= 350) reject()
         names[++total]=key
     }
     counts[key]++
 }
 BEGIN {
-    n=split("mpcversion fileversion version program programs type name instrument instruments instrumentnumber pad pads padnumber padnote padnotemap note midinote midi_note notenumber keygroup keygroups keytrack layer layers number index id sample samples samplefile samplefilename samplename samplepath filename filepath file path rootnote tune tuning coarsetune finetune semitone semitones cents pitch level gain volume pan panning velocity velocitystart velocityend velstart velend velocitylow velocityhigh lowvelocity highvelocity minvelocity maxvelocity start end samplestart sampleend keylow keyhigh lowkey highkey active enabled", keys, " ")
+    n=split("mpcvobject programname tunecoarse tunefine mpcversion file_version fileversion version program programs type name instrument instruments instrumentnumber pad pads padnumber padnote padnotemap note midinote midi_note notenumber keygroup keygroups keytrack layer layers number index id sample samples samplefile samplefilename samplename samplepath filename filepath file path rootnote tune tuning coarsetune finetune semitone semitones cents pitch level gain volume pan panning velocity velocitystart velocityend velstart velend velocitylow velocityhigh lowvelocity highvelocity minvelocity maxvelocity start end samplestart sampleend keylow keyhigh lowkey highkey active enabled", keys, " ")
     for (i=1;i<=n;i++) known[keys[i]]=1
     RS="<"
 }
 {
-    if (NR==1) { if ($0 !~ /^[[:space:]]*$/) reject(); next }
-    if (NR>50000 || index($0,">")==0) reject()
+    if (NR==1) { sub(/^\357\273\277/, ""); if ($0 !~ /^[[:space:]]*$/) reject(); next }
+    if (NR>120000 || index($0,">")==0) reject()
     tag=substr($0,1,index($0,">")-1)
+    if (tolower(tag) ~ /(^|[[:space:]:])(signature|signed|encrypted|license|licence|protected|drm)([[:space:]=\/:]|$)/) reject()
     text=substr($0,index($0,">")+1)
     if (NR==2 && tag ~ /^[?]xml[[:space:]].*[?]$/ && text ~ /^[[:space:]]*$/) next
-    if (tag ~ /^\//) {
-        sub(/^[/]/,"",tag); sub(/[[:space:]]+$/,"",tag)
+    # BusyBox awk on Force misparses the slash inside a bracket expression.
+    if (substr(tag,1,1)=="/") {
+        tag=substr(tag,2); sub(/[[:space:]]+$/,"",tag)
         if (!d || tag!=stack[d]) reject()
         if (!children[d]) report(paths[d],shape(values[d]))
         d--

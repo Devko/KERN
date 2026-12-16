@@ -98,6 +98,65 @@ struct Rig {
 
 Control qlink(int i) { return Control(uint16_t(Control::Qlink1) + i); }
 
+void test_expansion() {
+    Rig r;
+    r.v->tracks[0].machine = uint8_t(MachineId::Sampler);
+    r.v->xpm_kind = 1;
+    std::memset(r.v->xpm_notes, 255, sizeof r.v->xpm_notes);
+    for (int i : {0, 15, 16, 32, 48, 63, 64}) r.v->xpm_notes[i] = uint8_t(100-i);
+    r.sync();
+    r.tap(Control::Note);
+    r.cmds.clear();
+    auto hit = [&](int row, int col, int note) {
+        const int before = r.count(Cmd::NoteOn);
+        r.tap(pad(row, col));
+        auto* c = r.last(Cmd::NoteOn);
+        CHECK(r.count(Cmd::NoteOn) == before + 1 && c && c->track == 0 && c->a == note);
+        CHECK(r.last(Cmd::NoteOff) && r.last(Cmd::NoteOff)->a == note);
+    };
+    hit(7, 0, 100);
+    hit(4, 3, 85);
+    hit(7, 4, 84);
+    hit(3, 0, 68);
+    hit(3, 4, 52);
+    hit(0, 7, 37);
+    r.tap(pad(7, 1));
+    CHECK(r.count(Cmd::NoteOn) == 6);
+    r.render();
+    CHECK(std::memcmp(&r.out.pads[56], &r.out.pads[60], sizeof(Rgb)) != 0);
+    CHECK(!r.out.pads[57].r && !r.out.pads[57].g && !r.out.pads[57].b);
+    r.ev(pad(7, 0), EventKind::Press, 22);
+    const int soft = r.last(Cmd::NoteOn)->b;
+    r.tap(Control::Up);
+    r.release(pad(7, 0));
+    CHECK(r.last(Cmd::NoteOff)->a == 100);
+    hit(7, 0, 36);
+    CHECK(r.last(Cmd::NoteOn)->b > soft);
+    r.v->xpm_notes[64] = 255; // loading a smaller kit cannot strand the player on empty banks
+    r.sync();
+    r.tap(Control::Up);
+    hit(7, 0, 100);
+    r.v->xpm_kind = 2;
+    r.sync();
+    hit(7, 0, 48);
+    hit(7, 1, 49);
+    hit(6, 0, 53);
+    r.tap(Control::Up);
+    hit(7, 1, 61);
+    r.tap(Control::StepSeq);
+    r.v->preset_browsing = 1;
+    r.v->xp_filter = 4;
+    r.v->xpm_kind = 1;
+    r.sync();
+    hit(7, 0, 100); // select the sounding drum before choosing a WAV
+    r.v->xpm_preview = 1;
+    r.sync();
+    hit(0, 7, 37);
+    r.v->xpm_kind = 2;
+    r.sync();
+    hit(7, 1, 61);
+}
+
 void test_pads() {
     Rig r;
     r.tap(Control::Note);
@@ -240,6 +299,7 @@ void test_lane() {
 }  // namespace
 
 int main() {
+    test_expansion();
     test_pads();
     test_page();
     test_lane();

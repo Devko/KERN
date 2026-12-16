@@ -117,6 +117,19 @@ struct Rig {
     }
 };
 
+void test_expansion() {
+    Rig r;
+    r.open(0);
+    r.v->sample[2].flags = kSampleEntryKit | kSampleEntryReadOnly;
+    r.sync();
+    r.cmds.clear();
+    r.jog(2);
+    CHECK(r.count(Cmd::SampleAudition) == 0);
+    r.tap(Control::JogPush);
+    const Command* c = r.last(Cmd::SampleAssign);
+    CHECK(c && c->track == 0 && c->param == 2 && c->a == -1);
+}
+
 void test_sampler() {
     Rig r;
     r.cmds.clear();
@@ -247,6 +260,7 @@ void test_unread() {
 
 int main() {
     test_sampler();
+    test_expansion();
     test_loop_and_other();
     test_unread();
     std::printf("test_surface_browse_samples: %d checks, %d failed\n", g_checks, g_fail);

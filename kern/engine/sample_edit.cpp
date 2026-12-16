@@ -84,6 +84,11 @@ void Engine::sample_edit_command(const Command& c) {
         toast("%s: no sample to edit", track_shown(p, t).s);
         return;
     }
+    const auto index = p.tracks[t].smap.zones[z].slot;
+    if (index < kProjectSamples && expansion_path(p.sample_path[index])) {
+        toast("Expansion is read-only");
+        return;
+    }
     const SampleData* d = bank_->samples().table().get(m.zones[z].slot);
     if (d == nullptr || (m.zones[z].serial != 0 && d->serial != m.zones[z].serial)) {
         toast("%s: sample not loaded", track_shown(p, t).s);

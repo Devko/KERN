@@ -10,6 +10,8 @@
 #include <dirent.h>
 #include <unistd.h>
 #include <vector>
+#include <string>
+#include "engine/sample_browser.hpp"
 
 #include "core/project_samples.hpp"
 #include "core/projfile.hpp"
@@ -77,6 +79,12 @@ void test_table() {
     const int a = project_sample_add(*p, "Keys/C3.wav");
     CHECK(a == 0 && project_sample_add(*p, "Keys/C3.wav") == a && project_sample_add(*p, "b.wav") == 1);
     CHECK(!project_sample_used(*p, a));
+    auto& edit = p->xpads[0];
+    edit.active = 1;
+    edit.program = a;
+    edit.lo = 64;
+    edit.replacement = 1;
+    CHECK(!project_sample_used(*p, 1));
     // Full: names no track uses make room.
     for (int i = 2; i < kProjectSamples; i++) {
         char n[16];
@@ -87,6 +95,7 @@ void test_table() {
     CHECK(project_sample_used(*p, a));
     CHECK(project_sample_add(*p, "new.wav") == 1);   // all but the used one dropped, first free
     CHECK(std::strcmp(p->sample_path[a], "Keys/C3.wav") == 0 && p->sample_path[2][0] == 0);
+    CHECK(!edit.active);
     // The machine's map: bank slots, silent where not loaded.
     SampleMap m{};
     project_sample_map(*p, 3, m);
@@ -558,6 +567,72 @@ void test_file_manage() {
     delete e;
 }
 
+void test_expansion_browser() {
+    char dir[] = "/tmp/kern-expansion-XXXXXX";
+    CHECK(mkdtemp(dir) != nullptr);
+    Storage st;
+    st.init(dir);
+    const std::string root = std::string(dir) + "/Samples";
+    constexpr const char* pack = "USB/Drive/Expansions/Pack";
+    for (const char* path : {"USB", "USB/Drive", "USB/Drive/Expansions", pack})
+        CHECK(::mkdir((root + "/" + path).c_str(), 0755) == 0);
+    const auto files = root + "/" + pack + "/";
+    const char* kit = "Synthetic kit with a name longer than forty bytes.XpM";
+    write_file((files + kit).c_str(), {});
+    write_file((files + "a.wav").c_str(), wav16(2000));
+    write_file((files + "ignored.xpj").c_str(), {});
+    write_file((root + "/other.xpm").c_str(), {});
+    CHECK(::symlink((files + "a.wav").c_str(), (files + "alias.wav").c_str()) == 0);
+    CHECK(::symlink(files.c_str(), (root + "/alias").c_str()) == 0);
+    char names[2][kSamplePathLen]{};
+    CHECK(sample_folder_wavs(root.c_str(), pack, names, 2) == 1 && !std::strcmp(names[0], "a.wav"));
+    Engine* e = make_engine(false);
+    static EngineView v;
+    auto serve = [&]() {
+        run_blocks(*e, 1);
+        while (st.sample_poll(*e)) {}
+        run_blocks(*e, 2);
+        e->build_view(v);
+    };
+    serve();
+    CHECK(find_entry(v, "other.xpm") < 0 && find_entry(v, "alias") < 0);
+    auto send = [&](Cmd c, const char* name, int a) {
+        e->command(cmd(c, 0, 0, find_entry(v, name), a, int32_t(v.sample_gen)));
+        serve();
+    };
+    for (const char* folder : {"USB", "Drive", "Expansions", "Pack"}) send(Cmd::SampleBrowse, folder, 1);
+    CHECK(v.sample_count == 2 && find_entry(v, kit) >= 0);
+    e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Loop)));
+    send(Cmd::SampleAssign, kit, -1);
+    CHECK(std::strstr(v.toast, "SAMPLER"));
+    e->command(cmd(Cmd::SetMachine, 0, 0, 0, int(MachineId::Sampler)));
+    send(Cmd::SampleAssign, kit, 0);
+    CHECK(std::strstr(v.toast, "SAMPLER"));
+    send(Cmd::SampleAudition, kit, 1);
+    CHECK(v.sample_audition == 0);
+    send(Cmd::SampleRename, "a.wav", 0);
+    CHECK(std::strstr(v.toast, "read-only"));
+    send(Cmd::SampleDelete, "a.wav", 0);
+    CHECK(std::strstr(v.toast, "read-only") && ::access((files + "a.wav").c_str(), F_OK) == 0);
+    send(Cmd::SampleAssign, "a.wav", -1);
+    CHECK(v.sample_nzones == 1 && v.sample_zone_loaded[0]);
+    e->command(cmd(Cmd::SampleEdit, 0));
+    serve();
+    CHECK(std::strstr(v.toast, "read-only") && !v.sample_busy);
+    send(Cmd::SampleAssign, kit, -1);
+    CHECK(v.sample_nzones == 1 && !std::strcmp(v.sample_zone_name[0], "a.wav"));
+    const std::string xml = R"(<MPCVObject><Program type="Drum"><Instruments>
+        <Instrument number="1"><Layers><Layer number="1"><SampleName>a</SampleName></Layer></Layers></Instrument>
+        </Instruments><PadNoteMap><PadNote number="1"><Note>36</Note></PadNote></PadNoteMap></Program></MPCVObject>)";
+    write_file((files + kit).c_str(), std::vector<uint8_t>(xml.begin(), xml.end()));
+    send(Cmd::SampleAssign, kit, -1);
+    CHECK(v.sample_nzones == 1 && v.sample_zone_loaded[0] && !std::strcmp(v.sample_zone_name[0], kit));
+    CHECK(v.rs_destination == kTakeMulti);
+    send(Cmd::SampleAssign, "a.wav", 1);
+    CHECK(v.sample_nzones == 1 && !std::strcmp(v.sample_zone_name[0], kit));
+    delete e;
+}
+
 int main() {
     test_table();
     test_file();
@@ -566,5 +641,6 @@ int main() {
     test_browse_assign();
     test_audition();
     test_file_manage();
+    test_expansion_browser();
     return finish("test_engine_samples");
 }

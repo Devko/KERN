@@ -477,7 +477,7 @@ public:
     // in a row, so a render is the same whichever thread runs the first half.
     void process_track(int track, float *mono, float *right, float *tap, float *tap_r, bool tail,
                        TrackOut &out, MixLane &lane, bool pre_bounced = false,
-                       const ChainBounceBlend* blend = nullptr);
+                       const ChainBounceBlend* blend = nullptr, const float* pad_send = nullptr, float pad_gain = 0.f);
     void accumulate_track(int track, TrackOut &out);
     // AU6: the group buses' inserts as jobs, after every track was accumulated and before finish_block.
     // group_jobs lists (ascending) the groups whose inserts run this block and returns how many;

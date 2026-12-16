@@ -81,6 +81,8 @@ takes a second voice; voice stealing is as for any note.
 
 ## 3a. Samples from the panel
 
+For read-only drums, keygroups, pad edits and external WAVs see [SM32](sm32-expansions.md).
+
 The owner did not find the path to a sample without the screen (workflow review W5, WM8). Since 2026-12-13
 the browser does it on the panel (`personalities/step/browse_samples.cpp`). SHIFT + LOAD on a track whose
 machine plays samples (SAMPLER, LOOP, GRAIN: `kMachSampleMap`) opens the browser on its SAMPLES level, as

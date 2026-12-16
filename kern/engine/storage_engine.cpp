@@ -341,6 +341,10 @@ void Engine::project_result(const StorageResult& r) {
 void Engine::swap_in_storage() {
     if (rs_phase_) rs_destination_ = kTakeChanged;
     fx_listen_clear();
+    xp_cancel();
+    swap_note_ = -1;
+    kit_invalid_ = true;
+    for (auto& pads : pad_cache_) pads.kit = -1;
     stage_clear();
     mix_reference_clear();
     freeze_clear();

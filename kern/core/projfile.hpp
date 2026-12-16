@@ -29,6 +29,10 @@
 //   KTRK  u8 kit, track, machine, colour, char name[12], u8 n, f32 params[n], u8 arp[6], u8 swing,
 //         u8 nvoice, nvoice x (u8 byte, value), char preset[18], u8 nzones, zones as SMAP (v9: a
 //         track of a kit a bank plays, not the live one)
+//   XPAD optional per-drum edit after SMAP/KTRK: kit, track, note, six mix bytes,
+//        velocity threshold, length and optional replacement WAV path.
+//   XPS2 as XPAD with 10 XpadShape fields before the threshold. Note 128
+//        addresses global keygroup controls and cannot carry a replacement.
 //   SMAP / KTRK zones are followed by an optional drum rack trailer: u8 n, n x (u8 zone, i8 tune, i8 fine,
 //         i8 level, i8 pan, u8 decay, u8 flags, u8 start), only if a pad is not default (docs 55)
 //

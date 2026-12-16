@@ -657,8 +657,10 @@ enum class Cmd : uint16_t {
     ProjectStageDiscard,
     Stage,              // StageOp in param, slot in a, track in track, delta or destination in b
     FxListen,           // panel slot in param, a=1 hold for matched dry signal, 0 release
+    Expansion, // kXpHear / kXpSwap: entry a, generation b. Pad ops: note a, field step, delta b
     MusicCreate, // param MusicOp. Groove/bass: a source track, step strength. Vary: step level, a/b/f protected steps.
 };
+enum ExpansionOp { kXpHear, kXpCancel, kXpKeep, kXpPad, kXpReset, kXpSwap, kXpSelect, kXpGroove, kXpShape, kXpSave, kXpLoad };
 enum MusicOp : int16_t { kMusicGroove, kMusicVary, kMusicBass, kMusicPhrase, kMusicBefore, kMusicAfter, kMusicCopyGroove };
 enum StageOp { kStageStore, kStageRecall, kStageLaunch, kStageCancel, kStageLevel, kStageDelay,
                kStageReverb, kStageEnergy, kStageVariation, kStageGestures, kStageTouchFill };

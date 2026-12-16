@@ -47,6 +47,9 @@ void Engine::sample_poll() {
         slist_ = slist_tmp_;
         slist_tmp_ = t;
         slist_seen_ = ver;
+        if (slist_->filter && !slist_->scanning && (slist_->unsupported || slist_->overlong) &&
+            (t->scanning || !t->filter))
+            toast("%u NOT SUPPORTED / %u paths too long", unsigned(slist_->unsupported), unsigned(slist_->overlong));
     }
     SampleResult r;
     while (from_samples.pop(r)) sample_result(r);
@@ -70,7 +73,7 @@ void Engine::sample_command(const Command& c) {
         case Cmd::SampleBrowse: {
             StorageRequest r{};
             r.op = StorageOp::SampleScan;
-            r.flag = uint8_t(c.a >= 0 && c.a <= 3 ? c.a : 0);
+            r.flag = uint8_t(c.a >= 0 && c.a <= 12 ? c.a : 0);
             r.index = c.param;
             r.gen = uint32_t(c.b);
             if (!to_samples.push(r)) toast("Storage busy, try again");
@@ -83,12 +86,17 @@ void Engine::sample_command(const Command& c) {
                 toast("%s takes no samples", track_shown(p, t).s);
                 return;
             }
-            if (sample_busy_) {
+            if (sample_busy_ || kit_busy_) {
                 toast("Still loading samples");
                 return;
             }
             if (uint32_t(c.b) != slist_->gen || c.param < 0 || c.param >= slist_->count) {
                 toast("List changed, try again");
+                return;
+            }
+            if ((slist_->e[c.param].flags & kSampleEntryKit) &&
+                (MachineId(p.tracks[t].machine) != MachineId::Sampler || c.a >= 0)) {
+                toast("Kit: assign to SAMPLER track");
                 return;
             }
             // LOOP plays zone 1 (17, kMachOneSample): a file onto it, not a folder, not a second zone.
@@ -107,6 +115,12 @@ void Engine::sample_command(const Command& c) {
                 toast("Storage busy, try again");
                 return;
             }
+            if (slist_->filter && playing_ && c.step == 1 && c.a < 0) {
+                pending_sound_.waiting = true;
+                pending_sound_.cancelled = false;
+                pending_sound_.track = t;
+                pending_sound_.kit = p.kit_live;
+            }
             sample_busy_ = true;
             return;
         }
@@ -117,6 +131,7 @@ void Engine::sample_command(const Command& c) {
             if (uint32_t(c.b) != slist_->gen || c.param < 0 || c.param >= slist_->count) { toast("List changed, try again"); return; }
             const SampleEntry& en = slist_->e[c.param];
             if (en.flags & kSampleEntryDir) { toast("Folders stay: only files %s", ren ? "are renamed" : "are deleted"); return; }
+            if (en.flags & kSampleEntryReadOnly) { toast("Expansion is read-only"); return; }
             char full[kSampleDirLen + kSampleEntryLen + 2];
             std::snprintf(full, sizeof full, "%s%s%s", slist_->dir, slist_->dir[0] ? "/" : "", en.name);
             for (int i = 0; i < kProjectSamples; i++)
@@ -199,7 +214,7 @@ void Engine::sample_command(const Command& c) {
                 toast("List changed, try again");
                 return;
             }
-            if (slist_->e[c.param].flags & kSampleEntryDir) return;   // a folder: nothing to hear
+            if (slist_->e[c.param].flags & (kSampleEntryDir | kSampleEntryKit)) return;
             StorageRequest r{};
             r.op = StorageOp::SampleAudition;
             r.flag = 1;
@@ -221,6 +236,8 @@ void Engine::sample_command(const Command& c) {
 }
 
 void Engine::sample_result(const SampleResult& r) {
+    if (r.audition == 7 || r.audition == 8) { xp_kit_result(r); return; }
+    if (r.audition == 6 || (r.audition == 0 && r.zone == 126)) { xp_result(r); return; }
     if (r.audition == 4 || r.audition == 5) {   // WG1: a file deleted (4) or renamed (5)
         sample_file_busy_ = false;
         if (r.ok) toast(r.audition == 4 ? "%.24s moved to Trash" : "Renamed to %.24s", r.what);
@@ -252,7 +269,18 @@ void Engine::sample_result(const SampleResult& r) {
     }
     sample_busy_ = false;
     bank_->samples().preview_release_deferred(); // the storage job finished before publishing this answer
-    sample_result_assign(r);
+    auto& q = pending_sound_;
+    if (q.waiting && !r.preset) {
+        q.waiting = false;
+        if (!q.cancelled && q.track == live_->selected && q.kit == live_->kit_live) {
+            if (playing_ && r.ok) {
+                q.result = r;
+                q.due = (std::floor(song_ticks_ / bar_ticks()) + 1.) * bar_ticks();
+                q.ready = true;
+                toast("Sound queued for next bar");
+            } else sample_result_assign(r);
+        }
+    } else sample_result_assign(r);
     preset_samples_send();   // one that waited for this answer
 }
 
@@ -440,6 +468,16 @@ int Engine::sample_place(const SampleResult& r) {
     Project& p = *live_;
     const int t = r.track;
     if (!plays_samples(p, t)) return -1;   // the track changed machine meanwhile
+    const auto& current = p.tracks[t].smap;
+    if (r.zone >= 0 && current.nzones == 1 && current.zones[0].slot < kProjectSamples &&
+        xpm_path(p.sample_path[current.zones[0].slot])) {
+        toast("Kit: replace whole track or clear first");
+        return -1;
+    }
+    if (r.n == 1 && xpm_path(r.z[0].path) && (MachineId(p.tracks[t].machine) != MachineId::Sampler || r.zone >= 0)) {
+        toast("Kit: assign to SAMPLER track");
+        return -1;
+    }
     const bool rack = MachineId(p.tracks[t].machine) == MachineId::Rack;
     // A rack keeps its other pads when one file comes in (the first free pad); a folder is a whole kit.
     SampleMap m = (r.zone < 0 && !(rack && r.n == 1)) ? SampleMap{} : p.tracks[t].smap;
@@ -567,10 +605,23 @@ void Engine::build_view_samples(EngineView& v) {
     const Project& p = *live_;
     const SampleListData& L = *slist_;
     std::memcpy(v.sample_dir, L.dir, sizeof v.sample_dir);
+    v.xp_filter = L.filter;
+    v.xp_scanning = L.scanning;
+    v.xp_page = L.page;
+    v.xp_total = L.total;
+    std::memcpy(v.sample_query, L.query, sizeof v.sample_query);
+    std::memcpy(v.sample_pack, L.pack, sizeof v.sample_pack);
+    v.sample_pack_index = L.pack_index;
+    v.sample_pack_count = L.pack_count;
+    v.xp_slots = 0;
+    std::memcpy(v.xp_slot_names,L.slot_names,sizeof v.xp_slot_names);
+    for (int i=0;i<32;++i) if (L.slot_names[i][0]) v.xp_slots |= 1u << i;
+    v.xp_pending = pending_sound_.ready || (pending_sound_.waiting && !pending_sound_.cancelled);
+    xp_view(v);
     v.sample_gen = L.gen;
     v.sample_count = L.count;
     v.sample_more = L.more;
-    v.sample_busy = sample_busy_ ? 1 : 0;
+    v.sample_busy = (sample_busy_ || kit_busy_) ? 1 : 0;
     v.sample_audition = aud_state_;
     v.sample_audition_entry = aud_entry_;
     std::memcpy(v.sample, L.e, sizeof(SampleEntry) * size_t(L.count));
@@ -617,7 +668,7 @@ void Engine::build_view_samples(EngineView& v) {
         v.sample_zone_vel_hi[z] = a.vel_hi;
         const SampleData* d = table.get(m.zones[z].slot);
         v.sample_zone_loaded[z] = d != nullptr && d->serial == m.zones[z].serial ? 1 : 0;
-        if (z == 0 && v.sample_zone_loaded[0]) {
+        if (z == 0 && v.sample_zone_loaded[0] && !d->kit) {
             const MachineId mt = MachineId(p.tracks[t].machine);
             if (mt == MachineId::Loop) {   // SLICES, equal slices of the loop's region (17)
                 v.sample_slices = uint16_t(mach::kLoopSlices[param_index(param_def(mt, 6), p.tracks[t].params[6])]);

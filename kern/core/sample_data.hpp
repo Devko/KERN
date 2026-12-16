@@ -17,6 +17,7 @@ constexpr uint8_t kNoSample = 0xFF;   // a zone with no sample
 
 // One sample as the audio thread reads it: float, interleaved by channel, never changed once
 // published. `cues` are frame positions inside the data, sorted and unique.
+struct SampleKit;
 struct SampleData {
     const float* data = nullptr;
     uint32_t frames = 0;
@@ -29,6 +30,54 @@ struct SampleData {
     uint32_t cues[kSampleMaxCues] = {};
     bool cues_found = false;          // the cues are onsets found in the audio, not the file's markers
     uint32_t serial = 0;              // the bank's load counter: tells a reloaded slot from the old one
+    const SampleKit* kit = nullptr;
+    float rms = 0.f;
+};
+
+// A program occupies one published slot. All layers retire with that parent.
+// XPAD drum shape per MIDI note, plus one global shape for keygroups. Plain
+// bytes: the all-zero state retains the original articulation and layer mix.
+struct XpadShape {
+    uint8_t filter, attack, release, send, start, loop_start, loop_end, mode, articulation, expression;
+    static constexpr int fields = 10;
+    static constexpr int limit(int f) { return f == 7 ? 2 : f == 8 ? 3 : 127; }
+    int get(int field) const {
+        return field >= 0 && field < fields ? this->*members[field] : 0;
+    }
+    void set(int field, int value) {
+        if (field >= 0 && field < fields)
+            this->*members[field] = uint8_t(value < 0 ? 0 : value > limit(field) ? limit(field) : value);
+    }
+private:
+    static constexpr uint8_t XpadShape::*members[fields] = {
+        &XpadShape::filter, &XpadShape::attack, &XpadShape::release, &XpadShape::send, &XpadShape::start,
+        &XpadShape::loop_start, &XpadShape::loop_end, &XpadShape::mode, &XpadShape::articulation, &XpadShape::expression
+    };
+};
+static_assert(sizeof(XpadShape) == 10);
+struct KitSwap {
+    uint8_t slot = 0, lo = 0, hi = 0;
+    uint32_t serial = 0;
+};
+struct KeyEnvelope {
+    float attack = 0.f, decay = 0.f, sustain = 1.f, release = .25f;
+};
+struct SampleKitLayer {
+    const SampleData* sample;
+    int lo, hi;
+    float semis, gain, pan;
+    KeyEnvelope env{};
+    uint8_t choke = 0;
+};
+struct SampleKitNote {
+    int count;
+    SampleKitLayer layers[4];
+    int pad = -1;
+};
+struct SampleKit {
+    SampleKitNote notes[128];
+    bool keygroup = false;
+    float rms = 0.f;
 };
 
 // The published samples. The storage thread stores a slot (release) once its SampleData is

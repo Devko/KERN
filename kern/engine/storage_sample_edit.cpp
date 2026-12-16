@@ -119,6 +119,7 @@ void Storage::sample_edit(Engine& e, const char* root, const StorageRequest& req
             break;
         }
         const char* src = st.name(req.edit.bank_slot);
+        if (expansion_path(src)) { res->err = 255; break; }
         const char* base = std::strrchr(src, '/');
         std::snprintf(res->what, sizeof res->what, "%s", base ? base + 1 : src);
         if (d->frames > uint32_t(d->rate) * uint32_t(kEditMaxSeconds)) {

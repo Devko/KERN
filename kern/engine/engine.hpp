@@ -31,6 +31,7 @@
 #include "preset_preview_data.hpp"
 #include "render_pool.hpp"
 #include "sample_browser.hpp"
+#include "kit_file.hpp"
 #include "spectrum.hpp"
 
 namespace kern {
@@ -97,7 +98,7 @@ enum class StorageOp : uint8_t { Save, Load, Autosave,
                                  SampleScan, SampleAssign, SampleAudition, SampleAssignPath, SampleEdit,
                                  // SampleDelete / SampleRename (WG1): index = entry, gen = the list's; rename's
                                  // new name (no extension) is `name`; the answer is a SampleResult, audition 4
-                                 SampleDelete, SampleRename,
+                                 SampleDelete, SampleRename, KitSave, KitLoad,
                                  // the USER effect presets (FX7b, engine/fx_user_store.hpp), through the presets'
                                  // rings: FxUserScan reads every folder; FxUserSave writes `fx` as the type's
                                  // preset `name` (flag 1 replaces); FxUserDelete: slot = the type, index = the
@@ -351,6 +352,12 @@ public:
     Seqlock<SampleListData> sample_list;
     SpscRing<StorageRequest, 8> to_samples;
     SpscRing<SampleResult, 4> from_samples;
+    // One kit transfer at a time. Request/result rings transfer exclusive ownership.
+    struct KitTransfer {
+        KitFile file{};
+        uint8_t slots[129]{};
+        uint32_t serials[129]{};
+    } kit_transfer;
     // MIDI out: the audio thread's messages for the MIDI outputs (MidiMsg::dest), written there by
     // the surface thread. The clock (engine/midiclock.cpp) and the MIDI machine's notes and CCs
     // (machines/midi.hpp, through midi_port_).
@@ -692,6 +699,43 @@ private:
     void preset_preview_output(int frames);
     void preset_preview_clear();
     void preset_samples_send();
+    struct PadCache {
+        uint32_t serial = 0;
+        int kit = -1;
+        PadVoice mix[128]{};
+        KitSwap swaps[128]{};
+        XpadShape shapes[129]{};
+    };
+    PadCache pad_cache_[kMaxTracks]{};
+    struct XpmListen {
+        int track = -1, entry = -1, next = -1, pattern = 0;
+        uint32_t gen = 0, serial = 0;
+        uint64_t hit = 0, lease = 0;
+        uint8_t slot = 0;
+        float gain = 1;
+    } hear_;
+    bool kit_busy_ = false, kit_invalid_ = false;
+    int kit_target_ = -1;
+    struct PendingSound {
+        bool waiting = false, ready = false, cancelled = false;
+        int track = -1, kit = -1;
+        double due = 0;
+        SampleResult result{};
+    } pending_sound_;
+    void xp_bar(int frames);
+    void xp_kit_command(const Command&);
+    void xp_kit_result(const SampleResult&);
+    int swap_note_ = -1, swap_lo_ = 0;
+    uint32_t swap_parent_ = 0;
+    uint8_t last_pad_[kMaxTracks]{};
+    const SampleData* xp_sound(int track, bool preview = false) const;
+    void xp_command(const Command&);
+    void xp_cancel();
+    void xp_result(const SampleResult&);
+    void xp_map(int track, SampleMap&);
+    void xp_tick();
+    void xp_view(EngineView&);
+    XpadEdit* xp_edit(int track, int note, bool create);
     void sample_poll();                           // every block: the list's new copy
     void preset_poll();                           // the list's copy; a scan when the machine changes
     void preset_load(int t, const Preset& pr, int index);

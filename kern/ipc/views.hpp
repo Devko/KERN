@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 78;  // music, stage, sample preview, capture destination and FX audition
+constexpr uint32_t kViewVersion = 81;  // expansion index, preview and pad mix
                                        // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
                                        // 3: surface agent appended SurfaceView held_steps .. menu_armed
                                        // 4: workflow agent appended EngineView pan .. scene_machine,
@@ -236,7 +236,7 @@ constexpr int kPresetListMax = 336;          // entries: POLYWERK's 205 factory 
 // Samples (SAMPLER, kViewVersion 25; docs/concept/15-sampler.md SP6): the folder of
 // KERN-DATA/Samples/ being browsed, folders first, then .wav files, by name.
 constexpr int kSampleListMax = 128;          // entries shown; sample_more says the folder has more
-constexpr int kSampleEntryLen = 40;          // a file or folder name, cut to fit, terminated
+constexpr int kSampleEntryLen = 96;          // any complete name that fits the project sample path
 constexpr int kSampleDirLen = 96;            // a folder below Samples/, terminated
 constexpr int kSampleViewZones = 16;         // core/sample_data.hpp kSampleZones
 struct SampleEntry {
@@ -245,6 +245,10 @@ struct SampleEntry {
     uint8_t pad_[3];
 };
 constexpr uint8_t kSampleEntryDir = 1u << 0;    // a folder (SampleBrowse a = 1 opens it)
+
+constexpr uint8_t kSampleEntryKit = 1u << 1;    // an expansion program, whole SAMPLER track only
+constexpr uint8_t kSampleEntryReadOnly = 1u << 2;
+constexpr uint8_t kSampleEntryKeys = 8, kSampleEntryFav = 16;
 
 struct PresetEntry {
     char name[kPresetNameLen];
@@ -683,6 +687,16 @@ struct EngineView {
     uint8_t pad32_[2];
     // v25 (SAMPLER, 15 SP6): the sample folder being browsed (Cmd::SampleBrowse / SampleAssign quote
     // sample_gen), and the selected track's zones.
+    uint8_t xp_filter, xp_scanning, xpm_kind, xpm_preview, xpm_note, xpm_swap, xpm_loading, xpm_drum;
+    uint16_t xp_page;
+    uint32_t xp_total;
+    char sample_query[24], sample_pack[96];
+    uint32_t sample_pack_index, sample_pack_count, xp_slots;
+    char xp_slot_names[32][32];
+    uint8_t xpm_shape[10], xp_pending;
+    uint8_t xpm_notes[128];
+    int8_t xpm_mix[6];
+    float xpm_trim;
     char sample_dir[kSampleDirLen];            // below Samples/, "" the top
     uint32_t sample_gen;                       // the list's generation; 0 not read yet
     uint16_t sample_count;                     // entries in sample[]

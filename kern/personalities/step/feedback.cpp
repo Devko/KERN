@@ -272,6 +272,22 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
         const Scale& sc = kScales[scale_];
         const int t = selected_;
         const Rgb8 hue = track_hue(v, t);
+        if (xpm_kind() == 1) {
+            const int slot = xpm_pad(rfb, col);
+            const Rgb8 bank = palette::kTrack[1 + 3 * ((slot / 16) % 4)];
+            px[pad] = v.xpm_notes[slot] >= 128 ? Rgb{} :
+                      pads_[pad].active ? pad_light(mix(bank, kWhite, 0.55f), kFull) : pad_light(bank, 0.58f);
+            return;
+        }
+        if (xpm_kind() == 2 && key_layout() == kLayKeys) {
+            int notes[5];
+            const bool valid = pad_notes(rfb, col, notes) > 0;
+            const int pc = notes[0] % 12;
+            const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+            px[pad] = !valid ? Rgb{} : pads_[pad].active ? pad_light(mix(hue, kWhite, 0.55f), kFull) :
+                      pc == root_ ? pad_light(hue, kFull) : pad_light(palette::kKeyWhite, black ? 0.1f : 0.38f);
+            return;
+        }
         if (pads_[pad].active) { px[pad] = pad_light(mix(hue, kWhite, 0.5f), kFull); return; }
         if (rack_track(t)) {   // the drum rack (55): the pads with a sample lit, the pad last struck brightest, the rest dim
             const int n = level_index(rfb, col);
@@ -437,7 +453,7 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
         }
         break;
     case Mode::Note:
-        if (note_layout_ == 1) {
+        if (key_layout() == 1) {
             // The drum layout (LV31): a column a track in its colour, brighter towards the top row
             // (the louder hit); a muted track grey; a pad held white-ish; the column lights up as
             // its track plays a hit; tracks past the project's count dark.
@@ -603,7 +619,9 @@ void StepMap::render_pads(SurfaceOut& out, uint64_t now) {
     case Mode::Menu: render_menu_pads(px, now); break;   // menu.cpp
     }
     // The machine browser (14 §7 MR6): its category and machine levels over the mode's pads.
-    if (browse_) render_browse_pads(px, now);
+    if (xpm_preview()) {
+        for (int pad = 0; pad < 64; ++pad) key_cell(pad, 7 - pad / 8, pad % 8);
+    } else if (browse_) render_browse_pads(px, now);
     if (fx_picker()) render_fx_pads(px, now);   // FX4: Q1 held on a slot bank, over everything
 
     // A scene held: row 1 is the 8 stored scenes (the STRATA port). The held side's scene bright,
@@ -858,7 +876,10 @@ void StepMap::render_leds(SurfaceOut& out, uint64_t now) {
     } else if (peek_ == Mode::Navigate) {   // the bank of 16
         set(Control::Left, nav_bank_ > 0 ? Led::Dim : Led::Off);
         set(Control::Right, nav_bank_ < kPatternSlots / 16 - 1 ? Led::Dim : Led::Off);
-    } else if (peek_ == Mode::StepSeq || (peek_ == Mode::Note && note_layout_ != 1)) {   // drums: no octave
+    } else if (xpm_kind() == 1 && (peek_ == Mode::Note || peek_ == Mode::StepSeq || xpm_preview())) {
+        set(Control::Up, xpm_page_ == 0 && xpm_upper() ? Led::Dim : Led::Off);
+        set(Control::Down, xpm_page_ == 1 ? Led::Dim : Led::Off);
+    } else if (peek_ == Mode::StepSeq || (peek_ == Mode::Note && key_layout() != 1)) {   // drums: no octave
         set(Control::Up, octave_ < 8 ? Led::Dim : Led::Off);
         set(Control::Down, octave_ > 0 ? Led::Dim : Led::Off);
     }

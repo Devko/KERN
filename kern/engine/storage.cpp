@@ -1,4 +1,5 @@
 #include "storage.hpp"
+#include "expansion_index.hpp"
 #include "../core/scales.hpp"
 #include "../core/settings.hpp"
 #include "../platform/platform.hpp"
@@ -81,6 +82,7 @@ bool Storage::init(const char* data_dir) {
     fxu_store_->init(dir_);
     presets_ = new PresetStore();
     slist_ = new SampleListData();
+    expansion_index_ = new ExpansionIndex;
     presets_->init(dir_);
     set_ = new SetList();
     set_text_ = new char[kSetListTextMax];
@@ -104,6 +106,7 @@ Storage::~Storage() {
     delete presets_;
     delete fxu_store_;
     delete slist_;
+    delete expansion_index_;
     delete set_;
     delete[] set_text_;
     delete fav_;
@@ -1047,6 +1050,8 @@ bool Storage::poll(Engine& e) {
     case StorageOp::SampleAssignPath:
     case StorageOp::SampleEdit:
     case StorageOp::SampleDelete:
+    case StorageOp::KitSave:
+    case StorageOp::KitLoad:
     case StorageOp::SampleRename:
         break;   // on Engine::to_samples (storage_samples.cpp), never here
     case StorageOp::Save:

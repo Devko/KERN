@@ -85,7 +85,7 @@ void StepMap::smp_jog(int detents) {
     c = c < 0 ? 0 : c >= n ? n - 1 : c;
     if (c == smp_cursor_) return;
     smp_cursor_ = c;
-    if (entry_dir(view_, c)) smp_stop();
+    if (entry_dir(view_, c) || (view_.sample[c].flags & kSampleEntryKit)) smp_stop();
     else send(Cmd::SampleAudition, 0, 0, c, 1, int(view_.sample_gen));
 }
 
@@ -143,12 +143,14 @@ bool StepMap::render_samples_oled(int k, SurfaceOut& out) {
         const int i = smp_cursor_ < n ? smp_cursor_ : n - 1;
         const bool dir = entry_dir(v, i);
         std::snprintf(value, sizeof value, "%.40s", v.sample[i].name);
-        c.name = dir ? "FOLDER" : "FILE";
+        const bool kit = (v.sample[i].flags & kSampleEntryKit) != 0;
+        c.name = dir ? "FOLDER" : kit ? "KIT" : "FILE";
         c.value = value;
         std::snprintf(tag, sizeof tag, "%d/%d%s", i + 1, n, v.sample_more ? "+" : "");
         c.tag = tag;
         if (dir) c.foot = smp_one() ? "push: open" : "push: open, SHIFT: as zones";
         else if (v.sample_busy) c.foot = "loading into the track";
+        else if (kit) c.foot = "push: SAMPLER kit";
         else if (v.sample_audition_entry == i && v.sample_audition == 1) c.foot = "loading to hear";
         else if (v.sample_audition_entry == i && v.sample_audition == 2) c.foot = "heard: push assigns";
         else c.foot = "push: onto the track";

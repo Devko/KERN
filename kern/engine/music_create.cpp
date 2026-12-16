@@ -154,6 +154,27 @@ void Engine::music_create(const Command& c) {
                 }
             }
             transfer(dst, src, c.step, bass, p);
+            // Keep each harmonic root and find its nearest playable octave. Work on
+            // the scratch pattern so a missing key or velocity cancels the entire edit.
+            const auto* sound = bass ? xp_sound(t) : nullptr;
+            if (sound && sound->kit) {
+                if (!sound->kit->keygroup) { toast("BASS: CHOOSE A PITCHED INSTRUMENT"); return; }
+                for (int i = 0; i < dst.length; ++i) {
+                    Step& s = dst.steps[i];
+                    if (!s.trig()) continue;
+                    int best = -1;
+                    for (int key = s.note % 12; key < 128; key += 12) {
+                        const auto& group = sound->kit->notes[key];
+                        for (int l = 0; l < group.count; ++l) {
+                            const auto& layer = group.layers[l];
+                            if (s.velocity < layer.lo || s.velocity > layer.hi || layer.gain <= 0.f) continue;
+                            if (best < 0 || std::abs(key - s.note) < std::abs(best - s.note)) best = key;
+                        }
+                    }
+                    if (best < 0) { toast("BASS: NO PLAYABLE OCTAVE"); return; }
+                    s.note = uint8_t(best);
+                }
+            }
         } else return;
         if (!std::memcmp(&before, &dst, sizeof dst)) { toast("CREATE: NO MATCHING NOTES TO CHANGE"); return; }
         int need = 0;

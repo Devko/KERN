@@ -12,8 +12,10 @@
 
 namespace kern {
 
-enum class SampleLoad : uint8_t { Ok, NoFile, NotWav, TooLong, OverBudget, NoMemory, NoSlot };
+enum class SampleLoad : uint8_t { Ok, NoFile, NotWav, TooLong, OverBudget, NoMemory, NoSlot, Unsupported };
 const char* sample_load_text(SampleLoad r);   // "NOT A WAV", ... for a toast; "" for Ok
+bool expansion_path(const char* name);
+bool xpm_path(const char* name);
 bool sample_name_ok(const char* name);        // below Samples/: not absolute, no ".." part
 
 class SampleStore {
@@ -78,6 +80,7 @@ private:
     };
     static constexpr int kMaxRetired = 2 * kSampleSlots;
 
+    SampleLoad load_expansion(int slot, const char* dir, const char* name);
     SampleLoad install(int slot, const uint8_t* buf, size_t n, const char* name);
     void free_data(SampleData* d);
 

@@ -1000,7 +1000,8 @@ void Mixer::add_any(int track, float *mono, float *right, float *tap, float *tap
 // The first half (any thread): the track's chain into `o`, then what acts on the chain's output
 // alone: the project change's fade, the crossfader's gain, the stem copy, the finite check.
 void Mixer::process_track(int track, float *mono, float *right, float *tap, float *tap_r, bool tail,
-                          TrackOut &o, MixLane &lane, bool pre_bounced, const ChainBounceBlend* blend) {
+                          TrackOut &o, MixLane &lane, bool pre_bounced, const ChainBounceBlend* blend,
+                          const float* pad_send, float pad_gain) {
     InsertChain &insert = chains_[track];
     const int n = frames_;
     ChainOut out;
@@ -1040,6 +1041,13 @@ void Mixer::process_track(int track, float *mono, float *right, float *tap, floa
     else if (right != nullptr) insert.process_pair(mono, right, n, out);
     else insert.process(mono, n, out);
 
+    // Independent mono pad send before inserts, with track level, mute,
+    // project fade and crossfader. The owning render lane writes only to o.
+    if (pad_send && pad_gain > 0.f) {
+        if (!(o.live & 2)) enaga_clear(o.send[1], n);
+        enaga_mix(o.send[1], pad_send, n, pad_gain);
+        o.live |= 2;
+    }
     if (bad_) {   // AU-1b: the chain's output checked
         bool finite = block_finite(o.l, n) && block_finite(o.r, n);
         for (int k = 0; k < 4; k++)
@@ -1107,7 +1115,7 @@ void Mixer::accumulate_track(int track, TrackOut &o) {
         if (long_mode_) long_tail_ = long_tail_blocks_;
         else delay_tail_ = delay_tail_blocks_;
     }
-    if (insert.send_b_gain() > 0.0f) keep_b();
+    if ((o.live & 2) || insert.send_b_gain() > 0.0f) keep_b();
     if (insert.send_c_gain() > 0.0f && !custom_[2]) chorus_tail_ = kChorusTailBlocks;
     if (o.reset) note_reset("chain", track);
     if (o.cued) {

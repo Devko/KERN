@@ -298,6 +298,14 @@ struct Kit {
 
 enum : uint8_t { kChainEndLoop = 0, kChainEndLast = 1, kChainEndStop = 2, kChainEnds = 3 };
 
+// Sparse drum overrides. The sample table owns the program and replacement paths.
+constexpr int kXpadCount = 256;
+struct XpadEdit {
+    uint8_t active, kit, track, program, note;
+    PadVoice pad;
+    XpadShape shape;
+    uint8_t lo, replacement; // lo 0 disables the replacement
+};
 struct Project {
     float bpm;
     float master[kMasterParams];
@@ -341,6 +349,7 @@ struct Project {
     char sample_path[kProjectSamples][kSamplePathLen];
     uint8_t sample_slot[kProjectSamples];
     uint32_t sample_serial[kProjectSamples];
+    XpadEdit xpads[kXpadCount];
     // SQ7: each chain slot's song section (repeats, and the state the slot sets; core/song.hpp).
     Section section[kChainLen];
     // SQ10: the kit each pattern bank A..P plays, the kit `tracks` holds now, and the kits'

@@ -89,6 +89,10 @@ uint8_t Engine::rs_destination(int t) const {
             if (sample_zone_pad(tr.smap, kRackFirstNote + pad) < 0) return kTakeAssign;
         return kTakeRackFull;
     }
+    if (tr.smap.nzones == 1) {
+        const int index = tr.smap.zones[0].slot;
+        if (index < kProjectSamples && xpm_path(live_->sample_path[index])) return kTakeMulti;
+    }
     return tr.smap.nzones > 1 ? kTakeMulti : kTakeAssign;
 }
 
