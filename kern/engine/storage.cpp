@@ -5,6 +5,7 @@
 #include "../platform/platform.hpp"
 #include "../platform/posix/sysinfo.hpp"
 
+#include <new>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -74,23 +75,25 @@ bool Storage::init(const char* data_dir) {
         std::snprintf(p, sizeof p, "%s/%s", dir_, sub);
         ::mkdir(p, 0755);
     }
-    buf_ = new uint8_t[kProjectFileMax];
-    scratch_ = new Project;
-    cache_ = new Cached[kScanMax]();
-    list_ = new ProjectListData();
-    fxu_store_ = new FxUserStore();
-    fxu_store_->init(dir_);
-    presets_ = new PresetStore();
-    slist_ = new SampleListData();
-    expansion_index_ = new ExpansionIndex;
-    presets_->init(dir_);
-    set_ = new SetList();
-    set_text_ = new char[kSetListTextMax];
-    fav_ = new Favourites();
+    buf_ = new (std::nothrow) uint8_t[kProjectFileMax];
+    scratch_ = new (std::nothrow) Project;
+    cache_ = new (std::nothrow) Cached[kScanMax]();
+    list_ = new (std::nothrow) ProjectListData();
+    fxu_store_ = new (std::nothrow) FxUserStore();
+    if (!buf_ || !scratch_ || !cache_ || !list_ || !fxu_store_ || !fxu_store_->init(dir_)) return false;
+    presets_ = new (std::nothrow) PresetStore();
+    slist_ = new (std::nothrow) SampleListData();
+    expansion_index_ = new (std::nothrow) ExpansionIndex;
+    if (!presets_ || !slist_ || !expansion_index_ || !presets_->init(dir_)) return false;
+    set_ = new (std::nothrow) SetList();
+    set_text_ = new (std::nothrow) char[kSetListTextMax];
+    fav_ = new (std::nothrow) Favourites();
+    if (!set_ || !set_text_ || !fav_) return false;
     favourites_clear(*fav_);
-    fav_text_ = new char[kFavTextMax];
-    map_ = new midi_learn::Map();
-    map_text_ = new char[midi_learn::kTextMax];
+    fav_text_ = new (std::nothrow) char[kFavTextMax];
+    map_ = new (std::nothrow) midi_learn::Map();
+    map_text_ = new (std::nothrow) char[midi_learn::kTextMax];
+    if (!fav_text_ || !map_ || !map_text_) return false;
     read_session();
     autosave_generations();
     return true;
@@ -503,6 +506,12 @@ void Storage::startup(Engine& e, bool factory, bool restarted) {
     publish_stage(e);
 }
 
+static bool write_stage_checkpoint(const char* root, const char* name, const Engine& e, uint8_t* scratch) {
+    if (stage_edits::preserve(root, name, e.stage_project(), scratch, std::time(nullptr))) return true;
+    std::fprintf(stderr, "kern-engine: stage checkpoint failed for %s\n", name[0] ? name : "Untitled");
+    return false;
+}
+
 void Storage::shutdown(Engine& e) {
     preview_shutdown();
     export_reap(true);   // an export still running is cancelled and joined: its files are removed
@@ -512,8 +521,12 @@ void Storage::shutdown(Engine& e) {
     // storage loop quit. Apply those notifications before publishing the exit identity, including
     // same-name recovery/load. Other unfinished requests never became the live project.
     StorageRequest pending;
-    while (e.to_storage.pop(pending))
+    while (e.to_storage.pop(pending)) {
         if (pending.op == StorageOp::Opened) opened_project(e, pending);
+        // The last live launch may have handed its outgoing snapshot to the worker
+        // after it stopped. There is only one pinned buffer and no audio reader now.
+        if (pending.op == StorageOp::StageWrite) write_stage_checkpoint(dir_, pending.name, e, buf_);
+    }
     const bool dirty = e.project_dirty();
     if (std::strcmp(cur_, e.project_name())) {
         copy_name(cur_, e.project_name());
@@ -720,7 +733,7 @@ void Storage::scan(Engine& e, bool quiet, bool set_same) {
     struct Found {
         char name[kProjectNameLen];
         int64_t mt, size;
-        bool bak;
+        bool bak, archived;
     };
     static Found found[kScanMax];   // storage thread only
     int nf = 0;
@@ -733,8 +746,15 @@ void Storage::scan(Engine& e, bool quiet, bool set_same) {
             std::snprintf(bak, sizeof bak, "%s.bak", path);
             Found& f = found[nf];
             f.bak = stat_file(bak, nullptr, nullptr);
+            f.archived = false;
             if (!stat_file(path, &f.mt, &f.size)) {
-                if (!f.bak || !stat_file(bak, &f.mt, &f.size)) continue;   // an empty folder
+                if (!f.bak || !stat_file(bak, &f.mt, &f.size)) {
+                    // A missing primary and backup must not hide a surviving Earlier folder.
+                    project_history::File files[kProjectEarlierMax];
+                    if (!project_history::list(path, files, *scratch_, buf_) ||
+                        !stat_file(files[0].path, &f.mt, &f.size)) continue;
+                    f.archived = true;
+                }
             }
             copy_name(f.name, de->d_name);
             nf++;
@@ -756,7 +776,7 @@ void Storage::scan(Engine& e, bool quiet, bool set_same) {
         Cached* hit = nullptr;
         for (Cached* c = cache_; c < cache_ + ncache_; c++)
             if (std::strcmp(c->name, f.name) == 0) { hit = c; break; }
-        if (hit == nullptr || hit->mtime_ns != f.mt || hit->size != f.size) {
+        if (hit == nullptr || hit->mtime_ns != f.mt || hit->size != f.size || f.archived) {
             if (hit == nullptr) {
                 if (ncache_ < kScanMax) hit = &cache_[ncache_++];
                 else hit = &cache_[i];   // full: reuse (rare; the list shows 48)
@@ -764,7 +784,7 @@ void Storage::scan(Engine& e, bool quiet, bool set_same) {
             char path[512];
             project_path(f.name, path, sizeof path);
             copy_name(hit->name, f.name);
-            hit->mtime_ns = f.mt;
+            hit->mtime_ns = f.archived ? -1 : f.mt;   // a restored primary may have the archive's time and size
             hit->size = f.size;
             fill_entry(f.name, path, hit->e);
         }
@@ -1119,9 +1139,8 @@ bool Storage::poll(Engine& e) {
         ok = open_earlier(e, req, name, res.time, res.flag, err);
         break;
     case StorageOp::StageWrite:
-        ok = stage_edits::preserve(dir_, name, e.stage_project(), buf_, std::time(nullptr));
-        if (!ok) std::fprintf(stderr, "kern-engine: stage checkpoint failed for %s\n", name[0] ? name : "Untitled");
-        else publish_stage(e);
+        ok = write_stage_checkpoint(dir_, name, e, buf_);
+        if (ok) publish_stage(e);
         break;
     case StorageOp::StageList:
         publish_stage(e);

@@ -174,7 +174,7 @@ void Engine::rec_command(const Command& c) {
         case Cmd::SetRecLength:
             p.rec_length = kRecLengthBars[rec_length_index(c.a)];
             // While recording the new length counts from here; OFF records on until REC or STOP.
-            if (recording_) rec_len_left_ = p.rec_length ? 16 * int(p.rec_length) : -1;
+            if (recording_) rec_len_left_ = p.rec_length ? bar16() * int(p.rec_length) : -1;
             toast("Record length: %s", rec_length_name(p.rec_length));
             break;
         case Cmd::MotionTouch: {

@@ -6,6 +6,7 @@
 #include "kern_abi.h"
 
 #include <cstddef>
+#include <new>
 
 namespace kern::mach {
 namespace {
@@ -54,7 +55,7 @@ bool BeatRepeat::init(float sample_rate) {
     if (ring_frames_ < 2) ring_frames_ = 2;
 
     // Interleaved stereo, so two floats a frame. 2.93 MiB at 48 kHz.
-    ring_ = new float[2 * std::size_t(ring_frames_)];
+    ring_ = new (std::nothrow) float[2 * std::size_t(ring_frames_)];
     if (ring_ == nullptr) return false;
     for (int i = 0; i < 2 * ring_frames_; i++) ring_[i] = 0.0f;
 

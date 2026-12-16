@@ -15,10 +15,11 @@ uint8_t clamp_amount(int v) { return uint8_t(v < 0 ? 0 : (v > int(kPerfAmountMax
 
 PerfMix::~PerfMix() { delete[] loop_buffer_; }
 
-bool PerfMix::init(float sample_rate) {
+bool PerfMix::init(float sample_rate, bool enable_looper) {
     rate_ = sample_rate > 1.0f ? sample_rate : 44100.0f;
     if (!tape_.init(rate_)) return false;
     fx_dsp_.init(rate_);
+    if (!enable_looper) return true;
     loop_capacity_ = uint32_t(kLooperSeconds * rate_);
     // The longest take, and behind it the room for its seam's tail (machines/looper.hpp).
     const uint32_t frames = loop_capacity_ + mach::kLoopSeamFrames;
@@ -57,6 +58,7 @@ const char* PerfMix::command(const Command& c, float bpm, float frames_per_bar) 
             return nullptr;
         }
         case Cmd::PerfLooper:
+            if (!loop_buffer_) return nullptr;
             if (c.a == 0) {
                 looper_mix_ = clamp_amount(c.b);
                 loop_leaving_ = false;

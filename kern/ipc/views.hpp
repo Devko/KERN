@@ -15,7 +15,7 @@ namespace kern {
 
 constexpr int kModViewSlots = 2;   // core/mod.hpp kModSlots (commands.hpp ModField)
 constexpr int kSpineViewSections = 7;   // core/spine.hpp kSpineSections
-constexpr uint32_t kViewVersion = 84;  // FX catalogue expanded to 56
+constexpr uint32_t kViewVersion = 85;  // live launch, checkpoint and polyphony feedback
                                        // 83: expansion wheel and effective pad feedback
                                        // 81: expansion index, preview and pad mix
                                        // 72: temporary mixer reference; 2: UI agent appended EngineView detail, SurfaceView edit
@@ -1127,6 +1127,11 @@ struct EngineView {
     uint32_t ed_loop_start, ed_loop_end, ed_marks[kSmpViewCues];
     uint8_t ed_beats, ed_points;
     uint16_t xp_preview_row;   // 1-based in this sample_gen, 0 when no preview
+    // v85. Voice load is the higher of weighted cost and voice count, in percent.
+    uint8_t poly_voices, poly_load, poly_limited, cpu_hot;
+    uint8_t launch_saving, launch_ringing, launch_release, checkpoint_pending;
+    uint8_t checkpoint_failed;
+    char checkpoint_name[kProjectNameLen];
 };
 
 enum TrackFreezeState : uint8_t { kFreezeIdle, kFreezeArmed, kFreezeCapturing, kFreezePlaying };

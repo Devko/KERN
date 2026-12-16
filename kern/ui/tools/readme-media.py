@@ -53,6 +53,23 @@ SCREENS2 = """0.3 tap play
 7.0 tap master
 8.5 shot {o}/08-master.png
 """
+# A third session: the effect type sheet on RETURN D (the long reverbs and MOSAIC) and the master-out spectrum.
+SCREENS3 = """0.3 tap play
+0.6 cmd chainjump a=7 b=1
+2.0 tap mixer
+2.4 tap master
+2.8 tap master
+3.2 tap knobs
+3.6 tap knobs
+4.0 tap knobs
+4.4 touch q1
+5.2 shot {o}/09-effects.png
+5.5 untouch q1
+6.0 tap master
+7.0 press pad56
+7.1 release pad56
+10.5 shot {o}/10-spectrum.png
+"""
 TOUR = """0.3 tap play
 0.6 cmd chainjump a=7 b=1
 4.0 touch q1
@@ -60,23 +77,30 @@ TOUR = """0.3 tap play
 4.6 turn q1 4
 5.0 turn q1 -3
 6.2 untouch q1
-7.0 tap mixer
-10.5 tap navigate
+6.8 tap mixer
+9.3 tap clip
+11.6 tap navigate
 13.8 cmd select track=9
 14.0 tap note
-17.5 cmd select track=10
-17.7 tap edit
-18.6 touch q5
-18.8 turn q5 6
-19.3 turn q5 6
-19.9 turn q5 -10
-21.0 untouch q5
-21.6 tap edit
-21.9 tap stepseq
-22.8 press shift
-25.0 release shift
+16.5 cmd select track=10
+16.7 tap edit
+17.5 touch q5
+17.7 turn q5 6
+18.2 turn q5 6
+18.8 turn q5 -10
+19.8 untouch q5
+20.3 tap edit
+20.6 tap master
+22.0 tap master
+22.4 tap knobs
+22.7 tap knobs
+23.0 tap knobs
+23.4 touch q1
+25.0 untouch q1
+25.6 press shift
+27.4 release shift
 """
-FPS, PASSES, T0, T1 = 12, 4, 1.0, 26.5
+FPS, PASSES, T0, T1 = 12, 4, 1.0, 27.6
 
 
 def session(script_text, tmp):
@@ -114,6 +138,7 @@ def main():
         session('0.3 tap play\n1.0 tap stop\n', tmp)   # writes the factory samples once
         session(SCREENS.format(o=OUT), tmp)
         session(SCREENS2.format(o=OUT), tmp)
+        session(SCREENS3.format(o=OUT), tmp)
         frames = os.path.join(tmp, 'frames')
         os.makedirs(frames)
         acts = [(float(a.split()[0]), a) for a in TOUR.splitlines() if a.strip()]

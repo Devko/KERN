@@ -1,6 +1,6 @@
 // KERN: the project model, sized for the MVP's limits (ipc/commands.hpp) and allocated once.
-// Plain data only (trivially copyable): the audio thread owns the live copy, a save copies it
-// whole for the storage thread, and a load swaps in a copy the storage thread filled.
+// The audio thread owns the live project. Saves stage a consistent copy across blocks
+// (engine/snapshot.cpp). A load swaps in a copy the storage thread filled.
 //
 // Sound lives per TRACK (machine, 32 params, scenes); steps live per PATTERN and track. Track
 // params are 0..1 floats; a step lock stores one byte 0..255 of the same range.
@@ -181,6 +181,9 @@ struct StepPool {
     uint64_t map[kStepPages / 64];       // bit: page taken
     StepPage page[kStepPages];
     Step sink;                           // where a write goes when the pool is full (dropped)
+    // Audio-thread bookkeeping only. A writer requeues its page during a staged save.
+    uint64_t pending[kStepPages / 64];
+    void touch(int i) { pending[i >> 6] |= uint64_t(1) << (i & 63); }
 };
 
 // A machine byte that no knob reaches, set by the track's preset (core/presets.hpp, docs/concept/13):
@@ -371,10 +374,10 @@ struct Project {
     Kit kits[kKits];
     // SQ14: knob lines over the chain (core/songauto.hpp). Saved as SAUT.
     SongAuto song_auto;
-    // SQ3: every pattern's steps (see StepPool above). Last: a snapshot copies the pages in use.
+    // SQ3: snapshots copy the step pages in use (see StepPool above).
     StepPool pool;
     // LV34: every pattern's motion lanes, the macro and MASTER moves recorded (core/motion.hpp).
-    // A pool like the steps'; the snapshot copies the pages in use.
+    // Snapshots compare motion data in the same small spans as the other fields.
     MotionStore motion;
     // RETURN A-D's slots (A-C: OFF is STOCK, the mixer's own effects) and MASTER FX 1, 2
     // (25-effects.md, FX1, FX2). Saved as FXPR.
@@ -401,6 +404,7 @@ struct Project {
     uint8_t choke_group[kMaxTracks];
     XyLayout xy_layouts[kXyLayouts - 1];  // custom slots 1..3, saved in XYLY
     uint8_t xy_layout_slot;               // 0 is the built-in layout
+    uint16_t pending_kits;                // like StepPool::pending, never serialized
 };
 
 // --- helpers (none allocate; all are safe on the audio thread) -----------------------------

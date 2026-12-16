@@ -1,7 +1,5 @@
 // Named project history through real request queues, atomic saves and the startup loader.
-#define main project_tests_main
-#include "test_engine_projects.cpp"
-#undef main
+#include "project_fixture.hpp"
 #include "engine/stage_edits.hpp"
 
 namespace {
@@ -23,6 +21,30 @@ std::string bytes_at(const char* path) {
     const size_t n = file_read(path, g_buf, kProjectFileMax);
     CHECK(n > 0);
     return std::string(reinterpret_cast<char*>(g_buf), n);
+}
+
+void test_same_name_and_archive_only_project() {
+    RecoveryRig r;
+    r.save("GIG", 90.0f);
+    r.tempo(91.0f);
+    send_name(*r.e, "gig");
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectSaveAs), *r.v);
+    CHECK(!std::strcmp(r.e->project_name(), "GIG"));
+    list(r, "GIG");
+    CHECK(r.v->project_earlier.count == 1);
+    r.save("OTHER", 120.0f);
+    char primary[512], bak[520];
+    CHECK(r.st->project_path("GIG", primary, sizeof primary));
+    std::snprintf(bak, sizeof bak, "%s.bak", primary);
+    CHECK(::unlink(primary) == 0);
+    CHECK(::unlink(bak) == 0);
+    round_trip(*r.e, *r.st, cmd(Cmd::ProjectRescan), *r.v);
+    const int row = find(*r.v, "GIG");
+    CHECK(row >= 0 && (r.v->proj[row].flags & kProjBroken));
+    list(r, "GIG");
+    CHECK(r.v->project_earlier.count == 1);
+    r.open("GIG");
+    CHECK(r.e->project().bpm == 90.0f);
 }
 
 void test_history_and_restore() {
@@ -303,6 +325,74 @@ void test_setlist_deferred_row_keeps_identity() {
     CHECK(std::strcmp(r.e->project_name(), "B") != 0);
 }
 
+void test_history_keeps_outgoing_edits() {
+    RecoveryRig r;
+    r.save("GIG", 90.f);
+    save(r, 94.f);
+    list(r, "GIG");
+    r.tempo(121.f);
+    r.e->command(cmd(Cmd::ProjectEarlierOpen, 0, 0, 0, 0, int32_t(r.v->project_earlier.generation)));
+    settle_workflow(r);
+    CHECK(r.e->project().bpm == 90.f && r.v->project_dirty && r.v->saved_bpm == 94.f);
+    const auto files = stage_edits::list(r.dir);
+    CHECK(files.size() == 1);
+    if (!files.empty()) {
+        auto* p = new Project;
+        CHECK(project_load_file(*p, files[0].path, g_buf, kProjectFileMax) && p->bpm == 121.f);
+        delete p;
+    }
+}
+
+void test_live_launch_with_slow_card() {
+    enum Result { complete, write_error, shutdown };
+    for (Result result : {complete, write_error, shutdown}) {
+        const bool fail = result == write_error;
+        RecoveryRig r;
+        r.save("A", 90.f);
+        r.save("B", 91.f);
+        r.save("C", 92.f);
+        write_two_song_list(r);
+        settle_workflow(r);
+        r.tempo(120.f);
+        r.e->command(cmd(Cmd::PlayFromTop));
+        run_blocks(*r.e, 64);
+        r.e->command(cmd(Cmd::SetListGo, 0, 0, 0, 0, int32_t(r.v->setlist_gen)));
+        run_blocks(*r.e, 100);
+        r.e->build_view(*r.v);
+        CHECK(r.v->proj_queued == 2 && r.v->proj_queued_bar == 1);
+        // Keep the worker asleep through the scheduled line. The snapshot must remain immutable.
+        run_blocks(*r.e, 1250);
+        CHECK(!std::strcmp(r.e->project_name(), "A"));
+        r.e->build_view(*r.v);
+        CHECK(r.v->checkpoint_pending && !r.v->checkpoint_failed);
+        r.tempo(115.f);
+        if (result == shutdown) {
+            r.st->shutdown(*r.e);
+            r.boot();
+            const auto files = stage_edits::list(r.dir);
+            CHECK(files.size() == 1 && !std::strcmp(files[0].name, "C"));
+            CHECK(!std::strcmp(r.e->project_name(), "A"));
+            continue;
+        }
+        if (fail) file_fault_inject(4);
+        CHECK(r.st->poll(*r.e));
+        run_blocks(*r.e, 1);
+        r.e->build_view(*r.v);
+        CHECK(!r.v->checkpoint_pending && bool(r.v->checkpoint_failed) == fail);
+        if (fail) CHECK(std::strstr(r.v->toast, "Stage edits not kept: C") && !std::strcmp(r.v->checkpoint_name, "C"));
+        else {
+            const auto files = stage_edits::list(r.dir);
+            CHECK(files.size() == 1);
+            if (!files.empty()) {
+                auto* p = new Project;
+                CHECK(project_load_file(*p, files[0].path, g_buf, kProjectFileMax));
+                CHECK(!std::strcmp(files[0].name, "C") && p->bpm == 120.f);
+                delete p;
+            }
+        }
+    }
+}
+
 void test_dirty_launch_waits_for_current_checkpoint() {
     RecoveryRig r;
     r.save("A", 90.f);
@@ -391,6 +481,7 @@ void test_stage_restore_and_discard() {
 int main() {
     test_performance_snapshots();
     test_history_and_restore();
+    test_same_name_and_archive_only_project();
     test_interrupted_save_and_fallback();
     test_history_follows_rename();
     test_dirty_rename_recovers();
@@ -399,6 +490,8 @@ int main() {
     test_resumed_history_keeps_saved_reference();
     test_setlist_deferred_row_keeps_identity();
     test_dirty_launch_waits_for_current_checkpoint();
+    test_live_launch_with_slow_card();
+    test_history_keeps_outgoing_edits();
     test_new_keeps_edits_and_stage_failure_still_opens();
     test_stage_restore_and_discard();
     return finish("test_engine_earlier_saves");

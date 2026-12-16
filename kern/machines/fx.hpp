@@ -43,7 +43,7 @@ class FxEngine {
 public:
     virtual ~FxEngine() = default;
     // FxPool::init only: the lines, from the heap.
-    virtual void init(float sample_rate) = 0;
+    virtual bool init(float sample_rate) = 0;
     // Control rate: the slot's bytes, the beat in seconds (tempo-synced times), and whether the
     // engine is quiet (a new time may jump rather than glide).
     virtual void set(const uint8_t *bytes, float beat_seconds, bool quiet) = 0;
@@ -103,7 +103,7 @@ public:
     ~FxPool();
     FxPool(const FxPool &) = delete;
     FxPool &operator=(const FxPool &) = delete;
-    void init(float sample_rate);
+    bool init(float sample_rate);
     // A free engine of `type` whose lines are clear, or nullptr (the pool of that type is spent,
     // still clearing, or OFF).
     FxEngine *take(FxType type);

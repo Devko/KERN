@@ -1,6 +1,7 @@
 // KERN: the preset list and the user preset files. engine/preset_store.hpp says what is where.
 #include "preset_store.hpp"
 
+#include <new>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,8 +39,9 @@ void mkdirs(const char* a, const char* b, const char* c) {
 
 bool PresetStore::init(const char* data_dir) {
     copy_name(dir_, sizeof dir_, data_dir);
-    list_ = new PresetListData();
-    text_ = new char[kTextMax];
+    list_ = new (std::nothrow) PresetListData();
+    text_ = new (std::nothrow) char[kTextMax];
+    if (!list_ || !text_) return false;
     list_->machine = 255;
     return true;
 }

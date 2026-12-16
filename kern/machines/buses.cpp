@@ -24,6 +24,7 @@
 // live in dsp/masterloops.ti.c, which build_app.py sends to cl6x while this file goes through
 // GCC (CLAUDE.md's *.ti.c rule; docs/archive/BUDGET_MILESTONES.md, M2, has the figures). The arithmetic moved
 // unchanged.
+#include <new>
 #include "buses.hpp"
 
 #include "masterloops.h"
@@ -648,28 +649,30 @@ float largest(float a, float b) { return a > b ? a : b; }
 
 }  // namespace
 
-void Mixer::init(float sample_rate) {
+bool Mixer::init(float sample_rate) {
     rate_ = sample_rate;
     for (int t = 0; t < kTracks; t++) track_gain_[t] = track_gain_now_[t] = 1.0f;   // LV38: THRU
 
-    // The only allocation in this file, and the reason init() belongs in App::init().
-    delay_.init(kMaxDelaySeconds, sample_rate);
+    // Reserve all lines before the mixer can reach the audio thread.
+    if (!delay_.init(kMaxDelaySeconds, sample_rate)) return false;
     // Two delay times: with ping-pong the echoes swap sides each pass and repeat every second.
-    freeze_.init(sample_rate, 2.0f * kMaxDelaySeconds);
-    reverb_.init(sample_rate);
+    if (!freeze_.init(sample_rate, 2.0f * kMaxDelaySeconds)) return false;
+    reverb_buffer_.reset(new (std::nothrow) float[enaga_reverb_memory(sample_rate)]());
+    if (!reverb_buffer_) return false;
+    enaga_reverb_init(&reverb_.state_, reverb_buffer_.get(), sample_rate);
     // The ambient modes' own lines (dsp/ambient.hpp): 4.4 MiB for 12 s of stereo, 0.55 MiB of hall.
-    long_delay_.init(sample_rate);
-    hall_.init(sample_rate);
+    if (!long_delay_.init(sample_rate)) return false;
+    if (!hall_.init(sample_rate)) return false;
     // The chorus's two lines: about 17 ms each, 2 x 1024 floats.
-    chorus_.init(sample_rate);
+    if (!chorus_.init(sample_rate)) return false;
 
     duck_.init(sample_rate);
-    // The effect slots' engines (fx.hpp): about 19 MiB of lines, all taken here.
-    fx_pool_.init(sample_rate);
+    // Allocate the effect pool before the audio callback can take a slot.
+    if (!fx_pool_.init(sample_rate)) return false;
     for (int t = 0; t < kTracks; t++) {
         chains_[t].init(sample_rate);
         chains_[t].set_inserts(inserts_[t]);
-        chains_[t].allocate_width();   // WID on a mono track: 12 ms of line each
+        if (!chains_[t].allocate_width()) return false;   // WID on a mono track: 12 ms of line each
         // KERN: no SLAP line (0.66 s x 64 tracks); a chain without one ignores ChainMix::slap.
     }
     input_chain_.init(sample_rate);
@@ -705,6 +708,7 @@ void Mixer::init(float sample_rate) {
     dirty_ = 0;
 
     prepare(SendSettings{}, MasterSettings{});
+    return true;
 }
 
 void Mixer::prepare(const SendSettings &sends, const MasterSettings &master_settings) {
@@ -1221,6 +1225,11 @@ void Mixer::add_input(const float *interleaved, int frames) {
         out.send_c = diag_[4];
         out.send_d = diag_[5];
     }
+    if (ring_meter_) {
+        ring_input_ = true;
+        std::copy_n(mix_l_, frames_, ring_l_);
+        std::copy_n(mix_r_, frames_, ring_r_);
+    }
     insert.process_pair(scratch_, scratch_r_, frames_, out);
     if (!bad_) return;
     bool finite = true;
@@ -1355,6 +1364,22 @@ void Mixer::delay_process(const float *in_l, const float *in_r, float *out_l, fl
 void Mixer::finish_block(float *out, int frames) {
     const int n = frames_;
 
+    // Isolate only the dry monitor contribution, before drum and group sums.
+    if (ring_meter_ && ring_input_) {
+        for (int i = 0; i < n; ++i) {
+            ring_l_[i] = mix_l_[i] - ring_l_[i];
+            ring_r_[i] = mix_r_[i] - ring_r_[i];
+        }
+    }
+    const auto measure_ring = [&] {
+        ring_peak_ = 0.f;
+        for (int i = 0; i < n; ++i) {
+            const float l = mix_l_[i] - (ring_input_ ? ring_l_[i] : 0.f);
+            const float r = mix_r_[i] - (ring_input_ ? ring_r_[i] : 0.f);
+            ring_peak_ = std::max(ring_peak_, std::max(std::abs(l), std::abs(r)));
+        }
+    };
+
     // AU-1b: the chains were checked one by one (process_track), so the buses start clean; each
     // stage below is checked in turn while diagnosing.
     const bool diag = bad_ && n > 0;
@@ -1371,6 +1396,10 @@ void Mixer::finish_block(float *out, int frames) {
     // --- the drum bus, into the mix before the returns join it -------------------------------
     if (drum_on_ && n > 0) drum_bus(n);
     if (diag) stage_ok("drum bus", &Mixer::heal_drum_bus);
+
+    // Shared returns cannot be separated from an active input send. In that case
+    // meter after groups and drums, and let the wet tails carry over the handoff.
+    if (ring_meter_ && ring_shared_) measure_ring();
 
     // FX2 (25-effects.md): RETURN A-C are slots. OFF is STOCK, the mixer's own effects below, set
     // from MASTER as before; any other type takes the bus instead, and the stock effect, fed
@@ -1581,6 +1610,7 @@ void Mixer::finish_block(float *out, int frames) {
         std::memcpy(pre_l_, mix_l_, sizeof(float) * std::size_t(n));
         std::memcpy(pre_r_, mix_r_, sizeof(float) * std::size_t(n));
     }
+    if (ring_meter_ && !ring_shared_) measure_ring();
     if (n > 0) master(n);
     if (diag) stage_ok("master", &Mixer::heal_master);
     if (fading || master_in_ < kPanicFadeFrames) panic_master(n);

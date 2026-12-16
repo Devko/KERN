@@ -72,7 +72,7 @@ public:
 
     // Start-up: allocates every instance and the pools. `midi`: where the MIDI machines send (the
     // engine's ring for the surface thread); null sends nothing.
-    void init(float rate, int tracks, mach::MidiSink* midi = nullptr);
+    bool init(float rate, int tracks, mach::MidiSink* midi = nullptr);
 
     // The instance track t plays for machine m; no allocation. An id this build does not have:
     // KICK, as before the registry (a project file maps unknown keys before this, core/projfile).

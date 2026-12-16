@@ -197,6 +197,9 @@ The desktop render sequence includes separate fixtures for menus, live play and 
 A screenshot confirms only the visible state. The engine tests separately check the saved data,
 recording destination, event order and transitions.
 
+See the [live reliability checks](../reviews/2026-12-16-live-reliability.md) for the updated launch,
+recording, monitoring and recovery behavior and a timed rehearsal.
+
 ## Physical verification still open
 
 Use a disposable two-song rehearsal project. Confirm pad velocity and aftertouch, printed labels,

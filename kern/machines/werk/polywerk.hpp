@@ -68,7 +68,7 @@ public:
     ~PolyWerkPool();
     PolyWerkPool(const PolyWerkPool &) = delete;
     PolyWerkPool &operator=(const PolyWerkPool &) = delete;
-    void init(float sample_rate);     // start-up: makes the kSize synths
+    bool init(float sample_rate);     // start-up: makes the kSize synths
     pf::Synth *acquire();             // null when every synth is taken
     void give_back(pf::Synth *synth); // silences it first
     int free_count() const;
@@ -92,7 +92,7 @@ public:
     PolyWerkPresets(const PolyWerkPresets &) = delete;
     PolyWerkPresets &operator=(const PolyWerkPresets &) = delete;
     const PolyWerkPreset *get(int index) const {
-        return index >= 0 && index < kCount ? &preset_[index] : nullptr;
+        return preset_ && index >= 0 && index < kCount ? &preset_[index] : nullptr;
     }
 private:
     PolyWerkPreset *preset_ = nullptr;

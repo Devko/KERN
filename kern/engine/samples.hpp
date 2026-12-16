@@ -45,6 +45,7 @@ public:
     int free_slot() const;                     // an empty slot; -1 none
     void retire(int slot);                     // unpublish; freed by a later collect
     int collect();                             // frees what the audio thread no longer holds; how many
+    void set_decode_limit(uint64_t bytes) { decode_limit_ = bytes; }
     uint64_t bytes() const { return bytes_ + *reserved_; }  // includes retired data and staged kits
     const char* name(int slot) const { return slot >= 0 && slot < kSampleSlots ? names_[slot] : ""; }
     int retired() const { return nretired_; }
@@ -107,6 +108,7 @@ private:
     Retired retired_[kMaxRetired] = {};
     int nretired_ = 0;
     uint64_t bytes_ = 0;
+    uint64_t decode_limit_ = UINT64_MAX;
     // A cancelled storage job may outlive this store when the engine shuts down.
     std::shared_ptr<uint64_t> reserved_ = std::make_shared<uint64_t>(0);
     uint32_t serial_ = 0;

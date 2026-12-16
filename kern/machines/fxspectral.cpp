@@ -1,6 +1,7 @@
 // SPECTRAL. A 512-point STFT at 75% overlap. Analyse on one block,
 // resynthesise on the next. The oscillator for each bin advances by the
 // measured phase difference even after the modulator falls silent.
+#include <new>
 #include "fxdsp.hpp"
 #include "fft.hpp"
 
@@ -95,9 +96,9 @@ class Spectral final : public FxEngine {
     }
 
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(3 * N + 7 * B);
+        if (!arena_.reserve(3 * N + 7 * B)) return false;
         in_ = arena_.take(N);
         left_ = arena_.take(N);
         right_ = arena_.take(N);
@@ -120,6 +121,7 @@ public:
             rev_[i] = uint16_t(r);
         }
         clear();
+        return true;
     }
     void set(const uint8_t *bytes, float beat, bool) override {
         const auto param = [&](int i) { return fx_param_value(fx_desc(type).field[i], bytes[i], beat); };
@@ -156,5 +158,5 @@ public:
 
 }  // namespace
 
-FxEngine *make_spectral_fx() { return new Spectral; }
+FxEngine *make_spectral_fx() { return new (std::nothrow) Spectral; }
 }  // namespace kern::mach

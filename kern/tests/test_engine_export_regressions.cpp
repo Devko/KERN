@@ -1,7 +1,7 @@
-#define main sample_original_tests
-#include "test_engine_samples.cpp"
-#undef main
+#include "sample_fixture.hpp"
 #include "core/settings.hpp"
+#include "core/songauto.hpp"
+#include <sys/resource.h>
 #include <chrono>
 #include <thread>
 
@@ -12,14 +12,19 @@ int main() {
     st.init(dir);
     char path[600];
     std::snprintf(path, sizeof path, "%s/Samples/hit.wav", dir);
-    auto bytes = wav16(4410);
+    // Opt in on a host with room for a live engine and two concurrent renderers.
+    const bool stress = std::getenv("KERN_TEST_EXPORT_STRESS") != nullptr;
+    auto bytes = wav16(stress ? 16 * 1024 * 1024 : 4410);
     FILE* f = std::fopen(path, "wb");
     CHECK(f);
     CHECK(std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size());
     CHECK(std::fclose(f) == 0);
+    std::vector<uint8_t>().swap(bytes);
     Engine* e = make_engine(false);
     Project* p = new Project;
     project_init(*p);
+    p->chain_len = 1;
+    CHECK(auto_put(*auto_take(p->song_auto, 0), 0, 100));
     track_init(p->tracks[0], MachineId::Sampler, 0);
     add_zone(*p, 0, "hit.wav", 60, 0, 127);
     e->set_project(*p);
@@ -32,14 +37,45 @@ int main() {
     const int live_slot = e->machine_bank().samples().find("hit.wav");
     CHECK(live_slot >= 0);
     e->command(cmd(Cmd::ToggleStep, 0, 0));
-    e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kExSource, kExportPattern));
+    e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kExSource, kExportSong));
     e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kExStems, 0));
     for (int pass = 0; pass < 2; pass++) {
         e->set_project_name("ONE", false);
         if (pass) CHECK(::unlink(path) == 0);
         e->command(cmd(Cmd::Setting, 0, 0, 0, settings::kExGo, 0));
         run_blocks(*e, 2);
-        st.poll(*e);
+        const auto& lane = e->storage_project().song_auto.lane[0];
+        CHECK(lane.n == 1 && lane.pt[0].v == 100);
+        if (stress && !pass) {
+            CHECK(e->machine_bank().samples().bytes() >= (64u << 20));
+            PreviewRequest request{};
+            request.token = 7;
+            request.candidate_seq = 1;
+            track_init(request.reference.track, MachineId::Sampler, 0);
+            request.reference.track.smap = p->tracks[0].smap;
+            std::snprintf(request.reference.sample_path[0], kSamplePathLen, "preview.wav");
+            request.candidate = request.reference;
+            preset_capture(request.candidate.track, request.candidate_preset);
+            std::snprintf(request.candidate_preset.sample, kSamplePathLen, "preview.wav");
+            write_file((std::string(dir) + "/Samples/preview.wav").c_str(), wav16(1024 * 1024));
+            e->preview_wanted_token.store(request.token);
+            CHECK(e->to_preview.push(request));
+        }
+        st.poll(*e);  // starts the preview before admitting the export
+        if (stress && !pass) {
+            CHECK(e->export_status.state.load() == kExRunning || e->export_status.state.load() == kExDone);
+            PreviewResult result{};
+            for (int i = 0; i < 15000 && !e->from_preview.pop(result); ++i) {
+                st.preview_poll(*e);
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            CHECK(result.token == 7 && result.ok);
+            CHECK(e->machine_bank().samples().find("hit.wav") == live_slot);
+            CHECK(::unlink((std::string(dir) + "/Samples/preview.wav").c_str()) == 0);
+            rusage usage{};
+            CHECK(getrusage(RUSAGE_SELF, &usage) == 0);
+            std::printf("64 MiB decoded sample, concurrent preview and export, peak RSS %ld KiB\n", usage.ru_maxrss);
+        }
         e->set_project_name("TWO", false);
         for (int i = 0; i < 6000 && e->export_status.state.load() == kExRunning; i++) {
             run_blocks(*e, 2);

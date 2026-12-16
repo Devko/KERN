@@ -20,6 +20,7 @@
 //
 // Real time: every engine takes its lines from the heap in init() (FxPool::init); nothing allocates
 // later.
+#include <new>
 #include <cmath>
 #include <cstring>
 
@@ -83,12 +84,13 @@ float safe_d(float d, const Line &l) { return clampf(d, 2.0f, float(l.mask) - 6.
 // --- DUB: TIME FDBK TONE DRIVE MOD SPRING ----------------------------------------------------------
 class DubFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t((kDelayMax + 0.1f) * rate) + 8;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxType t = FxType::dub;
@@ -164,12 +166,13 @@ private:
 // (the two always add to one). The right channel's heads lag by WIDTH x a quarter cycle.
 class ReverseFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t((kDelayMax + 0.1f) * rate) + 8;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::reverse_delay;
@@ -322,10 +325,11 @@ private:
 
 class RoomFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(RoomCore::floats(rate));
+        if (!arena_.reserve(RoomCore::floats(rate))) return false;
         core_.attach(arena_, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::room;
@@ -361,10 +365,11 @@ private:
 // --- GATED: HOLD CLOSE THRESH SIZE TONE WIDTH -------------------------------------------------------
 class GatedFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(RoomCore::floats(rate));
+        if (!arena_.reserve(RoomCore::floats(rate))) return false;
         core_.attach(arena_, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::gated;
@@ -424,12 +429,13 @@ private:
 class SpringFx final : public FxEngine {
 public:
     static constexpr int kStages = 12;
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t(0.08f * rate);
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::spring;
@@ -491,11 +497,12 @@ private:
 // --- TAPE SAT: DRIVE TONE BUMP FLUTTER ----------------------------------------------------------------
 class TapeSatFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(256));
+        if (!arena_.reserve(2 * Line::floats_for(256))) return false;
         for (Line &l : line_) l.attach(arena_, 256);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::tape_sat;
@@ -558,11 +565,12 @@ private:
 // --- COMB: NOTE FDBK TONE SPREAD -----------------------------------------------------------------------
 class CombFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(uint32_t(rate / 60.0f) + 8));
+        if (!arena_.reserve(2 * Line::floats_for(uint32_t(rate / 60.0f) + 8))) return false;
         for (Line &l : line_) l.attach(arena_, uint32_t(rate / 60.0f) + 8);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::comb;
@@ -611,7 +619,7 @@ private:
 // and the changes eased by SMOOTH: the trance gate.
 class GateFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::gate;
         thresh_ = ed::db_to_gain(param(t, b, 0, beat_s));
@@ -670,7 +678,7 @@ private:
 // gain, where it is below (the decay) SUSTAIN does, each by up to 12 dB.
 class TransientFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::transient;
         attack_ = clampf(param(t, b, 0, beat_s), -1.0f, 1.0f);
@@ -721,7 +729,7 @@ private:
 // --- RING: FREQ SHAPE TONE DRIFT ----------------------------------------------------------------------
 class RingFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::ring;
         hz_ = clampf(param(t, b, 0, beat_s), 20.0f, 5000.0f);
@@ -769,7 +777,7 @@ private:
 // subtract it; with feedback the partials keep climbing: the barberpole.
 class ShiftFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::shifter;
         shift_ = clampf(param(t, b, 0, beat_s), -2000.0f, 2000.0f);
@@ -846,13 +854,14 @@ private:
 // slice). A new RATE starts at the next cycle.
 class StutterFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         cap_ = int(1.0f * rate) + 4;
-        arena_.reserve(2 * std::size_t(cap_));
+        if (!arena_.reserve(2 * std::size_t(cap_))) return false;
         buf_[0] = arena_.take(std::size_t(cap_));
         buf_[1] = arena_.take(std::size_t(cap_));
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::stutter;
@@ -926,12 +935,13 @@ private:
 class GrainFx final : public FxEngine {
 public:
     static constexpr int kGrains = 12;
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t((kDelayMax + 0.1f) * rate) + 8;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::grain;
@@ -1025,20 +1035,20 @@ private:
 
 FxEngine *make_phase2_fx(FxType type) {
     switch (type) {
-        case FxType::dub:           return new DubFx;
-        case FxType::reverse_delay: return new ReverseFx;
-        case FxType::room:          return new RoomFx;
-        case FxType::spring:        return new SpringFx;
-        case FxType::gated:         return new GatedFx;
-        case FxType::tape_sat:      return new TapeSatFx;
-        case FxType::comb:          return new CombFx;
-        case FxType::gate:          return new GateFx;
-        case FxType::transient:     return new TransientFx;
-        case FxType::ring:          return new RingFx;
-        case FxType::shifter:       return new ShiftFx;
-        case FxType::stutter:       return new StutterFx;
-        case FxType::grain:         return new GrainFx;
-        default:                    return new RingFx;   // not reached: FxPool asks for these only
+        case FxType::dub:           return new (std::nothrow) DubFx;
+        case FxType::reverse_delay: return new (std::nothrow) ReverseFx;
+        case FxType::room:          return new (std::nothrow) RoomFx;
+        case FxType::spring:        return new (std::nothrow) SpringFx;
+        case FxType::gated:         return new (std::nothrow) GatedFx;
+        case FxType::tape_sat:      return new (std::nothrow) TapeSatFx;
+        case FxType::comb:          return new (std::nothrow) CombFx;
+        case FxType::gate:          return new (std::nothrow) GateFx;
+        case FxType::transient:     return new (std::nothrow) TransientFx;
+        case FxType::ring:          return new (std::nothrow) RingFx;
+        case FxType::shifter:       return new (std::nothrow) ShiftFx;
+        case FxType::stutter:       return new (std::nothrow) StutterFx;
+        case FxType::grain:         return new (std::nothrow) GrainFx;
+        default:                    return new (std::nothrow) RingFx;   // not reached: FxPool asks for these only
     }
 }
 

@@ -29,6 +29,6 @@ firmware other than build `20261106132031` has been tried. What is still open:
 8. **The menu route back to MPC** (MENU, pad 4, twice) on the current card.
 9. **The dev SSH host-key command** in [DEV-SSH.md](DEV-SSH.md) (`ssh-keygen`): the design needs an ED25519 host key in
    `KERN-DATA/ssh/`; how the author made theirs is not written down.
-10. **The in-KERN update on a Force** ([54](../concept/54-online-update.md) UP3, A143-A148): CHECK, DOWNLOAD,
-   INSTALL, PREVIOUS and a deliberately bad build have run on a PC and under BusyBox, not on a Force. It also
-   needs the owner's release key (UP1) and the site at kern.einblick.dev (UP2).
+10. **A deliberately bad build through the in-KERN update** ([54](../concept/54-online-update.md) UP3, A143-A148). CHECK,
+   DOWNLOAD, INSTALL and PREVIOUS have run on the author's Force (v0.01 to v0.03, 2026-12-14, and later builds from a stick);
+   a build that fails to start on purpose, to see the swap back, has not. Nor has STABLE promotion: the STABLE line is empty.

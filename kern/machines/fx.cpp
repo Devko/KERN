@@ -1,4 +1,5 @@
 // The effect slots: registry, engines, pool, FxUnit (fx.hpp; docs/concept/25-effects.md).
+#include <new>
 #include "fx.hpp"
 
 #include <cmath>
@@ -335,9 +336,10 @@ void to_mono(const float *l, const float *r, float *mono, int n) {
 // --- DIGITAL: today's send A (StockDelay, stockfx.hpp), with the feedback glide of AU-2 ------------------
 class DigitalFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        delay_.init(Mixer::kMaxDelaySeconds, rate);
+        if (!delay_.init(Mixer::kMaxDelaySeconds, rate)) return false;
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxDesc &d = kDescs[int(FxType::digital)];
@@ -394,9 +396,10 @@ private:
 // --- LONG: STRATA's long delay (ambient.hpp), mono in, stereo out ----------------------------------
 class LongFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        long_.init(rate);
+        if (!long_.init(rate)) return false;
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxDesc &d = kDescs[int(FxType::long_delay)];
@@ -429,13 +432,14 @@ private:
 // --- HALL: STRATA's modulated hall (ambient.hpp, SN20), high-passed in as send B is ----------------
 class HallFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        hall_.init(rate);
-        arena_.reserve(fxdsp::PreDelay::floats(rate));
+        if (!hall_.init(rate)) return false;
+        if (!arena_.reserve(fxdsp::PreDelay::floats(rate))) return false;
         pre_.attach(arena_, rate);
         // Send B's input cut, 180 Hz (SendSettings::reverb_high_pass_hz).
         hp_coefficients_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::high_pass, 180.0f, 0.7071f, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxDesc &d = kDescs[int(FxType::hall)];
@@ -483,7 +487,7 @@ private:
 // --- CHORUS: today's send C, enaga's two-line chorus -------------------------------------------------
 class ChorusFx final : public FxEngine {
 public:
-    void init(float rate) override { chorus_.init(rate); }
+    bool init(float rate) override { return chorus_.init(rate); }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxDesc &d = kDescs[int(FxType::chorus)];
         chorus_.set(value(b, d, 0, beat_s), clampf(value(b, d, 1, beat_s), 0.0f, 1.0f));
@@ -882,16 +886,20 @@ void fx_param_text(uint8_t field, uint8_t byte, float beat_seconds, char *out, i
 
 FxPool::FxPool() {
     int k = 0;
-    for (int i = 0; i < kDigital; i++, k++) (engines_[k] = new DigitalFx)->type = FxType::digital;
-    for (int i = 0; i < kLong; i++, k++) (engines_[k] = new LongFx)->type = FxType::long_delay;
-    for (int i = 0; i < kHall; i++, k++) (engines_[k] = new HallFx)->type = FxType::hall;
-    for (int i = 0; i < kChorus; i++, k++) (engines_[k] = new ChorusFx)->type = FxType::chorus;
-    for (int i = 0; i < kTape; i++, k++) (engines_[k] = make_tape_fx())->type = FxType::tape;
-    for (int i = 0; i < kPlate; i++, k++) (engines_[k] = make_plate_fx())->type = FxType::plate;
-    for (int i = 0; i < kSpace; i++, k++) (engines_[k] = make_space_fx())->type = FxType::space;
-    for (int i = 0; i < kEnsemble; i++, k++) (engines_[k] = make_ensemble_fx())->type = FxType::ensemble;
+    const auto put = [&](FxEngine *engine, FxType type) {
+        engines_[k++] = engine;
+        if (engine) engine->type = type;
+    };
+    for (int i = 0; i < kDigital; i++) put(new (std::nothrow) DigitalFx, FxType::digital);
+    for (int i = 0; i < kLong; i++) put(new (std::nothrow) LongFx, FxType::long_delay);
+    for (int i = 0; i < kHall; i++) put(new (std::nothrow) HallFx, FxType::hall);
+    for (int i = 0; i < kChorus; i++) put(new (std::nothrow) ChorusFx, FxType::chorus);
+    for (int i = 0; i < kTape; i++) put(make_tape_fx(), FxType::tape);
+    for (int i = 0; i < kPlate; i++) put(make_plate_fx(), FxType::plate);
+    for (int i = 0; i < kSpace; i++) put(make_space_fx(), FxType::space);
+    for (int i = 0; i < kEnsemble; i++) put(make_ensemble_fx(), FxType::ensemble);
     const auto add = [&](int count, FxType t) {
-        for (int i = 0; i < count; i++, k++) (engines_[k] = make_insert_fx(t))->type = t;
+        for (int i = 0; i < count; i++) put(make_insert_fx(t), t);
     };
     add(kFlanger, FxType::flanger);
     add(kPhaser, FxType::phaser);
@@ -903,20 +911,20 @@ FxPool::FxPool() {
     add(kAutofilt, FxType::autofilt);
     add(kComp, FxType::comp);
     const auto add_colour = [&](int count, FxType t) {
-        for (int i = 0; i < count; i++, k++) (engines_[k] = make_colour_fx(t))->type = t;
+        for (int i = 0; i < count; i++) put(make_colour_fx(t), t);
     };
     add_colour(kMultitap, FxType::multitap);
     add_colour(kAmp, FxType::amp);
     add_colour(kHalf, FxType::half);
     add_colour(kVinyl, FxType::vinyl);
     const auto add_vocal = [&](int count, FxType t) {
-        for (int i = 0; i < count; i++, k++) (engines_[k] = make_vocal_fx(t))->type = t;
+        for (int i = 0; i < count; i++) put(make_vocal_fx(t), t);
     };
     add_vocal(kDoubler, FxType::doubler);
     add_vocal(kTune, FxType::tune);
     add_vocal(kHarmony, FxType::harmony);
     const auto add_p2 = [&](int count, FxType t) {
-        for (int i = 0; i < count; i++, k++) (engines_[k] = make_phase2_fx(t))->type = t;
+        for (int i = 0; i < count; i++) put(make_phase2_fx(t), t);
     };
     add_p2(kDub, FxType::dub);
     add_p2(kReverse, FxType::reverse_delay);
@@ -932,13 +940,14 @@ FxPool::FxPool() {
     add_p2(kStutter, FxType::stutter);
     add_p2(kGrain, FxType::grain);
     for (FxType t : {FxType::huge, FxType::shimmer, FxType::night, FxType::mosaic})
-        for (int i = 0; i < kAtmosPerType; ++i) (engines_[k++] = make_atmos_fx(t))->type = t;
+        for (int i = 0; i < kAtmosPerType; ++i) put(make_atmos_fx(t), t);
     for (FxType t : {FxType::rotary, FxType::folder, FxType::cassette, FxType::resonator, FxType::vocoder,
                      FxType::vowel, FxType::barber, FxType::spectral, FxType::squash, FxType::trance, FxType::midside}) {
         const int copies = t == FxType::spectral ? kSpectral : t == FxType::vocoder ? kVocoder : kStudioPerType;
-        for (int i = 0; i < copies; ++i) (engines_[k++] = make_studio_fx(t))->type = t;
+        for (int i = 0; i < copies; ++i) put(make_studio_fx(t), t);
     }
     for (FxEngine *e : engines_) {
+        if (!e) continue;   // init reports an incomplete pool
         e->sidechain = &sidechain_;
         e->key = key_;
         e->clock = &clock_;
@@ -949,15 +958,16 @@ FxPool::~FxPool() {
     for (FxEngine *e : engines_) delete e;
 }
 
-void FxPool::init(float sample_rate) {
+bool FxPool::init(float sample_rate) {
     bytes_ = 0;
     RingSpan spans[16];
     for (FxEngine *e : engines_) {
-        e->init(sample_rate);
+        if (!e || !e->init(sample_rate)) return false;
         e->taken = false;
         const int n = e->rings(spans);
         for (int i = 0; i < n; i++) bytes_ += spans[i].floats * sizeof(float);
     }
+    return true;
 }
 
 FxEngine *FxPool::take(FxType type) {
@@ -1054,7 +1064,10 @@ bool block_silent(const float *x, int n) {
 void FxUnit::set(const FxSlot &slot, float beat_seconds, FxPool &pool, bool return_slot) {
     const bool type_ok = slot.type != 0 && slot.type < kFxTypes;
     const FxType want = type_ok ? FxType(slot.type) : FxType::off;
-    if (engine_ != nullptr && engine_->type != want && wet_now_ == 0.0f) {
+    // A bypassed insert is inaudible after its wet fade. Reclaim it even if the
+    // slot keeps its type. Returns deliberately keep playing their wet tails.
+    const bool bypassed_insert = slot.bypass && !return_slot && !held_;
+    if (engine_ != nullptr && (engine_->type != want || bypassed_insert) && wet_now_ == 0.0f) {
         pool.give(engine_, dirty_);   // faded out: back, cleared over the next blocks if it holds sound
         engine_ = nullptr;
         heard_ = false;

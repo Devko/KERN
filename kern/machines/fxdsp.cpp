@@ -1,4 +1,5 @@
 // FX2's engines: TAPE, PLATE, SPACE, ENSEMBLE (fxdsp.hpp; docs/concept/25-effects.md §3).
+#include <new>
 #include "fxdsp.hpp"
 
 #include "buses.hpp"
@@ -47,12 +48,13 @@ constexpr int kChunk = 16;   // LFOs at control rate: a value every 16 frames, l
 // tape echo's does; quiet, it jumps.
 class TapeFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         longest_ = uint32_t((Mixer::kMaxDelaySeconds + 0.03f) * rate);
-        arena_.reserve(Line::floats_for(longest_));
+        if (!arena_.reserve(Line::floats_for(longest_))) return false;
         line_.attach(arena_, longest_);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxType t = FxType::tape;
@@ -282,13 +284,14 @@ void widen(float &l, float &r, float width) {
 // --- PLATE: dense and bright, Q2-Q7 DECAY PRE TONE MOD DIFF WIDTH --------------------------------
 class PlateFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const float max_exc = kMaxExc * rate / Tank::kPaperRate;
-        arena_.reserve(tank_.floats(rate, 1.0f, max_exc) + PreDelay::floats(rate));
+        if (!arena_.reserve(tank_.floats(rate, 1.0f, max_exc) + PreDelay::floats(rate))) return false;
         tank_.attach(arena_, rate, 1.0f, max_exc);
         pre_.attach(arena_, rate);
         cut_.set(160.0f, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::plate;
@@ -349,15 +352,16 @@ private:
 // up fed back in; FREEZE stops the input and holds the tank (decay at its top, no damping).
 class SpaceFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const float max_exc = kMaxExc * rate / Tank::kPaperRate;
-        arena_.reserve(tank_.floats(rate, kScale, max_exc) + PreDelay::floats(rate) +
-                       Line::floats_for(kShiftWindow + 4));
+        if (!arena_.reserve(tank_.floats(rate, kScale, max_exc) + PreDelay::floats(rate) +
+                       Line::floats_for(kShiftWindow + 4))) return false;
         tank_.attach(arena_, rate, kScale, max_exc);
         pre_.attach(arena_, rate);
         shift_.attach(arena_, kShiftWindow + 4);
         cut_.set(120.0f, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::space;
@@ -441,12 +445,13 @@ private:
 // next, plus a faster vibrato; the right side's voices half a step on from the left's.
 class EnsembleFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         longest_ = uint32_t(0.025f * rate);
-        arena_.reserve(Line::floats_for(longest_));
+        if (!arena_.reserve(Line::floats_for(longest_))) return false;
         line_.attach(arena_, longest_);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::ensemble;
@@ -517,9 +522,9 @@ private:
 
 }  // namespace
 
-FxEngine *make_tape_fx() { return new TapeFx; }
-FxEngine *make_plate_fx() { return new PlateFx; }
-FxEngine *make_space_fx() { return new SpaceFx; }
-FxEngine *make_ensemble_fx() { return new EnsembleFx; }
+FxEngine *make_tape_fx() { return new (std::nothrow) TapeFx; }
+FxEngine *make_plate_fx() { return new (std::nothrow) PlateFx; }
+FxEngine *make_space_fx() { return new (std::nothrow) SpaceFx; }
+FxEngine *make_ensemble_fx() { return new (std::nothrow) EnsembleFx; }
 
 }  // namespace kern::mach

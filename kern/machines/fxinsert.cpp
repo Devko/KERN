@@ -1,6 +1,7 @@
 // FX3's standard inserts (docs/concept/25-effects.md §3): FLANGER, PHASER, TREMOLO, DRIVE, DISTORT,
 // CRUSH, EQ, AUTOFILT, COMP. KERN's own code on enaga's math and biquads. All but FLANGER and PHASER
 // are processors (FxDesc::processor): their wet is the whole signal changed, and MIX crossfades.
+#include <new>
 #include <cstring>
 
 #include "buses.hpp"
@@ -57,12 +58,13 @@ bool ok(float x) { return x - x == 0.0f; }
 // --- FLANGER: RATE DEPTH FDBK MANUAL --------------------------------------------------------------
 class FlangerFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t(0.016f * rate) + 4;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::flanger;
@@ -111,7 +113,7 @@ private:
 // --- PHASER: RATE DEPTH FDBK STAGES: first-order allpasses swept 200 Hz up ---------------------------
 class PhaserFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::phaser;
         hz_ = clampf(param(t, b, 0, beat_s), 0.05f, 5.0f);
@@ -168,7 +170,7 @@ private:
 // --- TREMOLO: RATE (tempo divisions) DEPTH SHAPE PAN; PAN up turns it into an auto-pan ------------
 class TremoloFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::tremolo;
         period_ = clampf(param(t, b, 0, beat_s), 0.02f, 16.0f);
@@ -212,7 +214,7 @@ private:
 // --- DRIVE: DRIVE TONE CHAR BIAS: a warm overdrive, the negative half clipping earlier with CHAR ----
 class DriveFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::drive;
         gain_ = param(t, b, 0, beat_s);
@@ -253,13 +255,14 @@ private:
 // --- DISTORT: DRIVE TONE CHAR GATE, CHAR FUZZ / CLIP / FOLD / RECT, run at twice the rate ------------
 class DistortFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         // The 2x run's band limit: a 4-pole Butterworth at 0.45 of the base rate, up and down.
         c1_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::low_pass, 0.45f * rate, 0.5412f, 2.0f * rate);
         c2_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::low_pass, 0.45f * rate, 1.3066f, 2.0f * rate);
         gate_att_ = 1.0f - pole_for_time(0.001f, rate);
         gate_rel_ = 1.0f - pole_for_time(0.05f, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::distort;
@@ -333,7 +336,7 @@ private:
 // --- CRUSH: BITS RATE JITTER TONE ----------------------------------------------------------------
 class CrushFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::crush;
         levels_ = ed::exp2(clampf(param(t, b, 0, beat_s), 1.0f, 16.0f) - 1.0f);
@@ -385,7 +388,7 @@ private:
 // --- EQ: LOW MID FREQ HIGH LOCUT HICUT: shelves at 120 Hz and 6 kHz, a bell, two cuts -------------
 class EqFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::eq;
         using C = ed::BiquadCoefficients;
@@ -436,10 +439,11 @@ private:
 // --- AUTOFILT: CUT RES MODE RATE ENV DEPTH: a 24 dB state-variable pair, a synced LFO, a follower ---
 class AutofiltFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         att_ = 1.0f - pole_for_time(0.003f, rate);
         rel_ = 1.0f - pole_for_time(0.15f, rate);
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::autofilt;
@@ -514,7 +518,7 @@ private:
 // ducks it with the kit's duck (the kick), as a sidechained compressor pumps ---------------------
 class CompFx final : public FxEngine {
 public:
-    void init(float rate) override { rate_ = rate; }
+    bool init(float rate) override { rate_ = rate; return true; }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::comp;
         thresh_ = param(t, b, 0, beat_s);
@@ -567,16 +571,16 @@ private:
 
 FxEngine *make_insert_fx(FxType type) {
     switch (type) {
-        case FxType::flanger:  return new FlangerFx;
-        case FxType::phaser:   return new PhaserFx;
-        case FxType::tremolo:  return new TremoloFx;
-        case FxType::drive:    return new DriveFx;
-        case FxType::distort:  return new DistortFx;
-        case FxType::crush:    return new CrushFx;
-        case FxType::eq:       return new EqFx;
-        case FxType::autofilt: return new AutofiltFx;
-        case FxType::comp:     return new CompFx;
-        default:               return new DriveFx;   // not reached: FxPool asks for these only
+        case FxType::flanger:  return new (std::nothrow) FlangerFx;
+        case FxType::phaser:   return new (std::nothrow) PhaserFx;
+        case FxType::tremolo:  return new (std::nothrow) TremoloFx;
+        case FxType::drive:    return new (std::nothrow) DriveFx;
+        case FxType::distort:  return new (std::nothrow) DistortFx;
+        case FxType::crush:    return new (std::nothrow) CrushFx;
+        case FxType::eq:       return new (std::nothrow) EqFx;
+        case FxType::autofilt: return new (std::nothrow) AutofiltFx;
+        case FxType::comp:     return new (std::nothrow) CompFx;
+        default:               return new (std::nothrow) DriveFx;   // not reached: FxPool asks for these only
     }
 }
 

@@ -257,6 +257,29 @@ TEST(fx_pool_refuses_when_spent_and_clears_what_comes_back) {
     CHECK(!r.mixer->fx_refused());
 }
 
+TEST(fx_bypass_releases_tape_inserts_but_keeps_return_tails) {
+    Rig r;
+    FxSlot s = slot_of(FxType::tape);
+    constexpr int inserts = FxPool::kTape - 1;
+    auto process = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b) {
+            for (int t = 0; t < inserts; ++t) r.mixer->set_insert(t, 0, s, kBeat);
+            r.mixer->set_return(0, s, kBeat);
+            r.block(true);
+        }
+    };
+    process(32);
+    CHECK_EQ(r.mixer->fx_pool().free_of(FxType::tape), 0);
+    r.mixer->set_insert(inserts, 0, s, kBeat);
+    CHECK(!r.mixer->insert(inserts, 0).on());
+    s.bypass = 1;
+    process(400);
+    CHECK_EQ(r.mixer->fx_pool().free_of(FxType::tape), inserts);
+    s.bypass = 0;
+    r.mixer->set_insert(inserts, 0, s, kBeat);
+    CHECK(r.mixer->insert(inserts, 0).on());
+}
+
 TEST(fx_panic_leaves_no_slot_ringing) {
     Rig r;
     FxSlot dly = slot_of(FxType::digital);

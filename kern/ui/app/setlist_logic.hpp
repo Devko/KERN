@@ -4,6 +4,7 @@
 // preload) while the song plays. Pure: host-tested in test_ui_setlist; header.cpp, perform.cpp and
 // setlist.cpp draw them.
 #pragma once
+#include "ipc/launch_feedback.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -93,7 +94,11 @@ inline bool set_next_legend(const EngineView& ev, char* out, std::size_t n) {
     char num[16] = "";
     if (e >= 0) set_number(ev, e, num, sizeof num);
     const char* sp = num[0] ? " " : "";
-    if (ev.proj_queued == 3) std::snprintf(out, n, "NEXT SONG%s%s \xC2\xB7 NOW", sp, num);
+    char when[24];
+    if (ev.proj_queued >= 2 && launch_feedback(ev, when, sizeof when) &&
+        (ev.launch_ringing || ev.launch_release || ev.launch_saving || (ev.playing && ev.proj_queued_steps > 0)))
+        std::snprintf(out, n, "NEXT SONG%s%s / %s", sp, num, when);
+    else if (ev.proj_queued == 3) std::snprintf(out, n, "NEXT SONG%s%s \xC2\xB7 NOW", sp, num);
     else
         std::snprintf(out, n, "NEXT SONG%s%s \xC2\xB7 AT BAR %u \xC2\xB7 %s", sp, num, unsigned(ev.proj_queued_bar) + 1,
                       set_wait_word(ev));
@@ -180,6 +185,8 @@ inline uint8_t set_row_flags(const EngineView& ev, int i) {
 inline const char* set_row_text(const EngineView& ev, int i, char* buf, std::size_t n) {
     const uint8_t f = set_row_flags(ev, i);
     if (f & kSetWaiting) {
+        if ((ev.launch_release || ev.launch_ringing || ev.launch_saving ||
+             (ev.proj_queued == 3 && ev.proj_queued_steps > 0)) && launch_feedback(ev, buf, n)) return buf;
         if (ev.proj_queued == 3) std::snprintf(buf, n, "OPENS NOW");
         else std::snprintf(buf, n, "OPENS AT BAR %u \xC2\xB7 %s", unsigned(ev.proj_queued_bar) + 1, set_wait_word(ev));
         return buf;

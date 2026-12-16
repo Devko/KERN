@@ -2,61 +2,9 @@
 // track is not playing its pattern plays one note at the track's NOTE; while the track plays its
 // pattern (LV27) nothing extra sounds; the AUDITION setting (default ON, session.cfg
 // preset_audition=) turns it off; an FX preset does the same.
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#include "core/presets.hpp"
-#include "core/settings.hpp"
-#include "engine/storage.hpp"
-#include "engine_check.hpp"
-
-using namespace kern;
-using namespace kern::test;
+#include "preset_fixture.hpp"
 
 namespace {
-
-void settle(Engine& e, Storage& st, EngineView& v) {
-    for (int k = 0; k < 4; k++) {
-        run_blocks(e, 1);
-        while (st.preset_poll(e)) {}
-        acknowledge_preview(e);
-    }
-    run_blocks(e, 1);
-    e.build_view(v);
-}
-
-void send(Engine& e, Storage& st, EngineView& v, const Command& c) {
-    e.command(c);
-    settle(e, st, v);
-}
-
-int track_of(const Project& p, MachineId m) {
-    for (int t = 0; t < p.track_count; t++)
-        if (p.tracks[t].machine == uint8_t(m)) return t;
-    return -1;
-}
-
-float peak(Engine& e, int blocks) {
-    static float buf[2 * Engine::kBlock];
-    float pk = 0;
-    for (int i = 0; i < blocks; i++) {
-        e.render(buf, Engine::kBlock);
-        for (float x : buf) pk = std::fmax(pk, std::fabs(x));
-    }
-    return pk;
-}
-
-// The tails of what came before are gone.
-void quiet(Engine& e) {
-    peak(e, 1500);
-    const float tail = peak(e, 20);
-    if (tail >= 1e-4f) std::printf("tail %g\n", tail);
-    CHECK(tail < 1e-4f);
-}
 
 void test_audition() {
     char dir[] = "/tmp/kern-audition-XXXXXX";

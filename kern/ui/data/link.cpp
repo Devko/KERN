@@ -20,7 +20,8 @@ void Link::detach() {
     // The next segment (a restarted engine) starts its counters over: read its views afresh.
     heartbeat_ = 0;
     heartbeat_t_ = 0;
-    sv_seq_ = so_seq_ = 0;
+    ev_seq_ = sv_seq_ = so_seq_ = 0;
+    ev_read_ = false;
     cat_seq_ = 0;
     cat_read_ = false;
     pidx_seq_ = 0;
@@ -159,7 +160,10 @@ bool Link::read(Model& m, double now) {
         return true;
     }
 
-    if (shm_->engine.read(ev_tmp_)) {
+    const uint32_t evs = shm_->engine.version();
+    if ((!ev_read_ || evs != ev_seq_) && shm_->engine.read(ev_tmp_)) {
+        ev_read_ = true;
+        ev_seq_ = evs;
         clamp_view(ev_tmp_);
         std::memcpy(&m.ev, &ev_tmp_, sizeof(EngineView));
         if (!m.engine) changed = true;
@@ -171,6 +175,7 @@ bool Link::read(Model& m, double now) {
         const float cpu = m.ev.cpu_load;
         m.ev.version = prev_.version; m.ev.seq_publish = prev_.seq_publish; m.ev.frame = prev_.frame;
         m.ev.cpu_load = prev_.cpu_load;
+        prev_.viz_seq = m.ev.viz_seq;   // the bands themselves still invalidate the screen
         if (std::memcmp(&m.ev, &prev_, sizeof(EngineView)) != 0) changed = true;
         m.ev.version = v; m.ev.seq_publish = sp; m.ev.frame = fr; m.ev.cpu_load = cpu;
         const int pct = int(std::lround(cpu * 100.f));
@@ -180,15 +185,25 @@ bool Link::read(Model& m, double now) {
     const uint32_t svs = shm_->surface.version();
     if (svs != sv_seq_ && shm_->surface.read(sv_tmp_)) {
         clamp_view(sv_tmp_);
+        // The panel publishes at 60 Hz even at rest. Ignore its heartbeat and
+        // elapsed knob times once every turn indicator has faded.
+        m.sv.seq_publish = sv_tmp_.seq_publish;
+        for (int i = 0; i < 8; ++i)
+            if (m.sv.qlink_last_turn_s[i] >= 1.5f && sv_tmp_.qlink_last_turn_s[i] >= 1.5f)
+                m.sv.qlink_last_turn_s[i] = sv_tmp_.qlink_last_turn_s[i];
+        if (std::memcmp(&m.sv, &sv_tmp_, sizeof m.sv) != 0) changed = true;
         std::memcpy(&m.sv, &sv_tmp_, sizeof(SurfaceView));
         sv_seq_ = svs;
-        changed = true;
     }
     const uint32_t sos = shm_->surface_out.version();
     if (sos != so_seq_ && shm_->surface_out.read(so_tmp_)) {
-        std::memcpy(&m.so, &so_tmp_, sizeof(SurfaceOut));
+        m.so.frame = so_tmp_.frame;
+        m.so.oled_dirty = so_tmp_.oled_dirty;
+        if (std::memcmp(&m.so, &so_tmp_, sizeof m.so) != 0) {
+            std::memcpy(&m.so, &so_tmp_, sizeof(SurfaceOut));
+            changed = true;
+        }
         so_seq_ = sos;
-        changed = true;
     }
 
     // The machine catalogue (14 MR5): after an attach, and when its seqlock counter moved since

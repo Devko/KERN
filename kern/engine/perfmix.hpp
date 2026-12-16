@@ -39,7 +39,7 @@ class PerfMix {
 public:
     ~PerfMix();
     // Engine::init only (allocates the looper's buffer: kLooperSeconds of int16 stereo).
-    bool init(float sample_rate);
+    bool init(float sample_rate, bool enable_looper = true);
 
     // Cmd::PerfFx, PerfLooper, KillEq, PerfGlide, PerfShape. `bpm` for the glide and the looper's length.
     // Returns a toast text for the engine to show, or nullptr.

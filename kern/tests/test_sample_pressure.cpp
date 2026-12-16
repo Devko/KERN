@@ -1,7 +1,5 @@
 // Sample-pressure regressions. Use only hand-written WAVs on disposable storage.
-#define main samples_original_tests
-#include "test_engine_samples.cpp"
-#undef main
+#include "sample_fixture.hpp"
 #include <ftw.h>
 #include <sys/resource.h>
 #include <sys/wait.h>

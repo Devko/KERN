@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <thread>
 #include <unistd.h>
 
@@ -36,6 +38,7 @@
 #include "../platform/posix/ready.hpp"
 #include "../surface/runtime.hpp"
 #include "core_load.hpp"
+#include "audio_callback.hpp"
 #include "engine.hpp"
 #include "headless.hpp"
 #include "render_pool.hpp"
@@ -49,83 +52,6 @@ std::atomic<bool> g_poweroff{false};   // the power key: exit status 10, kern-la
 std::atomic<bool> g_update_restart{false};   // INSTALL / PREVIOUS: exit status 11, kern-launch swaps the build
 void on_signal(int) { g_quit.store(true, std::memory_order_release); }
 
-struct AudioCtx {
-    kern::Engine* engine;
-    kern::ShmLayout* shm;
-    kern::SpscRing<kern::Command, 1024>* surface_ring;
-    kern::AudioDevice* device;
-    kern::EngineView* view;          // scratch, built here and copied into the seqlock
-    float stereo[2 * kern::Engine::kBlock];
-    float in_stereo[2 * kern::Engine::kBlock];   // the input's block for the engine (RESAMPLE)
-    float block_seconds;
-    bool rt_set;
-    // AU6: what the audio callback cost, for the log's per-core line (main thread reads and resets).
-    std::atomic<uint64_t> busy_ns{0};
-    std::atomic<uint32_t> blocks{0};
-    std::atomic<uint32_t> worst_ns{0};
-};
-
-// The audio callback: drain both command rings at block start, render, publish ~60x a second.
-void audio_cb(void* user, float* out, int out_channels, const float* in, int in_channels, int frames) {
-    AudioCtx& c = *static_cast<AudioCtx*>(user);
-    if (!c.rt_set) {
-        kern::sys::set_flush_denormals();
-        c.rt_set = true;
-    }
-    const uint64_t t0 = kern::sys::now_ns();
-    kern::Command cmd;
-    while (c.surface_ring->pop(cmd)) c.engine->command(cmd);
-    while (c.shm->ui_to_engine.pop(cmd)) c.engine->command(cmd);
-    c.engine->set_out_channels(out_channels);   // under 4: CLICK OUT plays as MAIN
-    int done = 0;
-    while (done < frames) {
-        const int n = frames - done < kern::Engine::kBlock ? frames - done : kern::Engine::kBlock;
-        if (in != nullptr && in_channels > 0) {   // inputs 1/2 (a mono device: on both sides)
-            const int r = in_channels > 1 ? 1 : 0;
-            for (int i = 0; i < n; i++) {
-                const float* s = in + size_t(done + i) * size_t(in_channels);
-                c.in_stereo[2 * i] = s[0];
-                c.in_stereo[2 * i + 1] = s[r];
-            }
-            c.engine->set_input(c.in_stereo);
-        } else {
-            c.engine->set_input(nullptr);
-        }
-        c.engine->render(c.stereo, n);
-        const float* cue = c.engine->cue_block();   // the click for the cue pair, and any cue mix (AU9)
-        const bool cue_solo = cue != nullptr && c.engine->cue_solo();   // a track is cued: the pair carries it alone
-        const int cue_ch = 2 * (out_channels >= 4 ? c.engine->cue_pair() : 1);   // CUE OUT: 3/4 (2) or 1/2 (0)
-        for (int i = 0; i < n; i++) {
-            float* o = out + size_t(done + i) * size_t(out_channels);
-            o[0] = c.stereo[2 * i];
-            if (out_channels > 1) o[1] = c.stereo[2 * i + 1];
-            for (int ch = 2; ch < out_channels; ch++) o[ch] = c.stereo[2 * i + (ch & 1)];   // mix outs = main
-            if (cue && out_channels >= 4) {   // the cue pair: main + the click, or the cue mix alone
-                for (int k = 0; k < 2; k++) {
-                    float v = cue_solo ? cue[2 * i + k] : c.stereo[2 * i + k] + cue[2 * i + k];
-                    v = v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
-                    o[cue_ch + k] = v;
-                }
-            }
-        }
-        done += n;
-    }
-    c.shm->header.heartbeat.fetch_add(1, std::memory_order_release);
-    c.engine->set_xruns(c.device->xruns());
-    if (c.engine->publish_due()) {
-        c.engine->build_view(*c.view);
-        c.shm->engine.write(*c.view);
-    }
-    // After the publish: building and writing the view is part of this callback's cost (review
-    // AU-5); the next view shows it.
-    const float load = float(double(kern::sys::now_ns() - t0) * 1e-9 / (double(frames) * double(c.block_seconds)));
-    c.engine->set_cpu_load(load);
-    const uint64_t dt = kern::sys::now_ns() - t0;
-    c.busy_ns.fetch_add(dt, std::memory_order_relaxed);
-    c.blocks.fetch_add(uint32_t(frames), std::memory_order_relaxed);
-    if (dt > c.worst_ns.load(std::memory_order_relaxed)) c.worst_ns.store(uint32_t(dt > 0xffffffffu ? 0xffffffffu : dt), std::memory_order_relaxed);
-}
-
 int usage() {
     std::fprintf(stderr,
                  "usage: kern-engine [--data DIR] [--factory] [--restarted]\n"
@@ -134,10 +60,33 @@ int usage() {
     return 2;
 }
 
+kern::Engine* create_engine() {
+    auto* engine = new (std::nothrow) kern::Engine;
+    if (!engine) std::fprintf(stderr, "kern-engine: cannot allocate engine\n");
+    else if (!engine->init(44100.0f)) {
+        delete engine;
+        return nullptr;
+    }
+    return engine;
+}
+
+// Shared by the live engine and offline renderers. Destroy after all readers have stopped.
+struct Tables {
+    std::unique_ptr<kern::mach::WaveLibrary> waves;
+    std::unique_ptr<kern::mach::PolyWerkTables> werk;
+    ~Tables() { kern::mach::set_wave_library(nullptr); }
+};
+
 int headless(double seconds, const char* path, int demo) {
-    kern::Engine* e = new kern::Engine;
-    e->init(44100.0f);
-    kern::Project* p = new kern::Project;
+    Tables owned;
+    kern::Engine* e = create_engine();
+    if (!e) return 1;
+    kern::Project* p = new (std::nothrow) kern::Project;
+    if (!p) {
+        std::fprintf(stderr, "kern-engine: cannot allocate headless project\n");
+        delete e;
+        return 1;
+    }
     if (demo == kern::kDemoPoly) {
         kern::project_init(*p);   // the poly bench: an empty project, headless.cpp adds its tracks
     } else {
@@ -156,17 +105,29 @@ int headless(double seconds, const char* path, int demo) {
         }
         const auto id = kern::MachineId(bm);
         if (id == kern::MachineId::Wave || id == kern::MachineId::WavePoly) {
-            auto* waves = new kern::mach::WaveLibrary;
-            if (waves->reserve(kern::mach::kWaveTables)) {
+            auto* waves = new (std::nothrow) kern::mach::WaveLibrary;
+            if (waves && waves->reserve(kern::mach::kWaveTables)) {
                 waves->want((1u << kern::mach::kWaveTables) - 1u);
                 while (waves->step()) {
                 }
+                owned.waves.reset(waves);
                 kern::mach::set_wave_library(waves);
+            } else {
+                std::fprintf(stderr, "kern-engine: cannot build WAVE benchmark tables\n");
+                delete waves;
+                delete e;
+                return 1;
             }
         }
         if (id == kern::MachineId::PolyWerk) {
-            auto* tables = new kern::mach::PolyWerkTables;
-            tables->build_all();
+            auto* tables = new (std::nothrow) kern::mach::PolyWerkTables;
+            if (!tables || tables->build_all() < kern::mach::PolyWerkTables::kCount) {
+                std::fprintf(stderr, "kern-engine: cannot build POLYWERK benchmark tables\n");
+                delete tables;
+                delete e;
+                return 1;
+            }
+            owned.werk.reset(tables);
             e->set_werk_tables(tables);
         }
     }
@@ -266,11 +227,13 @@ int main(int argc, char** argv) {
     if (data != nullptr) std::snprintf(data_dir, sizeof data_dir, "%s", data);
     else std::snprintf(data_dir, sizeof data_dir, "%s/.kern", std::getenv("HOME") ? std::getenv("HOME") : ".");
 
-    kern::Engine* engine = new kern::Engine;
-    engine->init(44100.0f);
+    Tables owned;
+    std::unique_ptr<kern::Engine> live(create_engine());
+    auto* engine = live.get();
+    if (!engine) return 1;
     // POLYWERK's 30 built-in wavetables (13.7 MiB, docs/concept/12 section 3.7) build on a thread of
-    // their own while the set loads; a track that wants one before it is there plays Classic. Never
-    // freed: the engine reads them until the process ends. Every way out of main stops and joins the
+    // their own while the set loads. A track plays Classic until its table is ready.
+    // Every way out of main stops and joins the
     // build (between two tables), so it never runs into exit's teardown (review MS-8).
     struct TableBuild {
         std::atomic<bool> stop{false};
@@ -283,24 +246,32 @@ int main(int argc, char** argv) {
     {
         // The WAVE pair's 16 tables (2.5 MiB, machines/wavetable.hpp) first, one piece at a time, then
         // POLYWERK's. Until a table is in, a WAVE voice plays its sub alone (va.cpp render_wave).
-        auto* waves = new kern::mach::WaveLibrary;
-        if (waves->reserve(kern::mach::kWaveTables)) {
+        auto* waves = new (std::nothrow) kern::mach::WaveLibrary;
+        if (waves && waves->reserve(kern::mach::kWaveTables)) {
             waves->want((1u << kern::mach::kWaveTables) - 1u);
             kern::mach::set_wave_library(waves);
         } else {
             std::fprintf(stderr, "kern-engine: no memory for the WAVE tables\n");
+            delete waves;
             waves = nullptr;
         }
-        auto* werk_tables = new kern::mach::PolyWerkTables;
+        auto* werk_tables = new (std::nothrow) kern::mach::PolyWerkTables;
+        owned.waves.reset(waves);
+        owned.werk.reset(werk_tables);
         engine->set_werk_tables(werk_tables);
         table_build.th = std::thread([waves, werk_tables, &table_build] {
             while (waves && !table_build.stop.load(std::memory_order_relaxed) && waves->step()) {
             }
-            werk_tables->build_all(&table_build.stop);
+            if (!werk_tables || (werk_tables->build_all(&table_build.stop) < kern::mach::PolyWerkTables::kCount &&
+                                 !table_build.stop.load(std::memory_order_relaxed)))
+                std::fprintf(stderr, "kern-engine: POLYWERK tables incomplete, using Classic where needed\n");
         });
     }
     kern::Storage storage;
-    storage.init(data_dir);
+    if (!storage.init(data_dir)) {
+        std::fprintf(stderr, "kern-engine: cannot allocate storage buffers\n");
+        return 1;
+    }
     storage.set_factory_samples(true);   // KERN Factory/ in Samples/, once, on the storage thread
 
     // The project: the session's (storage.hpp: its file, or the exit autosave after a clean exit
@@ -309,8 +280,8 @@ int main(int argc, char** argv) {
     // stood. Read before shm_create() replaces it.
     kern::EngineView* prev = nullptr;
     if (restarted) {
-        prev = new kern::EngineView{};
-        if (!kern::shm_read_previous(*prev)) {
+        prev = new (std::nothrow) kern::EngineView{};
+        if (prev && !kern::shm_read_previous(*prev)) {
             delete prev;
             prev = nullptr;
         }
@@ -326,24 +297,38 @@ int main(int argc, char** argv) {
     }
     shm->header.engine_pid = uint32_t(getpid());
     {   // The machines, once, for kern-ui's names and browser (ipc/catalog.hpp, 14 MR5).
-        auto* catalog = new kern::MachineCatalog;
+        auto* catalog = new (std::nothrow) kern::MachineCatalog;
+        if (!catalog) {
+            std::fprintf(stderr, "kern-engine: cannot allocate MachineCatalog\n");
+            return 1;
+        }
         kern::machine_catalog(*catalog);
         kern::machine_catalog_presets(*catalog);   // which machines have presets (14 MR6)
         shm->catalog.write(*catalog);
         delete catalog;
-        auto* index = new kern::PresetIndex;      // the search's factory presets (14 §7)
+        auto* index = new (std::nothrow) kern::PresetIndex;      // the search's factory presets (14 §7)
+        if (!index) {
+            std::fprintf(stderr, "kern-engine: cannot allocate PresetIndex\n");
+            return 1;
+        }
         if (!kern::preset_index_build(*index)) std::fprintf(stderr, "kern-engine: preset index full at %d\n", kern::kPresetIndexMax);
         shm->preset_index.write(*index);
         delete index;
     }
-    auto* surface_ring = new kern::SpscRing<kern::Command, 1024>;
+    using SurfaceRing = kern::SpscRing<kern::Command, 1024>;
+    std::unique_ptr<SurfaceRing> surface_ring(new (std::nothrow) SurfaceRing);
+    std::unique_ptr<kern::EngineView> view(new (std::nothrow) kern::EngineView{});
+    if (!surface_ring || !view) {
+        std::fprintf(stderr, "kern-engine: cannot allocate callback buffers\n");
+        return 1;
+    }
     engine->set_surface_view(&shm->surface);
 
-    AudioCtx ctx{};
+    kern::AudioCtx ctx{};
     ctx.engine = engine;
     ctx.shm = shm;
-    ctx.surface_ring = surface_ring;
-    ctx.view = new kern::EngineView{};
+    ctx.surface_ring = surface_ring.get();
+    ctx.view = view.get();
     ctx.block_seconds = 1.0f / 44100.0f;
     // A first view before audio starts, so the UI has something to draw at once.
     engine->build_view(*ctx.view);
@@ -397,7 +382,11 @@ int main(int argc, char** argv) {
     // The DMA's period interrupt beside kern-audio on its isolated core, above every KERN thread
     // (platform.hpp): on core 0 a busy panel delayed it into clicks no xrun counter saw.
     kern::sys::tune_audio_irqs(3, 85);
-    const bool audio_started = dev->start(audio_cb, &ctx);
+    // The per-core line (AU6): every KERN_CPU_LOG seconds (default 10 with helpers running, else off).
+    int cpu_log_s = render_pool.helpers() > 0 ? 10 : 0;
+    if (const char* env = std::getenv("KERN_CPU_LOG")) cpu_log_s = std::atoi(env);
+    ctx.profile_pool = cpu_log_s > 0 ? &render_pool : nullptr;
+    const bool audio_started = dev->start(kern::audio_cb, &ctx);
     if (!audio_started) std::fprintf(stderr, "kern-engine: audio did not start\n");
     if (audio_started) kern::publish_process_ready();
     std::fprintf(stderr, "kern-engine: audio %s, %d Hz, %d-frame period\n", dev->name(), dev->config().rate,
@@ -416,7 +405,7 @@ int main(int argc, char** argv) {
         kern::SurfaceRuntime* rt = kern::make_surface_runtime();
         // USB MIDI out (the MIDI machine's USB port): devices are looked for from the surface loop.
         kern::MidiOutPort* usb_midi = kern::make_usb_midi_out();
-        kern::SurfaceLinks links{port, surface_ring, &shm->engine, &shm->surface, &shm->surface_out, &shm->ui_controls,
+        kern::SurfaceLinks links{port, surface_ring.get(), &shm->engine, &shm->surface, &shm->surface_out, &shm->ui_controls,
                                  &engine->midi_out, usb_midi};
         rt->run(links, surface_quit);
         delete rt;
@@ -426,9 +415,6 @@ int main(int argc, char** argv) {
 
     kern::sys::watch_power_key(g_quit, g_poweroff);
     uint32_t resets_seen = 0;
-    // The per-core line (AU6): every KERN_CPU_LOG seconds (default 10 with helpers running, else off).
-    int cpu_log_s = render_pool.helpers() > 0 ? 10 : 0;
-    if (const char* env = std::getenv("KERN_CPU_LOG")) cpu_log_s = std::atoi(env);
     kern::CoreLoad core_load;
     float core_pct[kern::CoreLoad::kMaxCores] = {};
     uint64_t cpu_log_next = kern::sys::now_ns() + uint64_t(cpu_log_s > 0 ? cpu_log_s : 1) * 1000000000ull;
@@ -451,7 +437,7 @@ int main(int argc, char** argv) {
             for (int i = 0, at = 0; i < nc && at < int(sizeof cores) - 12; i++) at += std::snprintf(cores + at, sizeof cores - size_t(at), "%sc%d %.0f%%", i ? " " : "", i, double(core_pct[i]));
             const uint64_t busy = ctx.busy_ns.exchange(0, std::memory_order_relaxed);
             const uint32_t worst = ctx.worst_ns.exchange(0, std::memory_order_relaxed);
-            ctx.blocks.store(0, std::memory_order_relaxed);
+            const auto peak = ctx.phases.take();
             const kern::Engine::RenderStats rs = engine->take_render_stats();
             char lanes[96] = "";
             for (int l = 0, at = 0; l <= render_pool.helpers() && at < int(sizeof lanes) - 16; l++) {
@@ -460,9 +446,11 @@ int main(int argc, char** argv) {
                 lane_busy_last[l] = b;
             }
             std::fprintf(stderr,
-                         "kern-engine: cores %s | audio callback %.0f%% of a core, worst %u us | render: %llu blocks, shared %llu, jobs max %u, "
+                         "kern-engine: cores %s | audio callback %.0f%% of a core, worst %u us | peaks: %u commands, dispatch %u us, publish %u us, worker wait %u us, over budget %u | render: %llu blocks, shared %llu, jobs max %u, "
                          "jobs per block mean %.0f us max %.0f us | job time per lane %s | audio waited %llu us total, helper sleeps %llu\n",
-                         cores, 100.0 * double(busy) / wall, worst / 1000u, static_cast<unsigned long long>(rs.blocks),
+                         cores, 100.0 * double(busy) / wall, worst / 1000u, peak.commands,
+                         peak.dispatch_ns / 1000u, peak.publish_ns / 1000u, peak.wait_ns / 1000u, peak.late,
+                         static_cast<unsigned long long>(rs.blocks),
                          static_cast<unsigned long long>(rs.shared), rs.jobs_max,
                          rs.blocks ? double(rs.job_ns_sum) / double(rs.blocks) * 1e-3 : 0.0, double(rs.job_ns_max) * 1e-3, lanes,
                          static_cast<unsigned long long>(render_pool.wait_ns() / 1000u), static_cast<unsigned long long>(render_pool.sleeps()));
@@ -493,8 +481,5 @@ int main(int argc, char** argv) {
     // and session.cfg records the clean exit.
     storage.shutdown(*engine);
     delete dev;
-    delete ctx.view;
-    delete surface_ring;
-    delete engine;
     return g_poweroff.load(std::memory_order_acquire) ? 10 : g_update_restart.load(std::memory_order_acquire) ? 11 : 0;
 }

@@ -307,6 +307,22 @@ void test_record_to() {
 // Record length: the pass records N bars from its first grid line, then ends by itself (one undo
 // step); the transport keeps playing. Snapping, and the setting in the project file.
 void test_rec_length() {
+    {
+        Rig triplet;
+        triplet.send(cmd(Cmd::SetMeter, 0, 0, 0, 3, 0));
+        triplet.play();
+        triplet.at_tick(1);
+        triplet.send(cmd(Cmd::RecordArm, 0, 0, 0, 1, 0));
+        triplet.send(cmd(Cmd::SetRecLength, 0, 0, 0, 1));
+        triplet.view();
+        CHECK(triplet.v->rec_length_left == 12);
+        triplet.at_tick(12.5 * 24);
+        triplet.view();
+        CHECK(triplet.v->recording && !triplet.v->rec_length_left);
+        triplet.at_tick(13.5 * 24);
+        triplet.view();
+        CHECK(!triplet.v->recording && triplet.v->playing);
+    }
     Rig r;
     r.send(cmd(Cmd::SetRecLength, 0, 0, 0, 3));
     r.view();

@@ -414,8 +414,10 @@ int main() {
         EngineView e = view();
         e.track_count = 8;
         e.rec_track = 2;
-        e.trig_mask64[2] = 1;
+        e.version = kViewVersion;
+        e.trig_mask64[2] = 0; // empty is still the next destination
         e.tracks[2].length = 16;
+        e.rec_length = 2;
         SurfaceView s = idle(Mode::Note);
         Hint h;
         UCHECK(next_action(s, e, -1, 0, -1, h));
@@ -423,6 +425,8 @@ int main() {
         e.playing = 1;
         UCHECK(next_action(s, e, -1, 0, -1, h));
         UCHECK(h.tone == HintTone::Queue && !std::strcmp(h.control, "NEXT REC REPLACE") && std::strstr(h.text, "03 CLAP"));
+        UCHECK(std::strstr(h.context, "PUNCH OUT / 2 BARS"));
+        e.trig_mask64[2] = 1;
         s.rec_overdub = 1;
         UCHECK(next_action(s, e, -1, 0, -1, h) && h.tone == HintTone::Hand && !std::strcmp(h.control, "NEXT REC OVERDUB"));
         s.modifier = 1;

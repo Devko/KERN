@@ -132,6 +132,7 @@ public:
 private:
     PreviewWorker* preview_worker_ = nullptr;
     void preview_shutdown();
+    bool reserve_export(uint64_t& sample_limit);
     struct Cached {
         char name[kProjectNameLen];
         int64_t mtime_ns;

@@ -1,5 +1,6 @@
 #include "../core/song.hpp"
 #include "engine.hpp"
+#include "command_effects.hpp"
 #include "../core/bars.hpp"
 #include "../core/copy_capacity.hpp"
 #include "../core/scales.hpp"
@@ -156,71 +157,95 @@ Engine::~Engine() {
     delete preload_;
 }
 
-bool Engine::init(float rate) {
-    stage_project_ = new Project;
+bool Engine::init(float rate, Role role) {
+    const auto failed = [](const char* component) {
+        std::fprintf(stderr, "kern-engine: failed to initialize %s\n", component);
+        return false;
+    };
+    const bool live = role == Role::Live;
+    stage_project_ = new (std::nothrow) Project;
+    if (!stage_project_) return failed("stage project");
     rate_ = rate > 1.0f ? rate : 44100.0f;
-    live_ = new Project;
-    storage_ = new Project;
-    preload_ = new Project;   // the set list's next song, read ahead (LV23): a third Project
+    live_ = new (std::nothrow) Project;
+    storage_ = new (std::nothrow) Project;
+    preload_ = new (std::nothrow) Project;   // the set list's next song, read ahead (LV23): a third Project
+    if (!live_ || !storage_ || !preload_) return failed("project buffers");
     project_init(*live_);
     project_init(*storage_);
+    // Start the stage buffer with the same inactive tracks and pattern defaults.
+    // The first checkpoint then spends its block budget on the actual edits.
+    project_init(*stage_project_);
     project_init(*preload_);
-    undo_ = new UndoRing;
+    undo_ = new (std::nothrow) UndoRing;
+    if (!undo_) return failed("undo history");
     undo_->clear();
-    saved_ = new SavedSound;
-    plist_ = new PresetListData();
-    slist_ = new SampleListData();
-    slist_tmp_ = new SampleListData();
-    plist_tmp_ = new PresetListData();
-    fxu_ = new FxUserLibrary();   // FX7b
-    fxu_tmp_ = new FxUserLibrary();
-    pv_preset_ = new Preset();
+    saved_ = new (std::nothrow) SavedSound;
+    plist_ = new (std::nothrow) PresetListData();
+    slist_ = new (std::nothrow) SampleListData();
+    slist_tmp_ = new (std::nothrow) SampleListData();
+    plist_tmp_ = new (std::nothrow) PresetListData();
+    fxu_ = new (std::nothrow) FxUserLibrary();   // FX7b
+    fxu_tmp_ = new (std::nothrow) FxUserLibrary();
+    pv_preset_ = new (std::nothrow) Preset();
+    if (!saved_ || !plist_ || !plist_tmp_ || !slist_ || !slist_tmp_ || !fxu_ || !fxu_tmp_ || !pv_preset_)
+        return failed("sound and browser buffers");
     plist_->machine = 255;   // no list until the storage thread's first scan
     favourites_clear(fav_);   // FAV and RECENT: empty until Storage reads Favourites.txt
-    alt_saved_ = new SavedSound;
+    alt_saved_ = new (std::nothrow) SavedSound;
+    if (!alt_saved_) return failed("alternate sound buffer");
     capture_saved(*live_, *saved_);
     capture_saved(*live_, *alt_saved_);
     swing_reset();   // SQ11
-    tr_ = new TrackRt[kMaxTracks];
-    bank_ = new MachineBank;
-    midi_port_ = new MidiPort;
+    tr_ = new (std::nothrow) TrackRt[kMaxTracks];
+    bank_ = new (std::nothrow) MachineBank;
+    midi_port_ = new (std::nothrow) MidiPort;
+    if (!tr_ || !bank_ || !midi_port_) return failed("tracks and MIDI");
     midi_port_->eng = this;
-    bank_->init(rate_, kMaxTracks, midi_port_);   // every machine's instances and the Werk pools (machine_bank.hpp)
+    if (!bank_->init(rate_, kMaxTracks, midi_port_)) return failed("machine bank");
     werk_pool_ = &bank_->werk_pool();
     sub_pool_ = &bank_->sub_pool();
-    pend_ = new Pend[kMaxPend];
+    pend_ = new (std::nothrow) Pend[kMaxPend];
     npend_ = 0;
-    werk_presets_ = new mach::PolyWerkPresets;
-    sub_presets_ = new mach::SubWerkPresets;
-    mixer_ = new mach::Mixer;
-    mixer_->init(rate_);
-    spectrum_ = new Spectrum;   // UI24: the visualizer's analysis
+    werk_presets_ = new (std::nothrow) mach::PolyWerkPresets;
+    sub_presets_ = new (std::nothrow) mach::SubWerkPresets;
+    mixer_ = new (std::nothrow) mach::Mixer;
+    if (!pend_ || !werk_presets_ || !werk_presets_->get(0) ||
+        !sub_presets_ || !sub_presets_->get(0) || !mixer_) return failed("mixer and presets");
+    if (!mixer_->init(rate_)) return failed("mixer DSP and effect pools");
+    spectrum_ = new (std::nothrow) Spectrum;   // UI24: the visualizer's analysis
+    if (!spectrum_) return failed("spectrum");
     spectrum_->init(rate_);
     mixer_->set_duck(0.002f, 0.020f, 0.160f);
-    repeat_ = new mach::BeatRepeat;
-    repeat_->init(rate_);
-    pressure_ = new PadPressure;
+    repeat_ = new (std::nothrow) mach::BeatRepeat;
+    if (!repeat_ || !repeat_->init(rate_)) return failed("beat repeat");
+    pressure_ = new (std::nothrow) PadPressure;
+    if (!pressure_) return failed("pad pressure");
     pressure_->init(rate_, kBlock);
-    perf_ = new PerfMix;
-    if (!perf_->init(rate_)) return false;
-    vary_ = new VaryStash;   // MUTATE and GEN (vary.cpp)
-    spine_ = new SpineState;   // GEN (spine.cpp)
-    jam_ = new JamRing;
-    if (!jam_->init()) return false;
-    take_ = new TakeRing;
-    if (!take_->init()) return false;
-    il_ = new InputLooper;   // the input looper's layers (a missing pool only leaves it unavailable)
-    if (!il_->init(kInLoopPoolFrames, uint32_t(rate_))) { delete il_; il_ = nullptr; }
-    rs_tap_ = new float[2 * kBlock]();
-    freeze_init();
-    outs_ = new mach::TrackOut[kMaxTracks]();   // AU6: the tracks' chain outputs
-    lanes_ = new RenderLane[RenderPool::kLanes]();
-    click_ = new mach::Click;
+    perf_ = new (std::nothrow) PerfMix;
+    if (!perf_ || !perf_->init(rate_, live)) return failed("performance effects and looper");
+    vary_ = new (std::nothrow) VaryStash;   // MUTATE and GEN (vary.cpp)
+    spine_ = new (std::nothrow) SpineState;   // GEN (spine.cpp)
+    jam_ = new (std::nothrow) JamRing;
+    take_ = new (std::nothrow) TakeRing;
+    if (!vary_ || !spine_ || !jam_ || !take_) return failed("generator and recorder state");
+    if (live) {
+        if (!jam_->init()) return failed("jam recording ring");
+        if (!take_->init()) return failed("resampling ring");
+        il_ = new (std::nothrow) InputLooper;
+        if (il_ && !il_->init(kInLoopPoolFrames, uint32_t(rate_))) { delete il_; il_ = nullptr; }
+        freeze_init();   // like the input looper, usable only if its optional pool fits
+    }
+    rs_tap_ = new (std::nothrow) float[2 * kBlock]();
+    outs_ = new (std::nothrow) mach::TrackOut[kMaxTracks]();   // AU6: the tracks' chain outputs
+    lanes_ = new (std::nothrow) RenderLane[RenderPool::kLanes]();
+    click_ = new (std::nothrow) mach::Click;
+    if (!rs_tap_ || !outs_ || !lanes_ || !click_) return failed("render buffers and click");
     click_->init(rate_);
     // LOW: the same click initialised for a 1.5x rate sounds a fifth lower (667 / 1067 Hz) with a
     // 1.5x longer decay; still under -30 dB at the click's fixed length. mach::Click has no pitch
     // setting of its own (machines/ belongs to the sound side).
-    click_low_ = new mach::Click;
+    click_low_ = new (std::nothrow) mach::Click;
+    if (!click_low_) return failed("low click");
     click_low_->init(rate_ * 1.5f);
     for (int t = 0; t < kMaxTracks; t++) apply_machine(t);
     return true;
@@ -476,28 +501,12 @@ void Engine::command(const Command& c) {
     }
     if (c.type == Cmd::MusicCreate && c.param == kMusicCopyGroove) { music_create(c); return; }
     if (clock_refuses(c)) return;        // following a MIDI clock: its transport and tempo
+    const auto effects = command_effects(c, freeze_track_, clk_mode_);
     const bool preserve_freeze = freeze_state_ != kFreezeIdle &&
-        freeze_edit_seq_ == edit_seq_ && freeze_command_keeps_cache(c);
+        freeze_edit_seq_ == edit_seq_ && effects.keep_freeze;
     if (freeze_state_ != kFreezeIdle && !preserve_freeze) freeze_clear("source or transport changed");
     if (pressure_->command(c)) return;   // live pad pressure: not an edit, no undo
-    // Every command may change what a track resolves to (TrackRt::Resolved), except these
-    // performance moves: notes, the crossfader (part of the key itself), the XY pad, the
-    // performance mixer, the beat repeat and note repeat, MIDI clock ticks, which never reach a track's resolve
-    // inputs. A new command is a resolve input until it is added here.
-    switch (c.type) {
-        case Cmd::Nop: case Cmd::NoteOn: case Cmd::NoteOff: case Cmd::Crossfader: case Cmd::XyFx:
-        case Cmd::PerfFx: case Cmd::PerfLooper: case Cmd::KillEq: case Cmd::PerfGlide: case Cmd::PerfShape:
-        case Cmd::SendThrow: case Cmd::OverClear:
-        case Cmd::BeatRepeat: case Cmd::NoteRepeat: case Cmd::RepeatRate: case Cmd::MidiClockIn:
-        case Cmd::ClickOut: case Cmd::StartInClip: case Cmd::TempoGlide: case Cmd::SampleAudition:
-        case Cmd::FavMachine: case Cmd::FavPreset: break;
-        case Cmd::Resample: case Cmd::ResampleSet: case Cmd::SetTrackName: case Cmd::TrackFreeze: break;
-        case Cmd::SampleEdit: case Cmd::SampleEditSet: break;   // the result marks its own edit (sample_edit.cpp)
-        case Cmd::SampleDelete: case Cmd::SampleRename: break;   // WG1: a file of the card, not the project
-        case Cmd::Song: break;   // WM3-WM5: what it changes (a pattern, a section) dirties on its own
-        case Cmd::ClipLaunch: case Cmd::FollowSet: break;   // LV37: no track's resolve input
-        default: resolve_dirty(); break;
-    }
+    if (effects.invalidate_resolve) resolve_dirty();
     handle(c);
     rec_check_replace();
     if (preserve_freeze && freeze_state_ != kFreezeIdle) freeze_edit_seq_ = edit_seq_;
@@ -1815,172 +1824,6 @@ void Engine::handle(const Command& c) {
     }
 }
 
-// The copy is the snapshot: what is saved is the project as of one edit_seq_. Only the active
-// tracks are copied, and of the step pool only the pages taken (SQ3): about 30 KiB plus 416 bytes a
-// page of 16 steps for 8 tracks, one block; the full pool, 1.7 MiB, takes about 14 blocks. The
-// file writes no other tracks.
-void Engine::snapshot_to_storage(const StorageRequest& r, int busy_kind) {
-    alt_ = false;   // storage_ held the project UNDO would bring back after a load (D1)
-    storage_busy_ = true;
-    busy_kind_ = uint8_t(busy_kind);
-    snap_req_ = r;
-    snap_kind_ = uint8_t(busy_kind);
-    snap_stage_ = 0;
-    snap_seq_ = edit_seq_;
-    snapshot_step();   // 8 tracks: done in this block, as before
-}
-
-void Engine::snapshot_step() {
-    if (snap_stage_ < 0) return;
-    if (edit_seq_ != snap_seq_) {   // an edit since the copy began: copy again from the start
-        snap_stage_ = 0;
-        snap_seq_ = edit_seq_;
-    }
-    while (snap_stage_ < kSnapStages) {
-        if (!snapshot_stage(snap_stage_, *storage_)) return;
-        ++snap_stage_;
-    }
-    StorageRequest& r = snap_req_;
-    if (r.op == StorageOp::Autosave || r.op == StorageOp::ProjRename) r.dirty = project_dirty();
-    if (!storage_push(r, snap_kind_)) return;   // the ring is full: again next block
-    snap_stage_ = -1;
-    if (r.op == StorageOp::ProjSave) save_seq_ = snap_seq_;
-    if (r.op == StorageOp::Autosave) autosave_seq_ = snap_seq_;
-}
-
-bool Engine::snapshot_stage(int stage, Project& s) {
-    const Project& p = *live_;
-    const int n = p.track_count;
-    // Reserve before writing. A command and render may both advance the same
-    // snapshot within one block, and a revision change may restart it.
-    auto reserve = [&](int bytes) {
-        if (bytes > snap_remaining_) return false;
-        snap_remaining_ -= bytes;
-        return true;
-    };
-    if (stage > 3 + kSnapPoolStages) {
-        static_assert(sizeof(Kit) <= kSnapBytes);
-        const int k = stage - (4 + kSnapPoolStages);
-        if (k == p.kit_live % kKits || !((kits_used_mask(p) >> k) & 1u)) return true;
-        if (!reserve(int(sizeof(Track)) * n)) return false;
-        std::memcpy(s.kits[k].tracks, p.kits[k].tracks, sizeof(Track) * size_t(n));
-        return true;
-    }
-    if (stage == 3 + kSnapPoolStages) {   // the motion lanes (LV34): refs, map, the pages taken
-        const MotionStore& m = p.motion;
-        MotionStore& d = s.motion;
-        static_assert(sizeof(MotionStore) <= kSnapBytes);
-        int bytes = int(sizeof(MotionStore) - sizeof m.page);
-        for (auto bits : m.map) bytes += __builtin_popcountll(bits) * int(sizeof(MotionPage));
-        if (!reserve(bytes)) return false;
-        d.res = m.res;
-        d.used = m.used;
-        d.fails = m.fails;
-        std::memcpy(d.map, m.map, sizeof d.map);
-        std::memcpy(d.ref, m.ref, sizeof d.ref);
-        for (int i = 0; i < kMotionPages; i++) {
-            if (!((m.map[i >> 6] >> (i & 63)) & 1u)) continue;
-            d.page[i] = m.page[i];
-        }
-        return true;
-    }
-    if (stage >= 3) {   // the step pool: the pages taken in this run (SQ3)
-        constexpr int kRun = kStepPages / kSnapPoolStages;
-        static_assert(kRun == 64 && sizeof(StepPage) * kRun <= kSnapBytes);
-        const int first = (stage - 3) * kRun;
-        const auto bits = p.pool.map[stage - 3];
-        if (!bits) return true;
-        if (!reserve(__builtin_popcountll(bits) * int(sizeof(StepPage)))) return false;
-        for (int i = first; i < first + kRun; i++) {
-            if (!((p.pool.map[i >> 6] >> (i & 63)) & 1u)) continue;
-            std::memcpy(&s.pool.page[i], &p.pool.page[i], sizeof(StepPage));
-        }
-        return true;
-    }
-    if (stage == 2) {   // every pattern's slots for the active tracks, and the pool's map
-        constexpr int full = int(sizeof s.patterns + sizeof s.pool - sizeof s.pool.page);
-        static_assert(full <= kSnapBytes);
-        if (!reserve(full - int(sizeof(TrackSlot)) * (kMaxTracks - n) * kPatternSlots)) return false;
-        for (int pat = 0; pat < kPatternSlots; pat++) {
-            std::memcpy(s.patterns[pat].tracks, p.patterns[pat].tracks, sizeof(TrackSlot) * size_t(n));
-            s.patterns[pat].swing = p.patterns[pat].swing;   // SQ11: the pattern's groove
-            s.patterns[pat].swing_grid = p.patterns[pat].swing_grid;
-        }
-        s.pool.used = p.pool.used;
-        s.pool.fails = p.pool.fails;
-        std::memcpy(s.pool.map, p.pool.map, sizeof s.pool.map);
-        return true;
-    }
-    if (stage == 1) {
-        static_assert(sizeof s.scenes <= kSnapBytes && sizeof(Scene) % kMaxTracks == 0);
-        if (!reserve(int(sizeof(Scene) / kMaxTracks) * n * kSceneSlots)) return false;
-        for (int sc = 0; sc < kSceneSlots; sc++) {
-            std::memcpy(s.scenes[sc].mask, p.scenes[sc].mask, sizeof(uint32_t) * size_t(n));
-            std::memcpy(s.scenes[sc].machine, p.scenes[sc].machine, size_t(n));
-            std::memcpy(s.scenes[sc].value, p.scenes[sc].value, sizeof(s.scenes[sc].value[0]) * size_t(n));
-            std::memcpy(s.scenes[sc].fx_mask, p.scenes[sc].fx_mask, sizeof(s.scenes[sc].fx_mask[0]) * size_t(n));
-            std::memcpy(s.scenes[sc].fx_type, p.scenes[sc].fx_type, sizeof(s.scenes[sc].fx_type[0]) * size_t(n));
-            std::memcpy(s.scenes[sc].fx_val, p.scenes[sc].fx_val, sizeof(s.scenes[sc].fx_val[0]) * size_t(n));
-        }
-        return true;
-    }
-    // Include all metadata and padding except the portions handled above.
-    constexpr int head = int(sizeof(Project) - sizeof s.kits - sizeof s.scenes - sizeof s.patterns
-                             - sizeof s.pool - sizeof s.motion);
-    static_assert(head <= kSnapBytes);
-    if (!reserve(head - int(sizeof(Track)) * (kMaxTracks - n))) return false;
-    s.bpm = p.bpm;
-    std::memcpy(s.master, p.master, sizeof s.master);
-    s.track_count = p.track_count;
-    s.pattern = p.pattern;
-    s.selected = p.selected;
-    s.metronome = p.metronome;
-    s.launch_quantize = p.launch_quantize;
-    s.count_in = p.count_in;
-    s.rec_quantize = p.rec_quantize;
-    s.rec_length = p.rec_length;
-    std::memcpy(s.tracks, p.tracks, sizeof(Track) * size_t(n));
-    // Pattern identity, the click and the chain (these were not copied: a save lost them).
-    std::memcpy(s.pattern_name, p.pattern_name, sizeof s.pattern_name);
-    std::memcpy(s.pattern_colour, p.pattern_colour, sizeof s.pattern_colour);
-    s.click_level = p.click_level;
-    s.click_sound = p.click_sound;
-    std::memcpy(s.master2, p.master2, sizeof s.master2);
-    s.chain_on = p.chain_on;
-    s.chain_len = p.chain_len;
-    s.chain_end = p.chain_end;
-    std::memcpy(s.chain, p.chain, sizeof s.chain);
-    s.song_auto = p.song_auto;
-    std::memcpy(s.section, p.section, sizeof s.section);       // SQ7
-    std::memcpy(s.bank_kit, p.bank_kit, sizeof s.bank_kit);    // SQ10 (the kits: their own stage)
-    s.kit_live = p.kit_live;
-    s.key_root = p.key_root;   // WM1
-    s.key_scale = p.key_scale;
-    s.key_follow = p.key_follow;
-    s.meter_num = p.meter_num;   // SQ13
-    s.meter_den = p.meter_den;
-    std::memcpy(s.scene_ab, p.scene_ab, sizeof s.scene_ab);   // the PERFORM bank and scene picks
-    std::memcpy(s.macros, p.macros, sizeof s.macros);
-    std::memcpy(s.macro_pos, p.macro_pos, sizeof s.macro_pos);
-    std::memcpy(s.xy_layouts, p.xy_layouts, sizeof s.xy_layouts);
-    s.xy_layout_slot = p.xy_layout_slot;
-    // The SAMPLER's sample names (15 SP5): 12 KiB, the zones are in the tracks above.
-    std::memcpy(s.xpads, p.xpads, sizeof s.xpads);
-    std::memcpy(s.sample_path, p.sample_path, sizeof s.sample_path);
-    std::memcpy(s.sample_slot, p.sample_slot, sizeof s.sample_slot);
-    std::memcpy(s.sample_serial, p.sample_serial, sizeof s.sample_serial);
-    for (int k = 0; k < Project::kFxReturns; k++) s.fx_return[k] = p.fx_return[k];   // 25-effects.md (the inserts are in the tracks above)
-    std::memcpy(s.fx_master, p.fx_master, sizeof s.fx_master);
-    std::memcpy(s.xf_side, p.xf_side, sizeof s.xf_side);
-    std::memcpy(s.track_group, p.track_group, sizeof s.track_group);   // FX11
-    std::memcpy(s.group, p.group, sizeof s.group);
-    std::memcpy(s.mute_state, p.mute_state, sizeof s.mute_state);   // SQ9
-    s.mute_state_set = p.mute_state_set;
-    std::memcpy(s.mastering, p.mastering, sizeof s.mastering);   // SN10 / SN11
-    std::memcpy(s.sidechain, p.sidechain, sizeof s.sidechain);
-    std::memcpy(s.choke_group, p.choke_group, sizeof s.choke_group);
-    return true;
-}
 
 void Engine::poll_storage() {
     StorageResult r;
@@ -2560,18 +2403,13 @@ void Engine::poly_make_room(int t, uint8_t note) {
     mach::PolyMachine* poly = bank_->budget_poly(tr_[t].machine, t);
     if (poly == nullptr || !poly->would_add_voice(note)) return;   // a retrigger in place, or it steals its own
     if (poly_lifted_) return;
-    int cost = 0, voices = 0;
-    for (int i = 0; i < live_->track_count; i++)
-        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) {
-            const int n = p->budget_voices();
-            voices += n;
-            cost += n * int(machine_desc(tr_[i].machine).cost);
-        }
-    const bool hot = cpu_peak_ > kPolyShed && voices >= kPolyShedFloor;   // the block is nearly spent: no voice is added, one is exchanged
+    int voices = 0;
+    const int cost = poly_usage(voices);
+    const bool hot = cpu_peak_ > kPolyShed && voices >= kPolyShedFloor;
     if (cost < kPolyCost && voices < kPolyMaxVoices && !hot) return;
     if (hot && frame_ >= poly_shed_toast_) {
-        poly_shed_toast_ = frame_ + 44100;
-        toast("CPU at %d%%: voices stolen", int(cpu_peak_ * 100.0f + 0.5f));
+        poly_shed_toast_ = frame_ + uint64_t(rate_);
+        toast("CPU at %d%%: freeze a track", int(cpu_peak_ * 100.0f + 0.5f));
     }
     int best_t = -1, best_slot = -1;
     float best = 0.0f;
@@ -2586,7 +2424,22 @@ void Engine::poly_make_room(int t, uint8_t note) {
             best = level;
         }
     }
-    if (best_t >= 0) bank_->budget_poly(tr_[best_t].machine, best_t)->choke(best_slot);
+    if (best_t >= 0) {
+        bank_->budget_poly(tr_[best_t].machine, best_t)->choke(best_slot);
+        poly_limited_until_ = frame_ + uint64_t(rate_ * 2.f);
+    }
+}
+
+int Engine::poly_usage(int& voices) const {
+    voices = 0;
+    int cost = 0;
+    for (int i = 0; i < live_->track_count; i++)
+        if (mach::PolyMachine* p = bank_->budget_poly(tr_[i].machine, i)) {
+            const int n = p->budget_voices();
+            voices += n;
+            cost += n * int(machine_desc(tr_[i].machine).cost);
+        }
+    return cost;
 }
 
 int Engine::poly_voices() const {
@@ -2795,6 +2648,9 @@ void Engine::render(float* out, int frames) {
     mixer_->set_key(live_->key_root, live_->key_scale);   // TUNE and HARMONY follow the project's key (FX12)
     render_tracks(frames);
     freeze_capture_block(frames);
+    mixer_->ring_meter(ringing_, ringing_ && input_monitor_enabled_ &&
+                       std::any_of(std::begin(input_monitor_send_), std::end(input_monitor_send_),
+                                   [](float gain) { return gain > 0.f; }));
     input_monitor_block(frames);
     mixer_->finish_block(out, frames);
     il_block(out, frames, st0);   // the input looper's loop and monitor into the mix (idle: nothing added)
@@ -2890,9 +2746,11 @@ void Engine::render(float* out, int frames) {
     jam_block(out, frames);   // JAM REC: what the DAC gets
     resample_block(out, frames, st0);   // RESAMPLE: the master, the input or a track's tap
     in_ = nullptr;                      // the input is set again before the next render
-    snap_remaining_ = kSnapBytes;
     frame_ += uint64_t(frames);
     blocks_since_publish_++;
+    last_snap_bytes_ = snap_bytes_;
+    snap_bytes_ = 0;
+    snap_stepped_ = false;
 }
 
 // --- the tracks (AU6, docs/concept/49-render-workers.md) ---------------------------------------------------
@@ -3441,6 +3299,12 @@ void Engine::build_view(EngineView& v) {
     for (int i = 0; i < 256; i++) v.scope[i] = scope_[(scope_at_ + i) & 255];
     spectrum_->read(v.viz_band, &v.viz_seq);   // UI24: the newest analysis
     v.cpu_load = cpu_load_;
+    int voices = 0;
+    const int cost = poly_usage(voices);
+    v.poly_voices = uint8_t(std::min(255, voices));
+    v.poly_load = uint8_t(std::min(100, std::max(cost * 100 / kPolyCost, voices * 100 / kPolyMaxVoices)));
+    v.poly_limited = frame_ < poly_limited_until_;
+    v.cpu_hot = cpu_peak_ > kPolyShed;
     v.xruns = xruns_;
     std::memcpy(v.toast, toast_, sizeof v.toast);
     v.toast_seq = toast_seq_;

@@ -1,29 +1,7 @@
 // A project's samples (docs/concept/15-sampler.md SP5): the SMAP chunk round-trips by path, the
 // table of names, loading a project loads its samples from KERN-DATA/Samples before it plays, and
 // a sample not on the card is silent and named in a toast.
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <new>
-#include <cstring>
-#include <sys/stat.h>
-#include <dirent.h>
-#include <unistd.h>
-#include <vector>
-#include <string>
-#include "engine/sample_browser.hpp"
-
-#include "core/project_samples.hpp"
-#include "core/sample_edit.hpp"
-#include "core/projfile.hpp"
-#include "core/undo.hpp"
-#include "engine/machine_bank.hpp"
-#include "engine/storage.hpp"
-#include "engine_check.hpp"
-#include "ipc/views.hpp"
-
-using namespace kern;
-using namespace kern::test;
+#include "sample_fixture.hpp"
 
 // Allocations, counted around the audio thread's render only (the audition must not allocate).
 #if defined(__GNUC__) && !defined(__clang__)
@@ -48,30 +26,6 @@ void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
 namespace {
-
-// A 16-bit mono WAV of `frames` frames at 0.5.
-std::vector<uint8_t> wav16(int frames) {
-    std::vector<uint8_t> b;
-    auto u16 = [&](uint32_t v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
-    auto u32 = [&](uint32_t v) { u16(v & 0xFFFF); u16(v >> 16); };
-    auto id = [&](const char* s) { for (int i = 0; i < 4; i++) b.push_back(uint8_t(s[i])); };
-    id("RIFF"); u32(uint32_t(36 + 2 * frames)); id("WAVE");
-    id("fmt "); u32(16); u16(1); u16(1); u32(44100); u32(88200); u16(2); u16(16);
-    id("data"); u32(uint32_t(2 * frames));
-    for (int i = 0; i < frames; i++) u16(uint16_t(16384));
-    return b;
-}
-
-void add_zone(Project& p, int t, const char* path, int root, int lo, int hi) {
-    SampleMap& m = p.tracks[t].smap;
-    SampleZone z = kZoneDefault;
-    const int i = project_sample_add(p, path);
-    z.slot = uint8_t(i);
-    z.root = uint8_t(root);
-    z.key_lo = uint8_t(lo);
-    z.key_hi = uint8_t(hi);
-    m.zones[m.nzones++] = z;
-}
 
 void test_table() {
     Project* p = new Project;
@@ -254,19 +208,6 @@ void test_undo_ring() {
     CHECK(p->tracks[1].smap.nzones == 1 && p->tracks[1].smap.zones[0].slot == 2);   // b.wav kept its index
     delete u;
     delete p;
-}
-
-void write_file(const char* path, const std::vector<uint8_t>& b) {
-    if (std::FILE* f = std::fopen(path, "wb")) {
-        std::fwrite(b.data(), 1, b.size(), f);
-        std::fclose(f);
-    }
-}
-
-int find_entry(const EngineView& v, const char* name) {
-    for (int i = 0; i < v.sample_count; i++)
-        if (std::strcmp(v.sample[i].name, name) == 0) return i;
-    return -1;
 }
 
 // SP6: browse Samples/, assign a file and a folder to a SAMPLER track.
@@ -738,6 +679,17 @@ void test_expansion_browser() {
 }
 
 int main() {
+    {
+        SampleStore st;
+        const auto wav = wav16(128);
+        const uint64_t peak = wav.size() + 128 * sizeof(float);
+        st.set_decode_limit(peak - 1);
+        CHECK(st.load_memory(0, wav.data(), wav.size(), "a") == SampleLoad::OverBudget);
+        CHECK(st.bytes() == 0);
+        st.set_decode_limit(peak);
+        CHECK(st.load_memory(0, wav.data(), wav.size(), "a") == SampleLoad::Ok);
+        CHECK(st.load_memory(1, wav.data(), wav.size(), "b") == SampleLoad::OverBudget);
+    }
     test_table();
     test_file();
     test_load();

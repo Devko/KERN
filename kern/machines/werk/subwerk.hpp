@@ -48,7 +48,7 @@ public:
     ~SubWerkPool();
     SubWerkPool(const SubWerkPool &) = delete;
     SubWerkPool &operator=(const SubWerkPool &) = delete;
-    void init(float sample_rate);     // start-up: makes the kSize synths
+    bool init(float sample_rate);     // start-up: makes the kSize synths
     sf::Synth *acquire();             // null when every synth is taken
     void give_back(sf::Synth *synth); // silences it first
     int free_count() const;
@@ -63,7 +63,7 @@ struct SubWerkPresets {
     ~SubWerkPresets();
     SubWerkPresets(const SubWerkPresets &) = delete;
     SubWerkPresets &operator=(const SubWerkPresets &) = delete;
-    const sf::Patch *get(int index) const { return index >= 0 && index < kCount ? &patch_[index] : nullptr; }
+    const sf::Patch *get(int index) const { return patch_ && index >= 0 && index < kCount ? &patch_[index] : nullptr; }
 private:
     sf::Patch *patch_ = nullptr;
 };

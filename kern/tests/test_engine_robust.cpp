@@ -345,11 +345,27 @@ void test_queued_load_not_in_session() {
     remove_dir(dir);
 }
 
-// AU-5: a slot save or an autosave copied the whole live project into the storage buffer in one
-// render block: ~880 KiB with 64 tracks of 16 full patterns. The copy now takes about 8 blocks
-// there, and an edit while it runs starts it again, so the file is still the project at one
-// moment. Since SQ3 the steps are in a pool and only the pages taken are copied: the old full
-// matrix is 2048 of its 4096 pages.
+// A stalled storage consumer must release the busy state without claiming success.
+void test_snapshot_queue_timeout() {
+    auto* e = make_engine(false);
+    e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 111.0f));
+    StorageRequest req{};
+    req.op = StorageOp::Load;
+    while (e->to_storage.push(req)) {}
+    e->command(cmd(Cmd::Save));
+    run_blocks(*e, 132);
+    EngineView v{};
+    e->build_view(v);
+    CHECK(!v.project_busy && std::strstr(v.toast, "Save busy"));
+    while (e->to_storage.pop(req)) CHECK(req.op == StorageOp::Load);
+    e->command(cmd(Cmd::Save));
+    run_blocks(*e, 4);
+    CHECK(e->to_storage.pop(req) && req.op == StorageOp::Save);
+    CHECK(e->storage_project().bpm == 111.f);
+    delete e;
+}
+
+// AU-5: a full bank of kits and 2048 pages must make progress under continuous edits.
 void test_snapshot_spread_over_blocks() {
     char dir[] = "/tmp/kern-robust-snap-XXXXXX";
     CHECK(mkdtemp(dir) != nullptr);
@@ -369,6 +385,10 @@ void test_snapshot_spread_over_blocks() {
         for (int pat = 0; pat < kPatterns; pat++)
             for (int t = 0; t < kMaxTracks; t++) CHECK(track_put(*big, pat, t, tp));
         CHECK(big->pool.used == 2048u);
+        for (int k = 1; k < kKits; ++k) {
+            big->bank_kit[k] = uint8_t(k);
+            big->kits[k].tracks[0].params[0] = float(k) / kKits;
+        }
         r.e->set_project(*big);
         delete big;
     }
@@ -378,11 +398,14 @@ void test_snapshot_spread_over_blocks() {
     r.e->command(cmd(Cmd::Save, 0, 0, 0, 0));   // slot 1
     run_blocks(*r.e, 1);
     CHECK(!r.st->poll(*r.e));                    // still copying: nothing asked of the storage thread yet
-    run_blocks(*r.e, 2);
-    r.e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 122.0f));   // an edit mid-copy: copy again
+    CHECK(r.e->last_snapshot_bytes() <= Engine::kSnapBytes);
+    r.e->command(cmd(Cmd::SetTempo, 0, 0, 0, 0, 0, 122.0f));
     int blocks = 0;
     while (!r.st->poll(*r.e) && blocks < 100) {
+        r.e->command(cmd(Cmd::SetLevel, 0, 0, 0, 0, 0, blocks % 2 ? .4f : .5f));
+        r.e->command(cmd(Cmd::ToggleStep, 0, 0));
         run_blocks(*r.e, 1);
+        CHECK(r.e->last_snapshot_bytes() <= Engine::kSnapBytes);
         blocks++;
     }
     CHECK(blocks >= 6 && blocks < 20);
@@ -394,6 +417,7 @@ void test_snapshot_spread_over_blocks() {
     CHECK(project_load_file(*q, path, buf, kProjectFileMax));
     const Project& p = r.e->project();
     CHECK(q->bpm == 122.0f && q->track_count == kMaxTracks);
+    for (int k = 1; k < kKits; ++k) CHECK(q->kits[k].tracks[0].params[0] == float(k) / kKits);
     bool same = std::memcmp(q->tracks, p.tracks, sizeof(Track) * kMaxTracks) == 0;
     static TrackPattern a, b;
     for (int pat = 0; pat < kPatternSlots; pat++)
@@ -502,6 +526,7 @@ int main() {
     test_offer_survives_second_cut();
     test_queued_load_not_in_session();
     test_snapshot_spread_over_blocks();
+    test_snapshot_queue_timeout();
     test_newest_autosave_after_interrupted_session();
     test_duplicate_uses_bak();
     return finish("test_engine_robust");

@@ -1,6 +1,7 @@
 // Performance, tone and mix processors. All variable-length audio memory
 // comes from the slot pool at startup. The track/return is the modulator
 // for VOCODER, so the input monitor can use the normal return sends.
+#include <new>
 #include "fxdsp.hpp"
 #include "../core/scales.hpp"
 
@@ -27,9 +28,10 @@ protected:
     virtual void prepare(float, bool) {}
 
 public:
-    void init(float sr) override {
+    bool init(float sr) override {
         rate = sr;
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat, bool quiet) override {
         const auto &d = fx_desc(type);
@@ -412,15 +414,16 @@ class Rotary final : public Studio {
         if (quiet) for (int j = 0; j < 2; ++j) speed[j] = target[j];
     }
 public:
-    void init(float sr) override {
-        Studio::init(sr);
+    bool init(float sr) override {
+        if (!Studio::init(sr)) return false;
         const uint32_t length = uint32_t(0.005f * rate) + 8;
-        arena.reserve(4 * Line::floats_for(length));
+        if (!arena.reserve(4 * Line::floats_for(length))) return false;
         for (auto &side : line) for (auto &b : side) b.attach(arena, length);
         crossover = alpha(800, rate);
         accel[0] = 1.0f / (rate * 0.9f);
         accel[1] = 1.0f / (rate * 0.31f);
         ring_for(0.04f);
+        return true;
     }
     void reset_state() override {
         for (int j = 0; j < 2; ++j) { lp[j] = 0; phase[j] = j * 0.27f; speed[j] = target[j]; }
@@ -463,12 +466,13 @@ class Cassette final : public Studio {
         norm = 1 / std::sqrt(drive);
     }
 public:
-    void init(float sr) override {
-        Studio::init(sr);
+    bool init(float sr) override {
+        if (!Studio::init(sr)) return false;
         const uint32_t length = uint32_t(0.007f * rate) + 8;
-        arena.reserve(2 * Line::floats_for(length));
+        if (!arena.reserve(2 * Line::floats_for(length))) return false;
         for (auto &l : line) l.attach(arena, length);
         ring_for(0.12f);
+        return true;
     }
     void reset_state() override {
         lp[0] = lp[1] = wow = flutter = activity = 0;
@@ -503,17 +507,17 @@ public:
 
 FxEngine *make_studio_fx(FxType type) {
     switch (type) {
-        case FxType::rotary: return new Rotary;
-        case FxType::folder: return new Folder;
-        case FxType::cassette: return new Cassette;
-        case FxType::resonator: return new Resonator;
-        case FxType::vocoder: return new Vocoder;
-        case FxType::vowel: return new Vowel;
-        case FxType::barber: return new Barber;
+        case FxType::rotary: return new (std::nothrow) Rotary;
+        case FxType::folder: return new (std::nothrow) Folder;
+        case FxType::cassette: return new (std::nothrow) Cassette;
+        case FxType::resonator: return new (std::nothrow) Resonator;
+        case FxType::vocoder: return new (std::nothrow) Vocoder;
+        case FxType::vowel: return new (std::nothrow) Vowel;
+        case FxType::barber: return new (std::nothrow) Barber;
         case FxType::spectral: return make_spectral_fx();
-        case FxType::squash: return new Squash;
-        case FxType::trance: return new Trance;
-        case FxType::midside: return new MidSide;
+        case FxType::squash: return new (std::nothrow) Squash;
+        case FxType::trance: return new (std::nothrow) Trance;
+        case FxType::midside: return new (std::nothrow) MidSide;
         default: return nullptr;
     }
 }

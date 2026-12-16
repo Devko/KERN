@@ -1,4 +1,5 @@
 // SUBWERK: see subwerk.hpp and docs/concept/12-werk-synths.md.
+#include <new>
 #include "subwerk.hpp"
 
 #include <algorithm>
@@ -37,11 +38,13 @@ SubWerkPool::~SubWerkPool() {
     for (auto *s : synth_) delete s;
 }
 
-void SubWerkPool::init(float sample_rate) {
+bool SubWerkPool::init(float sample_rate) {
     for (int i = 0; i < kSize; i++) {
-        if (!synth_[i]) synth_[i] = new sf::Synth(sample_rate);
+        if (!synth_[i]) synth_[i] = new (std::nothrow) sf::Synth(sample_rate);
+        if (!synth_[i]) return false;
         used_[i] = false;
     }
+    return true;
 }
 
 sf::Synth *SubWerkPool::acquire() {
@@ -78,7 +81,8 @@ namespace {
 
 const int SubWerkPresets::kCount = KERN_SUBWERK_PRESETS;
 
-SubWerkPresets::SubWerkPresets() : patch_(new sf::Patch[KERN_SUBWERK_PRESETS]) {
+SubWerkPresets::SubWerkPresets() : patch_(new (std::nothrow) sf::Patch[KERN_SUBWERK_PRESETS]) {
+    if (!patch_) return;
     for (int i = 0; i < kCount; i++) subwerk_factory_patch(i, patch_[i]);
 }
 

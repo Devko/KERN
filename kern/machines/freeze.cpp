@@ -1,4 +1,5 @@
 // The delay freeze. dsp/freeze.hpp has the design.
+#include <new>
 #include "freeze.hpp"
 
 #include "stoploops.h"
@@ -13,7 +14,7 @@ bool DelayFreeze::init(float sample_rate, float max_seconds) {
     if (ring_frames_ < 2) ring_frames_ = 2;
     // The longest period, and behind it the room for the seam's tail.
     const int frames = ring_frames_ + kFreezeSeamFrames;
-    ring_ = new float[2 * std::size_t(frames)];
+    ring_ = new (std::nothrow) float[2 * std::size_t(frames)];
     if (ring_ == nullptr) return false;
     for (int i = 0; i < 2 * frames; i++) ring_[i] = 0.0f;
     state_ = State::idle;

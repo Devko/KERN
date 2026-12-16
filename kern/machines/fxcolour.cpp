@@ -11,6 +11,7 @@
 //
 // Real time: every engine takes its lines from the heap in init() (FxPool::init); nothing allocates
 // later.
+#include <new>
 #include <cmath>
 #include <cstring>
 
@@ -57,12 +58,13 @@ struct OnePole {
 class MultitapFx final : public FxEngine {
 public:
     static constexpr int kMaxTaps = 8;
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t(Mixer::kMaxDelaySeconds * rate) + 8;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxType t = FxType::multitap;
@@ -154,13 +156,14 @@ private:
 // cabinet. The stages run at twice the rate on the band-limited path DISTORT uses.
 class AmpFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         c1_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::low_pass, 0.45f * rate, 0.5412f, 2.0f * rate);
         c2_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::low_pass, 0.45f * rate, 1.3066f, 2.0f * rate);
         inter_pole_ = pole_for(5500.0f, 2.0f * rate);
         pre_hp_ = ed::BiquadCoefficients::make(ed::BiquadCoefficients::high_pass, 70.0f, 0.7071f, rate);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::amp;
@@ -280,12 +283,13 @@ private:
 // back into the ring (the slow copies of slow copies: a smear); TONE is the low-pass a tape would have.
 class HalfFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t(Mixer::kMaxDelaySeconds * rate) + 16;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (Line &l : line_) l.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool quiet) override {
         const FxType t = FxType::half;
@@ -357,11 +361,12 @@ private:
 // low end of the sides (a groove carries its bass in the middle), and a little saturation.
 class VinylFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(256));
+        if (!arena_.reserve(2 * Line::floats_for(256))) return false;
         for (Line &l : line_) l.attach(arena_, 256);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::vinyl;
@@ -475,11 +480,11 @@ private:
 
 FxEngine *make_colour_fx(FxType type) {
     switch (type) {
-        case FxType::multitap: return new MultitapFx;
-        case FxType::amp:      return new AmpFx;
-        case FxType::half:     return new HalfFx;
-        case FxType::vinyl:    return new VinylFx;
-        default:               return new AmpFx;   // not reached: FxPool asks for these only
+        case FxType::multitap: return new (std::nothrow) MultitapFx;
+        case FxType::amp:      return new (std::nothrow) AmpFx;
+        case FxType::half:     return new (std::nothrow) HalfFx;
+        case FxType::vinyl:    return new (std::nothrow) VinylFx;
+        default:               return new (std::nothrow) AmpFx;   // not reached: FxPool asks for these only
     }
 }
 

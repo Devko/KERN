@@ -14,6 +14,7 @@ class Link {
 public:
     ~Link();
     void attach_local(ShmLayout* shm) {
+        detach();
         shm_ = shm; owned_map_ = false; cat_seq_ = 0; cat_read_ = false;
     }
     // Non-blocking attach to the engine's segment (platform shm_attach); retried by the caller.
@@ -38,7 +39,8 @@ private:
     uint64_t heartbeat_ = 0;
     double heartbeat_t_ = 0;
     uint32_t dropped_ = 0;
-    uint32_t sv_seq_ = 0, so_seq_ = 0;
+    uint32_t ev_seq_ = 0, sv_seq_ = 0, so_seq_ = 0;
+    bool ev_read_ = false;
     // The machine catalogue: read once after attaching, then only when its seqlock counter moves
     // (the engine writes it once at start, again only if its list changes).
     uint32_t cat_seq_ = 0;

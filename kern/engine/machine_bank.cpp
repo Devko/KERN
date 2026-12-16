@@ -1,5 +1,6 @@
 // KERN: the engine's machine instances (engine/machine_bank.hpp).
 #include "machine_bank.hpp"
+#include <new>
 
 namespace kern {
 
@@ -11,10 +12,14 @@ MachineBank::~MachineBank() {
     delete samples_;
 }
 
-void MachineBank::init(float rate, int tracks, mach::MidiSink* midi) {
-    per_track_ = new TrackMachines[tracks];
+bool MachineBank::init(float rate, int tracks, mach::MidiSink* midi) {
+    per_track_ = new (std::nothrow) TrackMachines[tracks];
+    samples_ = new (std::nothrow) SampleStore;
+    audition_ = new (std::nothrow) mach::Sampler;
+    werk_pool_ = new (std::nothrow) mach::PolyWerkPool;
+    sub_pool_ = new (std::nothrow) mach::SubWerkPool;
+    if (!per_track_ || !samples_ || !audition_ || !werk_pool_ || !sub_pool_) return false;
     tracks_ = tracks;
-    samples_ = new SampleStore;
     for (int t = 0; t < tracks; t++) {
         TrackMachines& r = per_track_[t];
         r.kick.init(rate);
@@ -56,7 +61,6 @@ void MachineBank::init(float rate, int tracks, mach::MidiSink* midi) {
         r.rack.init(rate);
         r.rack.set_table(&samples_->table());
     }
-    audition_ = new mach::Sampler;
     audition_->init(rate);
     audition_->set_table(&samples_->table());
     {
@@ -67,10 +71,7 @@ void MachineBank::init(float rate, int tracks, mach::MidiSink* midi) {
         }
         audition_->prepare(tp);
     }
-    werk_pool_ = new mach::PolyWerkPool;
-    werk_pool_->init(rate);   // PolyWerkPool::kSize synths, 512 KiB of comb lines each
-    sub_pool_ = new mach::SubWerkPool;
-    sub_pool_->init(rate);    // SubWerkPool::kSize synths
+    return werk_pool_->init(rate) && sub_pool_->init(rate);
 }
 
 mach::Machine* MachineBank::instance(MachineId m, int t) {

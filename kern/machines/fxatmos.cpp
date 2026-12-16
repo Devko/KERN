@@ -1,5 +1,6 @@
 // Return effects. The three reverbs share an eight-line feedback delay network.
 // All audio storage is part of the pool's incremental clear and panic sweep.
+#include <new>
 #include "fxdsp.hpp"
 
 #include <algorithm>
@@ -76,12 +77,12 @@ class Network final : public ReturnFx {
     }
 
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         window_ = 0.08f * rate;
         const uint32_t longest = uint32_t(0.19f * rate) + 4, early = uint32_t(0.013f * rate) + 4;
-        arena_.reserve(8 * Line::floats_for(longest) + 6 * Line::floats_for(early) +
-                       (type == FxType::huge ? 2 * PreDelay::floats(rate) : Line::floats_for(uint32_t(window_) + 4)));
+        if (!arena_.reserve(8 * Line::floats_for(longest) + 6 * Line::floats_for(early) +
+                       (type == FxType::huge ? 2 * PreDelay::floats(rate) : Line::floats_for(uint32_t(window_) + 4)))) return false;
         constexpr float seconds[] = {0.0437f, 0.0593f, 0.0731f, 0.0929f, 0.1117f, 0.1373f, 0.1531f, 0.1811f};
         for (int j = 0; j < 8; ++j) {
             path_[j].line.attach(arena_, longest);
@@ -98,6 +99,7 @@ public:
             for (auto &p : pre_) p.attach(arena_, rate);
         } else lift_.line.attach(arena_, uint32_t(window_) + 4);
         reset_state();
+        return true;
     }
     void reset_state() override {
         for (int j = 0; j < 8; ++j) {
@@ -297,12 +299,13 @@ class Mosaic final : public ReturnFx {
     }
 
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
         const uint32_t longest = uint32_t(4 * rate) + 8;
-        arena_.reserve(2 * Line::floats_for(longest));
+        if (!arena_.reserve(2 * Line::floats_for(longest))) return false;
         for (auto &line : line_) line.attach(arena_, longest);
         reset_state();
+        return true;
     }
     void reset_state() override {
         for (auto &g : grains_) g = {};
@@ -355,8 +358,8 @@ public:
 }  // namespace
 
 FxEngine *make_atmos_fx(FxType type) {
-    if (type == FxType::mosaic) return new Mosaic;
-    return new Network;
+    if (type == FxType::mosaic) return new (std::nothrow) Mosaic;
+    return new (std::nothrow) Network;
 }
 
 }  // namespace kern::mach

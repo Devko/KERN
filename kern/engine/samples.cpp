@@ -181,7 +181,8 @@ SampleLoad SampleStore::install(int slot, const uint8_t* buf, size_t n, const ch
         need = uint64_t(w.frames) * uint64_t(w.channels) * sizeof(float);
     }
     collect();
-    if (bytes() + need > kBudgetBytes) return SampleLoad::OverBudget;
+    // File reads stream into the PCM buffer. Memory loads retain the encoded WAV as well.
+    if (bytes() + need > kBudgetBytes || bytes() + need + n > decode_limit_) return SampleLoad::OverBudget;
     if (owned_[slot] != nullptr && nretired_ == kMaxRetired) return SampleLoad::NoSlot;   // nowhere to retire to
     float* data = static_cast<float*>(std::malloc(size_t(need)));
     SampleData* d = data ? new (std::nothrow) SampleData : nullptr;

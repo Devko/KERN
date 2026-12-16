@@ -1,4 +1,5 @@
 // POLYWERK: see polywerk.hpp and docs/concept/12-werk-synths.md.
+#include <new>
 #include "polywerk.hpp"
 
 #include <cmath>
@@ -36,7 +37,8 @@ int PolyWerkTables::build_all(const std::atomic<bool> *stop) {
         if (i == 0) {
             ready_[0].store(&pf::classicBuiltin(), std::memory_order_release);
         } else {
-            owned_[i] = new pf::Wavetable;
+            if (!owned_[i]) owned_[i] = new (std::nothrow) pf::Wavetable;
+            if (!owned_[i]) break;   // keep previously published tables and Classic
             if (!pf::buildBuiltin(i, *owned_[i])) continue;
             ready_[i].store(owned_[i], std::memory_order_release);
         }
@@ -51,11 +53,13 @@ PolyWerkPool::~PolyWerkPool() {
     for (auto *s : synth_) delete s;
 }
 
-void PolyWerkPool::init(float sample_rate) {
+bool PolyWerkPool::init(float sample_rate) {
     for (int i = 0; i < kSize; i++) {
-        if (!synth_[i]) synth_[i] = new pf::Synth(sample_rate);
+        if (!synth_[i]) synth_[i] = new (std::nothrow) pf::Synth(sample_rate);
+        if (!synth_[i]) return false;
         used_[i] = false;
     }
+    return true;
 }
 
 pf::Synth *PolyWerkPool::acquire() {
@@ -92,7 +96,8 @@ namespace {
 
 const int PolyWerkPresets::kCount = KERN_POLYWERK_PRESETS;
 
-PolyWerkPresets::PolyWerkPresets() : preset_(new PolyWerkPreset[KERN_POLYWERK_PRESETS]) {
+PolyWerkPresets::PolyWerkPresets() : preset_(new (std::nothrow) PolyWerkPreset[KERN_POLYWERK_PRESETS]) {
+    if (!preset_) return;
     for (int i = 0; i < kCount; i++) polywerk_factory_patch(i, preset_[i].patch, preset_[i].table);
 }
 

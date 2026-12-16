@@ -6,6 +6,7 @@
 #include <enaga/dsp.hpp>
 
 #include <cstddef>
+#include <new>
 
 namespace kern::mach {
 
@@ -13,7 +14,7 @@ bool TapeStop::init(float sample_rate) {
     rate_ = sample_rate > 1.0f ? sample_rate : 44100.0f;
     ring_frames_ = int(rate_ * kTapeStopRingSeconds);
     if (ring_frames_ < 4) ring_frames_ = 4;
-    ring_ = new float[2 * std::size_t(ring_frames_)];
+    ring_ = new (std::nothrow) float[2 * std::size_t(ring_frames_)];
     if (ring_ == nullptr) return false;
     for (int i = 0; i < 2 * ring_frames_; i++) ring_[i] = 0.0f;
     write_ = 0;

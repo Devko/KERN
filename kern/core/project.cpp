@@ -71,7 +71,8 @@ Step& step_at(Project& p, int pattern, int t, int s) {
         }
         p.patterns[pattern].tracks[t].page[s / kPageSteps] = uint16_t(i + 1);   // `ref` survives: collect frees only empty pages, never moves a slot
     }
-    return p.pool.page[p.patterns[pattern].tracks[t].page[s / kPageSteps] - 1].steps[s % kPageSteps];
+    p.pool.touch(ref - 1);
+    return p.pool.page[ref - 1].steps[s % kPageSteps];
 }
 
 void track_get(const Project& p, int pattern, int t, TrackPattern& out) {
@@ -108,6 +109,7 @@ bool track_put(Project& p, int pattern, int t, const TrackPattern& tp) {
             }
             ts.page[k] = uint16_t(i + 1);
         }
+        p.pool.touch(ts.page[k] - 1);
         std::memcpy(p.pool.page[ts.page[k] - 1].steps, src, sizeof(StepPage));
     }
     return ok;

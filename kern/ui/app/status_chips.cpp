@@ -25,7 +25,12 @@ public:
             if (ex_.since >= kExportShowFailed) ex_.since = -1.f;
             else f.keep_alive();
         }
-        n_ = m.engine ? status_chips(m.ev, f.act.app().page() == Page::Mixer, ex_, chips_) : 0;
+        // The engine reacts to single peaks. A recommendation needs sustained
+        // load so a scheduler hiccup cannot cover the controls for seconds.
+        const float load = m.online ? std::clamp(m.ev.cpu_load, 0.f, 1.f) : 0.f;
+        average_ += (load - average_) * std::clamp(float(f.dt) * 5.f, 0.f, .25f);
+        n_ = m.engine ? status_chips(m.ev, f.act.app().page() == Page::Mixer, ex_, chips_,
+                                      average_ >= .80f, m.sv.peek == Mode::Menu) : 0;
         if (n_) f.keep_alive();   // the amber ones pulse, the CLIP chip flashes
     }
 
@@ -65,6 +70,7 @@ public:
     }
 
 private:
+    float average_ = 0.f;
     Chip chips_[kMaxChips];
     int n_ = 0;
     ExportMemo ex_;

@@ -23,7 +23,7 @@ behaviour, and [docs/BACKLOG.md](../docs/BACKLOG.md) for what each feature's sta
 | `ipc/` | Contracts: controls, commands, views, surface shadow, shared memory | thread session |
 | `platform/` | `platform.hpp` interfaces; `force/` and `desktop/` backends; shm; system tuning | platform agent (surface ports: surface agent) |
 | `core/` | Project model, sequencer, undo, project files | engine agent |
-| `machines/` | The 22 machines and the effects: DSP harvested from STRATA (MIT, owner's own), the Werk plugins and Enaga's DSP library; `machines/sdk/` is the machine SDK ([52](../docs/concept/52-machine-sdk.md)) | engine agent |
+| `machines/` | The 23 machines and the effects: DSP harvested from STRATA (MIT, owner's own), the Werk plugins and Enaga's DSP library; `machines/sdk/` is the machine SDK ([52](../docs/concept/52-machine-sdk.md)) | engine agent |
 | `engine/` | `kern-engine` main, audio thread, mixer, scenes, perform FX, view publishing | engine agent |
 | `surface/` | Force MIDI protocol, shadow diffing, OLED font and drawing, control-map runtime | surface agent |
 | `personalities/step/` | The control map: modes, gestures G1-G10, pad colours, LEDs, OLED pages (the folder name dates from the personalities plan; there is only this one) | surface agent |

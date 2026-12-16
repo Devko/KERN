@@ -25,6 +25,7 @@
 // it plays, so the inner loop is two lookups and no filtering.
 #pragma once
 
+#include <memory>
 #include <atomic>
 #include <cstdint>
 
@@ -148,7 +149,8 @@ private:
     bool start_next();
     bool build_piece();
 
-    int16_t *data_ = nullptr;                   // slots_ tables of kWaveTableBytes
+    std::unique_ptr<int16_t[]> data_;
+    std::unique_ptr<uint8_t[]> scratch_;
     float scale_[kMaxSlots][kWaveFrames] = {};
     int slots_ = 0;
     std::atomic<int8_t> slot_of_[kWaveTables] = {};   // set to -1 by reserve()

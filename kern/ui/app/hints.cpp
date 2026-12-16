@@ -337,7 +337,8 @@ void describe(Held h, const Ctx& c, char* arg, int acap, char* arg2, int a2cap, 
         char pw[24];
         pattern_words(ev, ev.pattern % kPatternSlots, pw, sizeof pw);
         std::snprintf(arg, size_t(acap), "%s at %u.%u", pw, unsigned(ev.bar + 1), unsigned(ev.beat + 1));
-        if (ev.track_count && ev.rec_track < ev.track_count && ev.trig_mask64[ev.rec_track])
+        if (!ev.recording && !ev.count_in_left && ev.rec_track < ev.track_count && ev.rec_track < kMaxTracks &&
+            (ev.trig_mask64[ev.rec_track] || (ev.version >= 85 && (sv.peek == Mode::Note || sv.peek == Mode::StepSeq))))
             std::snprintf(ctx, size_t(ccap), "REC %s %02d %.12s", sv.rec_overdub ? "OVERDUB" : "REPLACE",
                           ev.rec_track + 1, track(ev.rec_track));
         break;
@@ -489,6 +490,11 @@ bool next_action(const SurfaceView& sv, const EngineView& ev, int held_step, int
         out.tone = r.held == Held::Scene && sv.held_scene == 1 ? HintTone::SceneB : r.tone;
         expand(r.control, arg, arg2, b, sv, out.control, sizeof out.control);
         expand(r.text, arg, arg2, b, sv, out.text, sizeof out.text);
+        if (r.held == Held::WaitSet && ev.version >= 85) {
+            // The hint band crossfades. Keep it static so it never trails the countdown.
+            if (ev.launch_ringing || ev.launch_release || ev.launch_saving || ev.proj_queued == 1)
+                std::snprintf(out.text, sizeof out.text, "SHIFT + MENU AGAIN CANCELS");
+        }
         return true;
     }
     if (recent_input) {
@@ -510,10 +516,13 @@ bool next_action(const SurfaceView& sv, const EngineView& ev, int held_step, int
         return true;
     }
     if ((sv.peek == Mode::StepSeq || sv.peek == Mode::Note) && ev.playing && !ev.recording && !ev.count_in_left &&
-        ev.track_count && ev.rec_track < ev.track_count && ev.trig_mask64[ev.rec_track]) {
+        ev.rec_track < ev.track_count && ev.rec_track < kMaxTracks &&
+        (ev.trig_mask64[ev.rec_track] || (ev.version >= 85 && ev.tracks[ev.rec_track].length))) {
         std::snprintf(out.control, sizeof out.control, "NEXT REC %s", sv.rec_overdub ? "OVERDUB" : "REPLACE");
         std::snprintf(out.text, sizeof out.text, "%02d %.12s / %d STEPS / SHIFT + REC SETTINGS", ev.rec_track + 1,
                       ev.tracks[ev.rec_track].name, ev.tracks[ev.rec_track].length);
+        if (ev.rec_length)
+            std::snprintf(out.context, sizeof out.context, "PUNCH OUT / %d BAR%s", int(ev.rec_length), ev.rec_length == 1 ? "" : "S");
         out.tone = sv.rec_overdub ? HintTone::Hand : HintTone::Queue;
         return true;
     }

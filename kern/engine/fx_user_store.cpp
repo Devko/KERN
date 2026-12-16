@@ -1,6 +1,7 @@
 // KERN: the user effect presets. engine/fx_user_store.hpp says what is where.
 #include "fx_user_store.hpp"
 
+#include <new>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,9 +39,9 @@ bool name_ok(const char* name) { return preset_name_valid(name) && std::strlen(n
 
 bool FxUserStore::init(const char* data_dir) {
     copy_name(dir_, sizeof dir_, data_dir);
-    lib_ = new FxUserLibrary();
-    text_ = new char[kTextMax];
-    return true;
+    lib_ = new (std::nothrow) FxUserLibrary();
+    text_ = new (std::nothrow) char[kTextMax];
+    return lib_ && text_;
 }
 
 FxUserStore::~FxUserStore() {

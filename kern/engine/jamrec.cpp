@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <dirent.h>
+#include <new>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -20,8 +21,10 @@ namespace kern {
 
 bool JamRing::init(uint32_t frames) {
     if (frames == 0 || (frames & (frames - 1)) != 0) return false;
+    auto* next = new (std::nothrow) float[size_t(frames) * 2]();
+    if (!next) return false;
     delete[] buf;
-    buf = new float[size_t(frames) * 2]();
+    buf = next;
     cap_ = frames;
     return true;
 }
@@ -48,6 +51,7 @@ bool JamRing::push(const float* in, int frames) {
 
 // Cmd::JamRec: a = 1 start (while recording: the hint how to stop), 0 stop.
 void Engine::jam_command(const Command& c) {
+    if (!jam_->capacity()) return;
     JamRing& g = *jam_;
     const uint8_t s = g.state.load(std::memory_order_acquire);
     if (c.a == 1) {

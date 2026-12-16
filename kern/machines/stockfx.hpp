@@ -14,6 +14,7 @@
 //                on one sine, at the same level (each voice at 1 / sqrt 2).
 #pragma once
 
+#include <new>
 #include <cstdint>
 #include <memory>
 
@@ -58,14 +59,16 @@ public:
     };
     static constexpr float kLowCutHz = 150.0f;
 
-    void init(float max_seconds, float sample_rate) {
+    bool init(float max_seconds, float sample_rate) {
         const uint32_t size = enaga_delay_size(uint32_t(max_seconds * sample_rate) + 4);
-        memory_.reset(new float[2u * size]());
+        memory_.reset(new (std::nothrow) float[2u * size]());
+        if (!memory_) return false;
         enaga_delay_init(&state_.left, memory_.get(), size);
         enaga_delay_init(&state_.right, memory_.get() + size, size);
         state_.rate = sample_rate;
         state_.current = state_.target = clampf(0.25f * sample_rate, 18.0f, float(size - 4));
         state_.cut = enaga_one_pole_coefficient(kLowCutHz, sample_rate);
+        return true;
     }
     // seconds; feedback 0-0.95; tone 0 (dark) to 1 (bright); ping_pong crosses the feedback.
     void set(float seconds, float feedback, float tone, bool ping_pong) {
@@ -124,15 +127,17 @@ public:
     static constexpr float kVoice = 0.70710678f;
     static constexpr float kRateB = 0.73f;   // voice B's sweep against RATE: the two never line up
 
-    void init(float sample_rate) {
+    bool init(float sample_rate) {
         const uint32_t size = enaga_delay_size(uint32_t((kBaseB + kDepthB) * sample_rate) + 8);
-        memory_.reset(new float[2u * size]());
+        memory_.reset(new (std::nothrow) float[2u * size]());
+        if (!memory_) return false;
         enaga_delay_init(&state_.left, memory_.get(), size);
         enaga_delay_init(&state_.right, memory_.get() + size, size);
         state_.rate = sample_rate;
         state_.base_a = kBaseA * sample_rate;
         state_.base_b = kBaseB * sample_rate;
         state_.phase_b = 0x40000000u;   // a quarter turn on, so the voices start apart
+        return true;
     }
     // sweep_hz: RATE; depth 0-1 (voice A up to +-4 ms, B +-3 ms).
     void set(float sweep_hz, float depth) {

@@ -12,7 +12,14 @@
 namespace kern {
 namespace {
 constexpr int kMaxFreezeSeconds = 16;
-constexpr int kFreezeSeamFrames = 32;
+// Preserve the original maximum crossfade slope (1/32 per sample), but
+// ease both endpoints to avoid a gain derivative jump on bass-heavy loops.
+constexpr int kFreezeSeamFrames = 48;
+float seam_gain(uint32_t pos) {
+    if (pos >= kFreezeSeamFrames) return 1.f;
+    const float x = float(pos) / kFreezeSeamFrames;
+    return x * x * (3.f - 2.f * x);
+}
 }
 
 void Engine::freeze_init() {
@@ -40,37 +47,6 @@ void Engine::freeze_clear(const char* reason, int offset) {
     }
     freeze_state_ = kFreezeIdle;
     freeze_track_ = freeze_pattern_ = 255;
-}
-
-bool Engine::freeze_command_keeps_cache(const Command& c) const {
-    switch (c.type) {
-    case Cmd::Nop: case Cmd::SelectTrack: case Cmd::ProjectName: case Cmd::ProjectSave:
-    case Cmd::ProjectSaveAs: case Cmd::Save: case Cmd::ProjectRescan: case Cmd::SetTrackName:
-    case Cmd::InputMonitor: case Cmd::JamRec: case Cmd::Metronome:
-    case Cmd::Resample: case Cmd::ResampleSet: case Cmd::TrackFreeze:
-    case Cmd::SetLevel: case Cmd::SetPan: case Cmd::SetSend:
-    case Cmd::NudgeLevel: case Cmd::NudgePan: case Cmd::NudgeSend:
-    case Cmd::SetMute: case Cmd::SetSolo: case Cmd::QueueMute: case Cmd::QueueSolo:
-    case Cmd::ClearMutes: case Cmd::MixReference:
-    case Cmd::PerfFx: case Cmd::PerfLooper: case Cmd::KillEq: case Cmd::BeatRepeat:
-    case Cmd::OverClear: case Cmd::XyFx: case Cmd::ClickOut:
-        return true;
-    case Cmd::QueuePattern: case Cmd::ProjectLoad: case Cmd::ProjectEarlierOpen:
-        return true;   // the cache belongs to the project and pattern still sounding
-    case Cmd::FxSet:
-        return c.param == kFxTgtSendD;
-    case Cmd::PadPressure:
-        return c.a == 1 || c.track != freeze_track_;
-    case Cmd::NoteOn: case Cmd::NoteOff: case Cmd::SetPressureAmount:
-    case Cmd::SetMachine: case Cmd::SetTrackLength: case Cmd::ClearTrack:
-    case Cmd::ToggleStep: case Cmd::SetStep: case Cmd::ClearStep: case Cmd::CopyStep:
-    case Cmd::SetStepNote: case Cmd::SetStepField: case Cmd::NudgeStepField:
-    case Cmd::NudgeParam: case Cmd::SetParam: case Cmd::ResetParam: case Cmd::RestoreParam:
-    case Cmd::NudgeLock: case Cmd::ClearLock: case Cmd::ClipStop:
-        return c.track != freeze_track_;
-    default:
-        return false;
-    }
 }
 
 bool Engine::freeze_capture_audible(int track) const {
@@ -280,11 +256,11 @@ void Engine::freeze_output(float* left, float* right, int frames) const {
         const uint64_t at = frame_ + uint64_t(i);
         const uint64_t origin = freeze_wrap_ >= 0 && i >= freeze_wrap_ ? frame_ + uint64_t(freeze_wrap_) : freeze_origin_;
         const uint32_t pos = uint32_t(std::min<uint64_t>(at - origin, freeze_frames_ - 1));
-        const float seam = float(std::min<uint32_t>(pos, kFreezeSeamFrames)) / kFreezeSeamFrames;
+        const float seam = seam_gain(pos);
         float l = end_l + (freeze_audio_[pos] - end_l) * seam;
         float r = end_r + (cached_r[pos] - end_r) * seam;
         if (at - freeze_switch_frame_ < kFreezeSeamFrames) {
-            const float entry = float(at - freeze_switch_frame_) / kFreezeSeamFrames;
+            const float entry = seam_gain(uint32_t(at - freeze_switch_frame_));
             l = freeze_entry_l_ + (l - freeze_entry_l_) * entry;
             r = freeze_entry_r_ + (r - freeze_entry_r_) * entry;
         }

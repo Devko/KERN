@@ -133,6 +133,7 @@ uint8_t Engine::rs_current_target() const {
 }
 
 void Engine::resample_command(const Command& c) {
+    if (!take_->capacity()) return;
     const Project& p = *live_;
     if (c.type == Cmd::ResampleSet) {
         int v = c.b == 1 ? (c.param == kResampleSource ? rs_source_ : c.param == kResampleLength ? rs_len_ : rs_start_) + c.a : c.a;

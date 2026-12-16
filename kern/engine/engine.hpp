@@ -46,16 +46,15 @@ struct TakeRing;    // engine/resample.hpp (RESAMPLE, SM2)
 struct TrackRt;
 class MachineBank;
 
-// The sound of the project as last saved or loaded (D4: SHIFT + touch a Q-Link returns there):
-// every track's parameters and machine, the 8 stored scenes, the master and the tempo. ~90 KiB, held by
-// the engine next to the live project (storage_engine.cpp).
+// SHIFT + touch restores a value from the last save or load. Keep each kit's
+// machines, parameters and inserts alongside the scenes, master and tempo.
 struct SavedSound {
     uint8_t track_count;
     uint8_t machine[kMaxTracks];
     uint8_t scene_machine[kSceneSlots][kMaxTracks];
     uint32_t scene_mask[kSceneSlots][kMaxTracks];
     float params[kMaxTracks][kTrackParams];
-    mach::FxSlot fx[kMaxTracks][kTrackInserts];   // FX4b: the live kit's inserts (D4 for their parameters)
+    mach::FxSlot kit_fx[kKits][kMaxTracks][kTrackInserts];
     float scene_value[kSceneSlots][kMaxTracks][kTrackParams];
     float master[kMasterParams];
     float master2[kMaster2Params];
@@ -177,6 +176,8 @@ struct ProjectListData {
 class Engine {
 public:
     static constexpr int kBlock = 64;
+    static constexpr int kSnapBytes = 128 * 1024;
+    int last_snapshot_bytes() const { return last_snap_bytes_; }
     // The poly machines' voice budget across all tracks (VA POLY, WAVE POLY, FM4, keys, PLUCK, SUPERSAW), docs/concept/55
     // sections 4.1 and 8. A voice weighs its machine's `cost` (core/machines.hpp: 8 voices' mean per-mille of a block on the
     // Force; VA POLY 46, FM4 80, PLUCK 20), so the sum of voices x cost may not reach kPolyCost: 64 VA POLY voices, 37 FM4,
@@ -213,8 +214,9 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    // Not real-time: allocates every pool for kMaxTracks. Call once.
-    bool init(float rate);
+    enum class Role { Live, Offline };   // offline preview/export omit live recording pools
+    // Call once outside the audio thread. On failure, destroy the partial engine.
+    bool init(float rate, Role role = Role::Live);
     // Not real-time: replaces the live project (start-up, tests).
     void set_project(const Project& p);
     // Start-up, after init: POLYWERK's built-in wavetables (machines/werk/polywerk.hpp), which may
@@ -528,6 +530,8 @@ private:
     void dispatch_events();
     void trigger_machine(int t, uint8_t note, uint8_t velocity, uint8_t flags, uint32_t gate, uint32_t frame, bool held);
     void poly_make_room(int t, uint8_t note);
+    int poly_usage(int& voices) const;
+    uint64_t poly_limited_until_ = 0;
     void master_prepare();
     void apply_machine(int t);
     void all_notes(bool kill);
@@ -609,19 +613,10 @@ private:
     void countin(int frames);
     void scene_capture(int sc);
     void scene_clear(int sc);
-    // Save, autosave and stage checkpoints share a budget of at most
-    // kSnapBytes a block (review AU-5: 64 tracks made one block copy ~880 KB); an edit meanwhile
-    // starts the copy again, so the file is one moment. `r` goes to the storage thread when the
-    // copy is done; storage_ counts as busy from the start.
-    static constexpr int kSnapBytes = 128 * 1024;
-    // head + tracks, scenes, the patterns' slots (active tracks) and the pool's map, then the step
-    // pool in kSnapPoolStages runs of pages (only the pages taken are copied; SQ3)
-    static constexpr int kSnapPoolStages = kStepPages / 64;
-    static constexpr int kSnapStages = 3 + kSnapPoolStages + 1 + kKits;   // motion lanes, then one kit at a time
-    int snap_remaining_ = kSnapBytes;
+    // The command and its ensuing render share one copy budget (snapshot.cpp).
     void snapshot_to_storage(const StorageRequest& r, int busy_kind);
-    void snapshot_step();                         // per block: the next stages, then the request
-    bool snapshot_stage(int stage, Project& target); // false if this stage needs a fresh block
+    void snapshot_step();
+    bool snapshot_copy(Project& target, bool first);
     bool stage_needed() const;
     bool stage_ready() const;
     void stage_checkpoint_step();
@@ -1181,7 +1176,6 @@ private:
     void freeze_init();
     void freeze_clear(const char* reason = nullptr, int offset = 0);
     void freeze_command(const Command& c);
-    bool freeze_command_keeps_cache(const Command& c) const;
     bool freeze_capture_audible(int track) const;
     bool freeze_choke_coupled(int track) const;
     bool track_triggers_duck(int track) const;
@@ -1406,9 +1400,10 @@ private:
     uint32_t edit_seq_ = 0, saved_seq_ = 0, save_seq_ = 0;
     uint32_t autosave_seq_ = 0;                   // only a successful matching acknowledgment clears edits
     StorageRequest snap_req_{};                   // the request a running snapshot ends with
-    int snap_stage_ = -1;                         // next stage to copy; -1: none running
+    int snap_blocks_ = -1;                        // -1 when no snapshot is pending
+    int snap_bytes_ = 0, last_snap_bytes_ = 0;
+    bool snap_stepped_ = false;
     uint8_t snap_kind_ = 0;
-    uint32_t snap_seq_ = 0;                       // edit_seq_ the copy is of   // dirty = edits since the last save
     bool dirty_forced_ = false;                   // recovered or unsaved-at-exit state
     uint8_t busy_kind_ = 0;                       // EngineView.project_busy
     uint32_t saved_time_ = 0;
@@ -1479,11 +1474,13 @@ private:
     char sl_defer_name_[kProjectNameLen]{};
     SetEnding sl_defer_ending_{};
     Project* stage_project_ = nullptr;
-    int stage_part_ = -1;
+    bool stage_copying_ = false;
     uint32_t stage_revision_ = 0, stage_saved_revision_ = 0;
     uint32_t stage_activation_ = 0, stage_request_activation_ = 0;
     bool stage_inflight_ = false, stage_saved_ = false, stage_failed_ = false;
     bool stage_ignore_failure_ = false;
+    uint64_t stage_warning_until_ = 0;
+    char stage_warning_name_[kProjectNameLen]{};
     bool sl_deferred_ = false;
 
     // presets (storage_presets.cpp)

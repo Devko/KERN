@@ -12,6 +12,7 @@
 #include "../platform/platform.hpp"
 #include "engine.hpp"
 #include "export.hpp"
+#include "machine_bank.hpp"
 #include "storage.hpp"
 
 namespace kern {
@@ -44,6 +45,11 @@ bool Storage::export_start(Engine& e, const StorageRequest& req, uint8_t& err) {
     opt.format = req.flag < kExportFormats ? req.flag : uint8_t(kExportPcm24);
     opt.stems = req.dirty & 1u ? 1 : 0;
     opt.midi = req.dirty & 2u ? 1 : 0;
+    uint64_t sample_limit;
+    if (!reserve_export(sample_limit)) {
+        err = kExErrMemory;
+        return false;
+    }
     Project* p = new (std::nothrow) Project;
     if (p == nullptr) {
         err = kExErrMemory;
@@ -65,15 +71,19 @@ bool Storage::export_start(Engine& e, const StorageRequest& req, uint8_t& err) {
         return false;
     }
     j->eng = new (std::nothrow) Engine;
-    if (j->eng == nullptr || !j->eng->init(e.rate())) {   // about 65 MiB: the second engine's pools
+    if (j->eng == nullptr || !j->eng->init(e.rate(), Engine::Role::Offline)) {
         delete p;
         delete j->eng;
         delete j;
+        char stems[520];
+        std::snprintf(stems, sizeof stems, "%s/stems", folder);
+        ::rmdir(stems);
         ::rmdir(folder);
         err = kExErrMemory;
         return false;
     }
     j->eng->set_werk_tables(e.werk_tables());
+    j->eng->machine_bank().samples().set_decode_limit(sample_limit);
     uint8_t sample_error = kExErrNone;
     {   // the project's samples, loaded again for this engine's bank: what the live load noted stays
         const int missing = missing_samples_;

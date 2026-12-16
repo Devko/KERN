@@ -28,10 +28,11 @@ history offers a clear way back. [Earlier saves](57-earlier-saves.md).
 2. Select a row and use GO, or press SHIFT + MENU to advance from the open song. A second NEXT cancels a waiting
    transition. The queue names the next song and shows the launch bar. A request deferred by disk activity
    validates the same row and project before launching.
-3. If the outgoing project is dirty, a set-list change, named LOAD or NEW waits for the storage worker to commit
-   the latest dirty revision under `KERN-DATA/autosave/stage/`. If necessary, a quantized switch takes a later
-   eligible line. The swap reports whether it kept the edits. An actual write failure lets playback continue and
-   leaves a message and a log entry.
+3. Dirty changes to another song, a named project, NEW or a previous revision checkpoint the outgoing edits
+   under `KERN-DATA/autosave/stage/`. Stopped and immediate changes wait for the storage result.
+   A quantized live change may land once the worker has the latest immutable snapshot. The buffer remains
+   reserved until the write finishes. Further edits can move the launch to a later line while a new copy is
+   prepared. A write failure names the outgoing project and leaves a log entry. The current song keeps playing.
 
 Keep the incoming name and launch line visible while the card is working. If preserving edits makes the launch
 miss a line, show the revised line and why the old song is still playing. Keep the outgoing row visible when the

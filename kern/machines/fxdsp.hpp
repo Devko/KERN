@@ -7,6 +7,7 @@
 // so its ring is one span for the panic's clear and the pool's.
 #pragma once
 
+#include <new>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -39,12 +40,15 @@ namespace fxdsp {
 // One heap block an engine carves its lines from.
 class Arena {
 public:
-    void reserve(std::size_t floats) {
+    bool reserve(std::size_t floats) {
         if (floats != n_) {
-            data_.reset(new float[floats]());
+            auto *next = new (std::nothrow) float[floats]();
+            if (!next) return false;
+            data_.reset(next);
             n_ = floats;
         }
         used_ = 0;
+        return true;
     }
     float *take(std::size_t floats) {
         float *p = data_.get() + used_;

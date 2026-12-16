@@ -1,4 +1,4 @@
-# KERN: handover, state on 2026-12-14
+# KERN: handover, state on 2026-12-16
 
 The entry point for whoever continues: a person or a Claude Code session. It says where
 things stand and where the details are. Facts about the device carry their source tags here as in every other
@@ -14,7 +14,7 @@ DRUM, LOOP and DRONE as modes are not planned. Without the card the Force boots 
 
 The project began as a **concept phase**: documents, decision records and throwaway spikes. On 2026-12-12 the
 owner decided to build a device MVP as real code in `kern/` ([ADR-0011](adr/0011-device-mvp.md)); that code has
-grown into the whole instrument (22 machines, effects, sampling, song and clip features, an online update).
+grown into the whole instrument (23 machines, effects, sampling, song and clip features, expansions, an online update).
 The rules in §2 still hold, and the concept documents record what was decided and built. Its old
 working name was STRATA; it is called KERN ([ADR-0002](adr/0002-name.md)). STRATA is the earlier project whose
 code KERN harvests ([00](00-current-state.md)).
@@ -71,7 +71,7 @@ Force and grew far past its first scope on 2026-12-12. The ordered list of every
 - **M2** measured the round trip and the fork-join cost (S23-S26); the hour-long soak, drift and the period
   decision are left (§4).
 
-**Assumptions**: 105 open, 32 settled, 7 withdrawn ([ASSUMPTIONS.md](ASSUMPTIONS.md)); most open ones are
+**Assumptions**: 108 open, 32 settled, 7 withdrawn ([ASSUMPTIONS.md](ASSUMPTIONS.md)); most open ones are
 about features that are built and host-tested but not yet played on the Force.
 
 **Decisions** ([README](README.md#decisions)): ADR-0001 to 0007 accepted by the owner on 2026-12-12 (new engine
@@ -113,139 +113,75 @@ are decided.
 - The starter is installed on the owner's Force (2026-12-12, [V:S20]): the root filesystem remounts read-write
   and back (A57 settled); its own `/etc` enables `sshd`, so A50's one counter-example is gone [V:S20]. With the
   card the Force boots KERN, without it MPC, 3.5 s later than stock [V:S20] [V:S21] [V:S22]. Open: SSH in KERN
-  mode needs a key on the card (A55); SD autorun through Developer mode (A58); where root SSH comes from (A60: the
-  owner says Developer mode, with MockbaMod's leftovers still on his Force; [INSTALL.md step 2](../../INSTALL.md#2-turn-on-developer-mode)).
+  mode needs a key on the card (A55); where root SSH comes from (A60: the owner says Developer mode, with MockbaMod's
+  leftovers still on his Force; [INSTALL.md step 2](../../INSTALL.md#2-turn-on-developer-mode)). SD autorun through
+  Developer mode (A58) is settled [V:S42].
 - Every Akai update removes the stub; reinstalling needs root once per firmware version (R3 in
   [06](06-risks-and-nongoals.md)).
-- The Force runs the card of release **v0.01** (DEV channel, 2026-12-14, card id `0ef2a15f`, built from `3a7c826`;
-  the card before it is kept as `KERN.old-<id>`). That is every PR up to 94. `main` has moved on only a little:
-  PR 100 (MENU as one view) changes what the unit shows and has not run on the Force; PRs 91, 95-99, 101 and 102
-  are docs, the first-install zips and the download site. Card updates go over KERN's network (stage the card,
-  then restart KERN only); the owner is asked before each restart. Only MPC OS 3.10.1 has been tested.
+- The first install now has two routes: the starter's `install.sh` over SSH, and Developer mode's `autorun.sh` from the
+  card, where MPC's YES replaces the typed confirmation ([INSTALL.md](../../INSTALL.md), A58 settled, [V:S42] [V:S44]).
+  Both have run once, on the owner's Force; `uninstall.sh` has run once too. A fresh PC with only the two zips (A149) and
+  a firmware other than build `20261106132031` are untried.
+- DEV releases v0.01 to v0.10 are published at kern.einblick.dev ([54](54-online-update.md); what each one changed and
+  what has not run on a Force: [CHANGELOG](../../CHANGELOG.md)). The owner's Force took v0.01 to v0.03 over the air on
+  2026-12-14 (CHECK, DOWNLOAD, INSTALL and PREVIOUS ran; a deliberately bad build has not). Card updates stay the
+  owner's decision: stage the card, then ask before restarting KERN. There is no STABLE release yet. Only MPC OS 3.10.1
+  has been tested.
 
-## 4. What is next
 
-The whole feature list with status, and the order now / next / later: [BACKLOG](../BACKLOG.md). What waits on
-the owner: [BACKLOG §3](../BACKLOG.md#3-waiting-on-the-owner).
+## 4. What is built, and what is next
 
-**Current review target.** The owner designated [Devko/KERN](https://github.com/Devko/KERN) as the current
-repository on 2026-12-16. Review the open PRs there. The owner uses a separate agent to merge and build update cards.
+The whole feature list with status, and the order now / next / later: [BACKLOG](../BACKLOG.md); what waits on the
+owner: [BACKLOG §3](../BACKLOG.md#3-waiting-on-the-owner). Every item below is host-tested; the BACKLOG row says whether
+it has run on the Force. The first scope was a performance-first device MVP of KERN STEP ([ADR-0011](adr/0011-device-mvp.md),
+[09](09-mvp-plan.md)); it grew into the whole instrument.
 
-**LV43 Earlier Saves.** PROJECTS restores one of the five previous saves under its original project name,
-marked unsaved. The primary file stays byte-for-byte unchanged until explicit SAVE. SAVE of unchanged project
-data refreshes the recovery revision token without moving an older version out of history. Named saves keep
-the emergency `project.kern.bak` and checkpoint earlier revisions in `Projects/<name>/Earlier/`. The immutable
-checkpoints avoid an in-place chain of renames over the only history. The loader tries the primary, then the
-backup, then the archives. See `test_engine_earlier_saves` and `test_ui_projects` for the host checks.
+**Built, by theme** (document numbers in brackets):
 
-**LV45 Set List endings and stage recovery.** Q1 or the touch ending control sets CUT, FADE 1/2/4
-or RING on the outgoing entry. SHIFT + GO skips the ending. The track ramp leaves input and loop
-monitoring alone. RING releases voices, suppresses new triggers, waits up to four seconds for decay,
-then hands off on a bar. A live external input can keep the output above the silence threshold.
-Dirty loads, new projects and set changes checkpoint on the storage worker. A slow checkpoint can delay
-the line. A failed write warns and lets the change through. The latest twenty stage files have their
-own restore and discard tab under [Earlier Saves](57-earlier-saves.md).
+- *Sequencing*: 64 tracks, 128 patterns, locks, trig conditions, EUCLID, MOD slots ([41](41-sequencer-extras.md)); chords on
+  a step ([43](43-chords-on-steps.md)); QUANTIZE / HUMANIZE ([44](44-quantize-humanize.md)); the note grid
+  ([29](29-note-grid.md)); 16 LEVELS, PROGRESSION and TONNETZ pads ([42](42-pad-play-modes.md)); one project meter
+  ([48](48-time-signatures.md)); MUTATE and GEN ([20](20-mutate-gen.md)); GEN SONG ([50](50-gen-song.md)); recording of
+  knob moves and song automation ([27](27-song-automation.md)).
+- *Live*: the set flow's decisions D1-D8 ([11](11-live-set-flow.md)) and the live review's LD1-LD6; kits per bank and song
+  sections ([21](21-kits-and-sections.md)); song chain editing on the pads; clips and follow actions
+  ([30](30-clip-launch.md), [47](47-clip-personality.md)); the crossfader and cue mix ([37](37-crossfader-cue.md)); panic on
+  STOP twice and the set list ([11](11-live-set-flow.md)); the clip indicator ([51](51-clip-indicator.md)); the pad map,
+  status chips, idle saver and visualizer ([45](45-touch-screens.md), [46](46-idle-saver.md), [26](26-visualizer.md)).
+- *Sound*: 23 machines through the registry ([14](14-machines.md), [ADR-0012](adr/0012-machine-registry.md)), a machine
+  SDK ([52](52-machine-sdk.md)): the six built-ins, the Werk synths ([12](12-werk-synths.md)), SAMPLER ([15](15-sampler.md)),
+  MIDI ([16](16-midi-machine.md)), LOOP ([17](17-loop.md)), GRAIN ([18](18-grain.md)), FM4 and WAVE
+  ([19](19-fm4-wave.md)), keys and ACID ([33](33-keys-acid.md)), PLUCK, SUPERSAW and NOISE
+  ([53](53-pluck-super-noise.md)), RACK ([55](55-drum-rack.md)). Over 500 factory presets, with the track's two inserts
+  ([13](13-presets.md)). Poly voices are budgeted by measured cost ([56](56-poly-bench.md)).
+- *Effects*: 56 types and 198 factory presets on inserts, returns, groups and master, locks, scenes, macros and motion
+  on the inserts, user `.kfx` presets, click-free switching, a CPU budget from measured Force cost
+  ([25](25-effects.md), [34](34-sounds-effects.md), [40](40-effects-backlog.md), [58](58-fx-budget.md)). The 15 types of
+  v0.10 (the long reverbs HUGE, SHIMMER and NIGHT, MOSAIC, studio and dynamics types, TAPE STOP) reserve their cost
+  and have not been measured on a Force [A128].
+- *Sampling and files*: RESAMPLE and the input looper ([22](22-resample.md), [31](31-input-looper.md)), SAMPLE EDIT
+  ([32](32-sample-edit.md)), EXPORT ([35](35-export.md)), USB and MIDI to a computer
+  ([38](38-usb-and-connections.md)), MIDI learn and timing ([36](36-midi-learn.md), [39](39-midi-timing.md)). Read-only
+  expansions (SM32, [sm32](sm32-expansions.md)): browse, audition and assign the sounds of plain expansion files the
+  owner already has; only the file listing has run on a Force.
+- *Safety and recovery*: earlier saves and stage copies ([57](57-earlier-saves.md)); set list endings (CUT, FADE, RING) and
+  custom XY layouts; quantized live changes that wait only for the latest immutable checkpoint, with a failed write warning instead of stopping playback; guarded copy, paste, kit recall and live gestures in v0.10
+  ([refinement](../reviews/refinement/README.md), [runtime repair](../reviews/2026-12-16-runtime-repair.md)).
+- *Engine*: render workers on one to three cores, bit-identical ([49](49-render-workers.md)).
+- *Updates and install*: signed releases, STABLE and DEV channels, a site and first-install zips
+  ([54](54-online-update.md)); [INSTALL.md](../../INSTALL.md), [INSTALL-SHELL.md](../../INSTALL-SHELL.md) and the guides in
+  [docs/guides/](../guides/BUILD.md).
 
-**LV44 custom XY layouts.** LEFT / RIGHT selects built-in filter and delay or one of three project
-layouts. SHIFT + KNOBS on a custom layout learns X, Y, then ends. The LAYOUT editor changes release,
-curve and endpoint. Each axis holds eight targets. Preview is transient. A nonempty learn pass
-replaces that axis when committed. A step lock takes precedence. RESET PERFORM clears the position.
-The existing v16 XYLY chunk carries the assignments. No layout sharing or XY recording in this pass.
+**Next on the device**, each with the owner at the Force: a card from the current `main`; the rehearsal script with the
+render-time log on (LV25), which gives the render time that decides the ALSA period (AU3); the listening pass (SN19); a
+Force CPU measurement of the v0.10 effects [A128]; browsing and playing expansions; pad velocities (AU14, [A75]); MIDI
+clock and the MIDI machine with real gear (ST7, SM9; [A74], [A76], [A77]). Then the M2 hour-long soak (AU4), which stops
+MPC for an hour and needs its own go-ahead. Left in the install path: STABLE promotion, a bad-build update test, and the
+first install from a fresh PC (A149).
 
-**Review and verification.** The [workflow audit](review-workflows.md) connects the screen inventory,
-binding checks, musical walkthroughs and remaining Force work. Run the tests on KERN-dev. The owner
-and merge agent handle integration, card builds and releases.
-
-**Next on the device**, each with the owner at the Force: a card from the current `main`, the live review's
-rehearsal script with the render-time log on (LV25, the MVP's D3 set), which gives the render time that decides
-the ALSA period (AU3), the listening pass (SN19), pad velocities (AU14, [A75]), MIDI clock and the MIDI machine
-with real gear (ST7, SM9; [A74], [A76], [A77]), and a longer RENDER AUTO check with a heavy project
-([49 §7](49-render-workers.md#7-expected-gain-and-the-bench): two Force bench runs measured the workers; AUTO
-became the default on 2026-12-14 after a short live session without stutter or clicks). Then the M2 hour-long soak (AU4), which
-stops MPC for an hour and needs its own go-ahead.
-
-**MVP** ([ADR-0011](adr/0011-device-mvp.md), accepted; [09](09-mvp-plan.md)): the owner chose on 2026-12-12 to
-build a device MVP of KERN STEP now, by a team of agents. Priorities: UI and a live performance workflow, then
-sound character, then sound quality. Code is in `kern/`. The list below is the log of 2026-12-12 and 2026-12-13;
-the 2026-12-14 additions follow it. The desktop MVP (D0) runs; KERN ran on the Force
-from `/tmp` (D1/D2: 0 xruns) and then from its own card, with touch, pads, OLEDs and the power key working
-[V:S21] [V:S22]. What was built on 2026-12-12, all host-tested (`make test`) and not yet played on the
-Force unless the BACKLOG row says **Device**:
-
-- The live set flow ([11](11-live-set-flow.md)), D1-D8 as the owner decided: project changes at the launch
-  line with UNDO back, DELETE asks twice, crossfader pickup, STOP ALL cancel, saved values on SHIFT + touch,
-  restart after a crash keeps the set.
-- The look "Instrument panel" on every page with the touch pass (`53ba865`), the live-state row and LIVE OLED
-  card (UI12), stage reading sizes.
-- Presets for every machine ([13](13-presets.md)): 79 factory presets for the six built-in machines, user
-  presets on the card, - / +, SHIFT + LOAD and the touch sheet; loads stay instant, while playing the jog
-  only moves a cursor (LV27, the owner's LD2).
-- The Werk synths ([12](12-werk-synths.md)): POLYWERK with 205 factory presets and SUBWERK with 108, each
-  on the PRESET knob, click-scanned.
-- The STRATA live features in the owner's order, ST1-ST7 (BACKLOG §2.4): kill EQ, 14 perf FX and the master
-  looper, ENERGY and TRANSPOSE, a PERFORM bank of 8 macros and 8 stored scenes, note repeat and the fuller
-  beat repeat, JAM REC to the card, MIDI clock in and out. Then, on the owner's "start all the other
-  features" (2026-12-13), MUTATE and GEN in STEP ([20](20-mutate-gen.md)): a variation or a new part for a
-  track or ALL, heard at once, KEEP on jog push, REVERT on UNDO; STRATA's mutation kinds on Q3; EVOLVE ORBIT / DRIFT; CLIP and MASTER row 3 columns 3 / 4 (WM10) [A83]
-  (A84, withdrawn).
-- The machine registry ([14](14-machines.md), [ADR-0012](adr/0012-machine-registry.md)): one descriptor per
-  machine, machine keys in project files, one machine bank, the catalogue for the UI. Through it: SAMPLER
-  ([15](15-sampler.md); slices, multisamples, samples whole in RAM, browse and assign from
-  `KERN-DATA/Samples`, undo), the MIDI machine ([16](16-midi-machine.md); external gear on the rear MIDI Out
-  and USB MIDI), LOOP ([17](17-loop.md); loops that follow the tempo) and GRAIN ([18](18-grain.md); granular
-  playback, 2026-12-13), then FM4, WAVE MONO and WAVE POLY ([19](19-fm4-wave.md); FM and wavetable synths
-  with chords, 2026-12-13) and the missing sounds ([33](33-keys-acid.md): E-PIANO, ORGAN, STRINGS, ACID; and [34](34-sounds-effects.md): MULTITAP, DOUBLER, AMP, HALF, VINYL, TUNE, HARMONY; 2026-12-14). SOUND's picker shows 8 machines, so SAMPLER and MIDI wait for a bigger picker (UI13).
-- The live review's decisions (LD1-LD6): CLICK OUT on outputs 3/4, CLIP's live layout, RESET PERFORM,
-  NOTE's drum layout, project change with send tails and TEMPO GLIDE, swing per pattern, 64 steps and 128
-  patterns, per-track SPEED and PLAY.
-- Kits per pattern bank and song sections ([21](21-kits-and-sections.md), BACKLOG SQ10, SQ7; 2026-12-13): 16
-  kits, each pattern bank A-P plays one, swapped at the pattern's line with the send tails ringing on; each
-  chain slot is a section with REPEAT and the scenes, morph, ENERGY, tempo, TRANSPOSE and mutes it sets.
-  On screen and the OLEDs since KS3 (header kit chip, CHAIN's sections, the pattern sheet's kit row, the
-  held slot's fields on the strip and the OLEDs; kern/ui/DESIGN.md "Kits and song sections").
-- Song automation ([27](27-song-automation.md), BACKLOG SQ14; 2026-12-14): knob lines over the chain's slots on the
-  macros and MASTER knobs, heard while the chain plays, the hand wins until BACK TO SONG, AUTO REC (CLIP, EDIT +
-  LAUNCH 1) writes a move into a line. Host-tested, not on the Force; no screen yet (SA1).
-- Panic on STOP twice, and a panic that keeps playing on SHIFT + STOP ALL (LV33); the set list with the next
-  song read ahead (LV23); knob, macro and MASTER moves recorded into patterns (LV34).
-- RESAMPLE (2026-12-13, [22](22-resample.md), BACKLOG SM2): a take of the master, inputs 1/2 or one track
-  to `KERN-DATA/Samples/Resample/`, on the bar grid or free, put on a SAMPLER or LOOP track (SHIFT + MASTER
-  opens its page: settings on the Q-Links, pad 23 takes, pad 24 drops). The Force opens capture beside playback, unlinked [A85].
-- The crossfader between tracks and the cue mix (2026-12-14, [37](37-crossfader-cue.md), BACKLOG LV38, LV22, AU9): hold ASSIGN A / B + a track button puts the track on a side, the fader that morphs scenes also fades those tracks (XF CURVE); SHIFT + SOLO makes SOLO a cue, and the cue pair (CUE OUT 3/4 or 1/2) carries the cue mix. Host-tested, untried on the Force (A107, A108); the screen is LV41.
-- The input looper (2026-12-14, [31](31-input-looper.md), BACKLOG SM19): inputs 1/2 recorded into a loop and
-  overdubbed a layer at a time (UNDO / REDO, MUTE, CLEAR), on the bar grid or free, one cycle exported into a
-  sample (MASTER pads 27-29; its settings are Q5-Q7 of RESAMPLE's page). Untried on the Force [A85, A97].
-- Code review round 1-3 ([review](../reviews/2026-12-12-code-review.md), BACKLOG §2.8a): 55 findings, all fixed
-  but AU-8's sub-block p-locks; and the Force-only compiler flags (`6ea3363`: `-O3` with a NEON-safe float
-  set, the master clip in two passes; [spikes/compiler-flags](../../spikes/compiler-flags/README.md)).
-
-**Built on 2026-12-13 and 2026-12-14**: each item is host-tested, and its status (Done or Device) is in its
-BACKLOG row. The Force has played the card of v0.01 (PRs up to 94); PR 100
-waits for the next card.
-
-- *Sequencing*: the note grid / piano roll on STEP ([29](29-note-grid.md)); chords on a step and QUANTIZE /
-  HUMANIZE with the QUANT sheet ([43](43-chords-on-steps.md), [44](44-quantize-humanize.md)); 16 LEVELS,
-  PROGRESSION and TONNETZ pads ([42](42-pad-play-modes.md)); sequencer extras (lock ranges, MOD slots, EUCLID,
-  tempo ramp; [41](41-sequencer-extras.md)); one project time signature ([48](48-time-signatures.md)); GEN SONG,
-  SPINE writing a song of up to seven sections into free patterns and the chain ([50](50-gen-song.md)); song
-  automation ([27](27-song-automation.md)).
-- *Live*: clip launch and follow actions, the clip launcher as STEP features ([30](30-clip-launch.md),
-  [47](47-clip-personality.md)); the crossfader between tracks and the cue mix ([37](37-crossfader-cue.md)); the
-  clip indicator ([51](51-clip-indicator.md)); the touch screens for the panel features ([45](45-touch-screens.md));
-  the pad map overlay with status chips; the idle saver ([46](46-idle-saver.md)); the visualizer
-  ([26](26-visualizer.md)); preset audition while stopped ([13 §5](13-presets.md#5-controls)).
-- *Sound*: the keys machines and ACID ([33](33-keys-acid.md)); PLUCK, SUPERSAW and NOISE ([53](53-pluck-super-noise.md))
-  written against the machine SDK ([52](52-machine-sdk.md)): 22 machines now. Effects: 37 types with 151 factory
-  presets, group buses, the CPU budget, MASTERING and SIDECHAIN ([25](25-effects.md), [34](34-sounds-effects.md),
-  [40](40-effects-backlog.md)); presets that carry the track's two inserts and SETTINGS > AUDIO > KEEP INSERT
-  ([13 §8](13-presets.md#8-inserts)); locks, scenes, macros and motion on the inserts and user `.kfx` effect
-  presets ([40](40-effects-backlog.md)); the fix for clicks when switching an effect ([25 §12](25-effects.md#12-switching-without-clicks-fx14)).
-- *Sampling and files*: SAMPLE EDIT on the unit ([32](32-sample-edit.md)), the input looper ([31](31-input-looper.md)),
-  EXPORT of songs, patterns and stems ([35](35-export.md)), USB storage and audio, MIDI to a computer
-  ([38](38-usb-and-connections.md)), MIDI learn ([36](36-midi-learn.md)) and MIDI timing ([39](39-midi-timing.md)).
-- *Updates*: signed releases fetched from the unit, STABLE and DEV channels ([54](54-online-update.md)); the release key, the site kern.einblick.dev and the first DEV release (v0.01, 2026-12-14) are done; there is no STABLE release yet. An update through CHECK has not run on a Force: that needs a v0.02 on top of v0.01 (UP3, A143-A148). First installs come from a card zip and a starter zip on the same site ([54 §11](54-online-update.md#11-first-install-zips-up9)); one run on a Windows PC with only the zips is open (A149).
-- *Engine*: render workers, one to three cores ([49](49-render-workers.md); measured on the Force; RENDER AUTO is the default since 2026-12-14).
-- *Install*: [INSTALL.md](../../INSTALL.md) (copy to the card, run on the Force) and [INSTALL-SHELL.md](../../INSTALL-SHELL.md) (`tar` over ssh); building, updating, dev SSH and the unverified list are in [docs/guides/](../guides/).
+**Repository.** Work goes to the private `Devko/KERN-dev` (§5); the public `Devko/KERN` receives filtered syncs the owner
+approves one by one. A review or build agent merges PRs and builds the update cards; the owner decides card swaps and
+restarts.
 
 **M2: audio passthrough at target latency** ([07 M2](07-roadmap.md#m2-audio-passthrough-at-target-latency)): round
 trip 3.83 ms at 64 x 2 and 9.64 ms at MPC's 128 x 3, converters 0.93 ms (A05 settled [V:S23]); two joins per
@@ -268,8 +204,8 @@ the photo of the panel. The bindings that rest on A61-A63 are switches in
 `kern/personalities/step/open_map.hpp`.
 
 **Waiting on the owner** ([07 Open questions](07-roadmap.md#open-questions), [BACKLOG §3](../BACKLOG.md#3-waiting-on-the-owner)):
-the rehearsal and listening pass; the ALSA period after it; Q1 who installs KERN; Q2 target firmware and when M1u may run; Q9
-licence (MIT, decided) and the name check, and when to publish; Q10 sample import from MPC folders; Q11 which jack is which.
+the rehearsal and listening pass; the ALSA period after it; Q1 who installs KERN; Q2 target firmware and when M1u may run; Q10 sample import from MPC folders (SM32 reads expansions in place instead); Q11 which jack is which.
+
 
 ## 5. Repository, sync and builds
 
@@ -297,10 +233,10 @@ back to MPC: power off, take the card out, power on; or MENU > AKAI MPC (not yet
 
 | Path | What |
 |---|---|
-| `docs/concept/` | The concept: [README](README.md) (index, conventions, sources, decisions), 00-54, [ASSUMPTIONS](ASSUMPTIONS.md), this file |
+| `docs/concept/` | The concept: [README](README.md) (index, conventions, sources, decisions), 00-58, [ASSUMPTIONS](ASSUMPTIONS.md), this file |
 | `docs/concept/adr/` | Decision records 0001-0013 |
 | `docs/concept/probe/` | Stored device output, redacted (S12, S13, S18-S26) |
-| `docs/reviews/` | The code review and the live performance review of 2026-12-12, the rehearsal sheet, the binding reviews and the workflow and music review of 2026-12-13 |
+| `docs/reviews/` | Dated reviews and audits (code, live performance, bindings, workflows, MPFree, runtime repair) and `refinement/`, the v0.10 refinement round |
 | `docs/BACKLOG.md` | Every feature discussed, with status; the roadmap now / next / later |
 | `docs/tools/check_docs.py` | The docs' consistency check |
 | `kern/` | The MVP (ADR-0011): engine, machines, surface, UI, virtual surface, tests, build and device scripts ([kern/README](../../kern/README.md)) |

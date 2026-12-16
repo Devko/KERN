@@ -30,6 +30,7 @@
 // (Cmd::ProjectCancel), as MENU's push does on the panel (personalities/step/menu.cpp). After a
 // switch UNDO brings the previous project back (proj_undo_back, proj_back_name); while that swap
 // waits, UNDO again cancels it.
+#include "ipc/launch_feedback.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -934,7 +935,7 @@ private:
         mx += g.text(mx, my, kMono, T.fs14, kLM, hex(T.text2), w);
         if (e.flags & kProjBroken) {
             mx = sep(g, mx, my);
-            g.label(mx, my + .5f, T.fs11, kLM, hex(T.warn), "UNREADABLE: OPENS FROM ITS .BAK");
+            g.label(mx, my + .5f, T.fs11, kLM, hex(T.warn), "CHECKS EARLIER SAVES");
         } else {
             char n[16];
             std::snprintf(n, sizeof n, "%.0f", double(e.bpm));
@@ -1398,7 +1399,8 @@ private:
             r.frame = true;
             r.c = hex(T.queue);
             const unsigned bar = unsigned(ev.proj_queued_bar) + 1;
-            if (ev.proj_queued_back) std::snprintf(buf, n, "COMES BACK AT BAR %u", bar);
+            if (ev.version >= 85 && ev.proj_queued >= 2 && !ev.proj_queued_back) launch_feedback(ev, buf, n);
+            else if (ev.proj_queued_back) std::snprintf(buf, n, "COMES BACK AT BAR %u", bar);
             else if (ev.proj_queued == 1) std::snprintf(buf, n, "READING \xC2\xB7 LOADS AT ABOUT BAR %u", bar);
             else if (ev.proj_queued == 3) std::snprintf(buf, n, "LOADING");
             else std::snprintf(buf, n, "LOADS AT BAR %u", bar);
@@ -1408,7 +1410,7 @@ private:
             r.text = "UNDO BRINGS IT BACK";
         } else if (e.flags & kProjBroken) {
             r.c = hex(T.warn);
-            r.text = "UNREADABLE: OPENS FROM ITS .BAK";
+            r.text = "CHECKS EARLIER SAVES";
         }
         return r;
     }
@@ -1660,7 +1662,10 @@ private:
                 std::snprintf(a, sizeof a, "%s \xC2\xB7 SO DOES CANCEL LOAD",
                               !menu ? "MENU, THEN PUSH CANCELS" : on ? "PUSH CANCELS" : "PUSH ON IT CANCELS");
                 const char* when_s = ev.proj_queued == 3 ? "LOADING NOW" : ev.proj_queued == 1 ? "LOADS AT ABOUT BAR" : "LOADS AT BAR";
-                if (ev.proj_queued == 3) std::snprintf(b, sizeof b, "%s%s%s", mine ? "" : who, mine ? "" : " ", when_s);
+                char when[24];
+                if (ev.proj_queued >= 2 && launch_feedback(ev, when, sizeof when))
+                    std::snprintf(b, sizeof b, "%s%s%s", mine ? "" : who, mine ? "" : " ", when);
+                else if (ev.proj_queued == 3) std::snprintf(b, sizeof b, "%s%s%s", mine ? "" : who, mine ? "" : " ", when_s);
                 else std::snprintf(b, sizeof b, "%s%s%s %u", mine ? "" : who, mine ? "" : " ", when_s, bar);
             }
         } else if (ev.version >= 13 && ev.proj_undo_back && !queued(ev) && (is_back(ev, sel_) || open)) {

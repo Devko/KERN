@@ -42,6 +42,7 @@
 //
 // Duck::render below is deliberately NOT in that file: it is a sequential state machine run
 // once per block for all eight tracks, not per track, and its per-sample work is one add.
+#include <new>
 #include "chain.hpp"
 
 #include <algorithm>
@@ -207,16 +208,23 @@ void InsertChain::init(float sample_rate) {
     reset();
 }
 
-void InsertChain::allocate_width() {
+bool InsertChain::allocate_width() {
     width_delay_ = int(kWidthDelayMs * 0.001f * rate_ + 0.5f);
     // A block of reads ahead of the writes (DelayLine::read) and the delay itself.
-    width_line_.allocate(uint32_t(width_delay_ + kChainFrames + 1));
+    const uint32_t size = enaga_delay_size(uint32_t(width_delay_ + kChainFrames + 1));
+    width_buffer_.reset(new (std::nothrow) float[size]());
+    if (!width_buffer_) return false;
+    enaga_delay_init(&width_line_.state_, width_buffer_.get(), size);
     width_split_ = ed::SvfCoefficients::make(kWidthSplitHz, 0.0f, rate_);
     width_allocated_ = true;
+    return true;
 }
 
-void InsertChain::allocate_slap() {
-    slap_line_.allocate(uint32_t(kSlapMaxSeconds * rate_) + uint32_t(kChainFrames) + 2u);
+bool InsertChain::allocate_slap() {
+    const uint32_t size = enaga_delay_size(uint32_t(kSlapMaxSeconds * rate_) + uint32_t(kChainFrames) + 2u);
+    slap_buffer_.reset(new (std::nothrow) float[size]());
+    if (!slap_buffer_) return false;
+    enaga_delay_init(&slap_line_.state_, slap_buffer_.get(), size);
     // The longest echo the line can hold with a block of reads ahead of the writes.
     slap_max_frames_ = float(slap_line_.capacity()) - float(kChainFrames) - 2.0f;
     slap_allocated_ = true;
@@ -224,6 +232,7 @@ void InsertChain::allocate_slap() {
     slap_dirty_ = false;
     slap_clear_ = 0;
     while (slap_clear_ >= 0) clear_slap_step();
+    return true;
 }
 
 void InsertChain::clear_slap_step() {

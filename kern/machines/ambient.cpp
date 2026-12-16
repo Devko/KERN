@@ -1,4 +1,5 @@
 // The ambient send modes. dsp/ambient.hpp has the design; ambientloops.ti.c the loops.
+#include <new>
 #include "ambient.hpp"
 
 #include <cstddef>
@@ -38,7 +39,7 @@ void renormalise(float &s, float &c) {
 }
 
 float *zeroed(std::size_t count) {
-    float *p = new float[count];
+    float *p = new (std::nothrow) float[count];
     if (p == nullptr) return nullptr;
     for (std::size_t i = 0; i < count; i++) p[i] = 0.0f;
     return p;

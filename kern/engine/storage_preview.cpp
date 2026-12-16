@@ -2,6 +2,7 @@
 #include "storage.hpp"
 #include "engine.hpp"
 #include "machine_bank.hpp"
+#include "render_memory.hpp"
 #include "sample_browser.hpp"
 #include "../core/sample_zones.hpp"
 #include "../core/machines.hpp"
@@ -29,10 +30,11 @@ struct Storage::PreviewWorker {
     PreviewRequest request{};
     PreviewResult result{};
     bool result_pending=false;
+    uint64_t next_memory_check = 0;
     char root[512]{};
 };
 namespace {
-constexpr uint64_t kSampleBudget = 16ull << 20;
+constexpr uint64_t kSampleBudget = render_memory::kPreviewSamples;
 constexpr int kRate = 44100, kWindow = 17640;
 struct Biquad {
     double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -185,18 +187,10 @@ void preview_run(Storage::PreviewWorker& j) {
     }
 #endif
     if (!j.renderer) {
-        // The reused full renderer has fixed pools (~65 MiB). Refuse optional measurement
-        // when there is too little available RAM, before entering Engine::init's pool allocator.
-        unsigned long long available=0;
-        if(FILE* mem=std::fopen("/proc/meminfo","r")){
-            char line[160];
-            while(std::fgets(line,sizeof line,mem))if(std::sscanf(line,"MemAvailable: %llu kB",&available)==1)break;
-            std::fclose(mem);
-        }
-        if(available<128ull*1024){j.done.store(true,std::memory_order_release);return;}
         j.renderer.reset(new(std::nothrow) Engine);
-        if(!j.renderer||!j.renderer->init(float(kRate))){j.renderer.reset();j.done.store(true,std::memory_order_release);return;}
+        if(!j.renderer||!j.renderer->init(float(kRate), Engine::Role::Offline)){j.renderer.reset();j.done.store(true,std::memory_order_release);return;}
         j.renderer->set_werk_tables(j.owner->werk_tables());
+        j.renderer->machine_bank().samples().set_decode_limit(kSampleBudget);
     }
     if(!j.project)j.project.reset(new(std::nothrow) Project);
     if(!j.stems)j.stems.reset(new(std::nothrow) float[mach::Mixer::kTracks*2*mach::Mixer::kMaxFrames]);
@@ -215,13 +209,37 @@ void preview_run(Storage::PreviewWorker& j) {
     if (a>0&&b>0&&current(j)) {j.result.ok=true;j.result.trim_db=float(std::clamp(10*std::log10(a/b),-18.,0.));}
     j.done.store(true,std::memory_order_release);
 }
+void release_preview_buffers(Storage::PreviewWorker& j) {
+    j.renderer.reset();
+    j.project.reset();
+    j.stems.reset();
+    j.window.reset();
+}
 } // namespace
+
+bool Storage::reserve_export(uint64_t& sample_limit) {
+    auto* j = preview_worker_;
+    const bool running = j && !j->done.load(std::memory_order_acquire);
+    if (render_memory::export_fits(render_memory::available(), running, sample_limit)) return true;
+    if (!j || running || !j->renderer) return false;
+    release_preview_buffers(*j);
+    return render_memory::export_fits(render_memory::available(), false, sample_limit);
+}
+
 bool Storage::preview_poll(Engine& e) {
     if(preview_worker_&&!preview_worker_->done.load(std::memory_order_acquire))return false;
     if(preview_worker_&&preview_worker_->thread_running){
         pthread_join(preview_worker_->thread,nullptr);
         preview_worker_->thread_running=false;
         preview_worker_->result_pending=true;
+    }
+    if (preview_worker_ && preview_worker_->renderer) {
+        const auto now = sys::now_ns();
+        if (now >= preview_worker_->next_memory_check) {
+            preview_worker_->next_memory_check = now + 1000000000ull;
+            if (!render_memory::preview_fits(render_memory::available(), true))
+                release_preview_buffers(*preview_worker_);
+        }
     }
     if(preview_worker_&&preview_worker_->result_pending){
         if(preview_worker_->result.token==e.preview_wanted_token.load(std::memory_order_acquire)&&
@@ -233,7 +251,14 @@ bool Storage::preview_poll(Engine& e) {
     if(!have)return false;
     if(!preview_worker_)preview_worker_=new(std::nothrow) PreviewWorker;
     if(!preview_worker_){publish_result(e,PreviewResult{last.token,last.candidate_seq,last.track,false,0});return true;}
-    auto& j=*preview_worker_;j.owner=&e;j.request=last;j.stop=false;j.done=false;
+    auto& j=*preview_worker_;
+    if (!render_memory::preview_fits(render_memory::available(), bool(j.renderer))) {
+        release_preview_buffers(j);
+        j.result={last.token,last.candidate_seq,last.track,false,0};
+        j.result_pending=true;
+        return true;
+    }
+    j.owner=&e;j.request=last;j.stop=false;j.done=false;
     std::snprintf(j.root,sizeof j.root,"%s/Samples",dir_);
     const int error=pthread_create(&j.thread,nullptr,[](void* arg)->void*{
         preview_run(*static_cast<PreviewWorker*>(arg));return nullptr;

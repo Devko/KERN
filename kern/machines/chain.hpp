@@ -33,6 +33,7 @@
 // the chain in ChainMix, which the mixer fills from the performance mixer each block.
 #pragma once
 
+#include <memory>
 #include <cstdint>
 
 #include "kern_abi.h"
@@ -141,9 +142,9 @@ public:
     void init(float sample_rate);
     // App::init() ONLY (through Mixer::init): the width's short delay line, from the pool. A
     // chain never given one (the line input's) ignores ChainMix::width.
-    void allocate_width();
+    bool allocate_width();
     // And SLAP's line (kSlapMaxSeconds), the same way. 128 KiB a track.
-    void allocate_slap();
+    bool allocate_slap();
 
     // Control rate, once per block, before process(). Every coefficient, gain and reciprocal
     // this chain needs is computed here; the hot loops below only multiply and add.
@@ -380,6 +381,7 @@ private:
     float inv_frames_ = 1.0f;
 
     // width (mono tracks): the split's high-pass, the side's delay line, the side gain's ramp
+    std::unique_ptr<float[]> width_buffer_;
     enaga::dsp::DelayLine width_line_{};
     bool width_allocated_ = false;
     bool width_dirty_ = false;                  // the line holds sound (idle)
@@ -394,6 +396,7 @@ private:
     // slap
     void run_slap(float *mono, int frames);
     void clear_slap_step();
+    std::unique_ptr<float[]> slap_buffer_;
     enaga::dsp::DelayLine slap_line_{};
     bool slap_allocated_ = false;
     bool slap_dirty_ = false;                   // the line holds sound

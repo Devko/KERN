@@ -407,6 +407,9 @@ public:
         if (xruns_ > 0)
             g.textf(cx0, cy + 14, kMono, T.fs10, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(fresh ? T.rec : T.warn),
                     "XRUN %u", xruns_);
+        else if (m.online && m.ev.version >= 85 && m.ev.poly_voices)
+            g.textf(cx0, cy + 14, kMono, T.fs10, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+                    hex(m.ev.poly_load >= 90 ? T.warn : T.text2), "POLY %u%%", unsigned(m.ev.poly_load));
         else
             g.text(cx0, cy + 14, kMono, T.fs10, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, hex(T.faint),
                    m.online ? "XRUN 0" : (m.engine ? "STALLED" : "OFFLINE"));
@@ -637,6 +640,9 @@ public:
         if (xruns_ > 0)
             g.textf(th::W - in * .5f, ly + T.fs_legend * T.cap_h, kMono, T.fs9, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE,
                     fresh ? hex(T.rec) : ink3, "X%u", xruns_);
+        else if (m.online && m.ev.version >= 85 && m.ev.poly_voices)
+            g.textf(th::W - in * .5f, ly + T.fs_legend * T.cap_h, kMono, T.fs9, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE,
+                    m.ev.poly_load >= 90 ? hex(T.warn) : ink2, "V%u%%", unsigned(m.ev.poly_load));
         if (m.online) g.textf(cpu_x + in, vy + T.fs16 * T.cap_h, kSansSemi, T.fs16, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, cc, "%d%%",
                               int(std::lround(cpu * 100)));
         else g.text(cpu_x + in, vy + T.fs16 * T.cap_h, kSansSemi, T.fs16, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE, ink3,
@@ -746,11 +752,14 @@ public:
     // D1 (v13): a project load waits for the launch line (or UNDO's swap back does): the project
     // that comes, "-> NAME", in amber (queued), and the bar it lands on, in place of the name.
     static void draw_queued_panel(Gfx& g, const Model& m, float x, float y, float max_w) {
-        char name[kProjectNameLen + 8], bar[16];
+        char name[kProjectNameLen + 8], bar[32];
         std::snprintf(name, sizeof name, "\xE2\x86\x92 %.*s", kProjectNameLen,
                       m.ev.proj_queued_name[0] ? m.ev.proj_queued_name : "UNTITLED");
         for (char* p = name; *p; ++p) *p = char(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
-        std::snprintf(bar, sizeof bar, " \xC2\xB7 %u", unsigned(m.ev.proj_queued_bar + 1));
+        char when[24];
+        if (launch_feedback(m.ev, when, sizeof when))
+            std::snprintf(bar, sizeof bar, " / %s", when);
+        else std::snprintf(bar, sizeof bar, " \xC2\xB7 %u", unsigned(m.ev.proj_queued_bar + 1));
         auto width = [&](float sz, const char* s) { return g.measure(kLegend, sz, s) + sz * T.track_label * float(std::strlen(s)); };
         float size = T.fs_project;
         const float room = max_w - width(size, bar);

@@ -1,6 +1,4 @@
-#define main audition_original_tests
-#include "test_engine_preset_audition.cpp"
-#undef main
+#include "preset_fixture.hpp"
 
 namespace {
 void match_send(Engine& e, Storage& st, EngineView& v, const Command& c) {

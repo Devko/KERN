@@ -217,7 +217,42 @@ void test_catalogue_fallback() {
 
 }  // namespace
 
+static void test_idle_panel_publications() {
+    auto* shm = new ShmLayout{};
+    Link link;
+    link.attach_local(shm);
+    Model m;
+    SurfaceView sv{};
+    SurfaceOut so{};
+    EngineView ev{};
+    double now = 1;
+    auto publish = [&] {
+        shm->header.heartbeat.fetch_add(1);
+        ++sv.seq_publish;
+        sv.qlink_last_turn_s[0] = float(now + 2);
+        ++so.frame;
+        so.oled_dirty ^= 1;
+        ++ev.viz_seq;
+        ++ev.seq_publish;
+        shm->surface.write(sv);
+        shm->surface_out.write(so);
+        shm->engine.write(ev);
+        now += 1.0 / 60;
+        return link.read(m, now);
+    };
+    UCHECK(publish());
+    for (int i = 0; i < 30; ++i) UCHECK(!publish());
+    sv.shift = 1;
+    UCHECK(publish() && m.sv.shift);
+    so.pads[1].r = 123;
+    UCHECK(publish() && m.so.pads[1].r == 123);
+    ev.viz_band[0] = -12;
+    UCHECK(publish() && m.ev.viz_band[0] == -12);
+    delete shm;
+}
+
 int main() {
+    test_idle_panel_publications();
     test_detach_when_the_engine_is_gone();
     test_counts_are_clamped();
     test_catalogue_is_read();

@@ -2,7 +2,7 @@
 
 A card that already runs KERN updates itself; the first install is the [install guide](../../INSTALL.md).
 
-**In KERN (the player's route; its first run on a Force is in [UNVERIFIED.md](UNVERIFIED.md)).** The Force must be on
+**In KERN (the player's route; it has updated the author's Force several times, what is still untried is in [UNVERIFIED.md](UNVERIFIED.md)).** The Force must be on
 Wi-Fi: join the network in MPC's Wi-Fi settings first, KERN reuses it and shows its state in MENU > SETTINGS. Then
 in MENU > SETTINGS, on CARD:
 

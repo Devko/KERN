@@ -87,8 +87,16 @@ stutter of screen or pads and no clicks (A136, still open for longer sets).
 The per-core readout: with helpers running (or `KERN_CPU_LOG` set) `kern-engine` logs every 10 s one line:
 each core's busy percent from `/proc/stat`, the audio callback's share of a core and its worst block, the
 blocks rendered, how many were shared and the most jobs one had, the jobs' time per block (mean and max) and
-per lane, the time the audio thread waited for helpers in total, and how often a helper slept. It reads
-`/proc/stat` and counters the pool keeps; nothing runs on the audio thread beyond two clock reads per job.
+per lane, total time waiting for helpers, and how often a helper slept. The main thread reads the counters
+and /proc/stat. With logging enabled, each interval also reports peak command count and peak times for
+dispatch, view publication and worker waits. These peaks can occur on different callbacks. The over-budget
+count compares callback duration to the supplied frames at the device rate. Check the device xrun
+counter separately to confirm underruns.
+
+At callback entry, the engine snapshots the number of pending surface and UI commands before consuming
+either queue. It processes those commands in order, surface first, up to 1,024 per queue. Commands arriving
+during dispatch wait for the next callback. The callback regression test refills both rings and measures
+512 callbacks with 64 mixer commands each.
 
 ## 6. Test
 

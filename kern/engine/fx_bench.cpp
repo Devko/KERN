@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <vector>
 
 #include "../machines/fx.hpp"
@@ -55,7 +56,7 @@ Cost run(FxPool& pool, const FxSlot& slot, bool insert, int blocks, int reps) {
     best.mean_us = 1e30;
     std::vector<float> us(static_cast<size_t>(blocks));
     for (int rep = 0; rep < reps; rep++) {
-        auto unit = std::make_unique<FxUnit>();
+        FxUnit unit;
         Source src;
         float l[kBlk], r[kBlk], ol[kBlk], orr[kBlk];
         const int warm = 3000;   // the engine's fade-in, the lines filled
@@ -64,17 +65,17 @@ Cost run(FxPool& pool, const FxSlot& slot, bool insert, int blocks, int reps) {
             std::memset(ol, 0, sizeof ol);
             std::memset(orr, 0, sizeof orr);
             const auto t0 = std::chrono::steady_clock::now();
-            unit->set(slot, 0.5f, pool, !insert);
-            if (unit->refused()) {   // no engine of the type: what is timed would be a wire, not the effect
+            unit.set(slot, 0.5f, pool, !insert);
+            if (unit.refused()) {   // no engine of the type: what is timed would be a wire, not the effect
                 std::fprintf(stderr, "fx-bench: the pool has no engine of type %d\n", int(slot.type));
                 std::exit(1);
             }
-            if (insert) unit->process_insert(l, r, kBlk);
-            else unit->process_add(l, r, ol, orr, kBlk);
+            if (insert) unit.process_insert(l, r, kBlk);
+            else unit.process_add(l, r, ol, orr, kBlk);
             const auto t1 = std::chrono::steady_clock::now();
             if (b >= warm) us[size_t(b - warm)] = float(std::chrono::duration<double, std::micro>(t1 - t0).count());
         }
-        unit->release(pool);
+        unit.release(pool);
         while (pool.clear_step(1u << 20)) {   // the engine comes back dirty: until it is cleared the pool has no engine of the type
         }
         double sum = 0.0;
@@ -95,8 +96,11 @@ int fx_bench() {
     const int blocks = std::max(1000, env_or("KERN_FXB_BLOCKS", 20000));
     const int reps = std::max(1, env_or("KERN_FXB_REPS", 3));
     const char* only = std::getenv("KERN_FXB_TYPE");
-    FxPool* pool = new FxPool;
-    pool->init(44100.0f);
+    std::unique_ptr<FxPool> pool(new (std::nothrow) FxPool);
+    if (!pool || !pool->init(44100.0f)) {
+        std::fprintf(stderr, "fx-bench: cannot initialize effect pool\n");
+        return 1;
+    }
     std::printf("fx-bench: %d blocks x %d reps a setting, block %.0f us; mean and p99 per block as %% of it (this host)\n", blocks,
                 reps, kBlockUs);
     std::printf("%-10s %-3s %8s %8s | %8s %8s  worst setting\n", "type", "at", "def mean", "def p99", "max mean", "max p99");
@@ -127,7 +131,6 @@ int fx_bench() {
     }
     std::printf("\nper-mille of a block, worst mean (the table of core/fx_budget.hpp):\n");
     for (const auto& e : table) std::printf("  %-10s %.1f\n", e.first, e.second);
-    delete pool;
     return 0;
 }
 

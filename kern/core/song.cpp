@@ -28,6 +28,7 @@ const Track& kit_track(const Project& p, int kit, int t) {
 }
 
 Track& kit_track(Project& p, int kit, int t) {
+    p.pending_kits |= uint16_t(1u << (kit % kKits));
     return kit == p.kit_live % kKits ? p.tracks[t] : p.kits[kit % kKits].tracks[t];
 }
 
@@ -45,6 +46,7 @@ uint64_t kit_switch(Project& p, int kit, int n) {
     if (n > kMaxTracks) n = kMaxTracks;
     uint64_t changed = 0;
     Kit& out = p.kits[live];
+    p.pending_kits |= uint16_t(1u << live);
     const Kit& in = p.kits[kit];
     for (int t = 0; t < n; t++) {
         kit_copy_sound(out.tracks[t], p.tracks[t]);
@@ -59,8 +61,10 @@ bool kit_assign(Project& p, int bank, int kit) {
     if (bank < 0 || bank >= kKitBanks || kit < 0 || kit >= kKits) return false;
     const int from = bank_kit(p, bank);
     if (from == kit) return false;
-    if (!kit_used(p, kit))   // a fresh kit: the bank's sound, to change from there
+    if (!kit_used(p, kit)) {   // a fresh kit: the bank's sound, to change from there
+        p.pending_kits |= uint16_t(1u << kit);
         for (int t = 0; t < kMaxTracks; t++) kit_copy_sound(p.kits[kit].tracks[t], kit_track(p, from, t));
+    }
     p.bank_kit[bank] = uint8_t(kit);
     return true;
 }

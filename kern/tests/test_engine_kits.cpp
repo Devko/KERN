@@ -76,6 +76,25 @@ size_t strip_v9(const uint8_t* b, size_t n, uint8_t* out) {
 
 constexpr int kB1 = 8, kC1 = 16;   // the first patterns of banks B and C
 
+void test_saved_inserts_follow_the_kit() {
+    auto* e = make_engine(false);
+    auto* p = new Project;
+    project_init(*p);
+    mach::fx_slot_set_type(p->tracks[0].fx[0], mach::FxType::eq);
+    p->tracks[0].fx[0].p[0] = 21;
+    CHECK(kit_assign(*p, 1, 1));
+    p->kits[1].tracks[0].fx[0].p[0] = 91;
+    e->set_project(*p);
+    for (int pattern : {kB1, 0}) {
+        e->command(cmd(Cmd::SwitchPattern, 0, 0, 0, pattern));
+        run_blocks(*e, 1);
+        e->command(cmd(Cmd::RestoreParam, 0, 0, fx_addr(0, 0)));
+        CHECK(e->project().tracks[0].fx[0].p[0] == (pattern ? 91 : 21));
+    }
+    delete p;
+    delete e;
+}
+
 void test_new_project() {
     Project* p = new Project;
     project_init(*p);
@@ -302,6 +321,7 @@ int main() {
     test_switch_at_the_line();
     test_file_round_trip();
     test_saved_values_follow_the_kit();
+    test_saved_inserts_follow_the_kit();
     delete g_view;
     return finish("test_engine_kits");
 }

@@ -24,13 +24,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/tour.gif" alt="KERN's touchscreen playing NOCTURNE: PERFORM, MIXER, CHAIN, STEP, SOUND, SHIFT" width="720">
+  <img src="docs/media/tour.gif" alt="KERN's touchscreen playing NOCTURNE: PERFORM, MIXER, CLIPS, CHAIN, STEP, SOUND, MASTER effects, SHIFT" width="720">
 </p>
 
 > **Beta.** KERN is published as it is built: expect rough edges, changes between builds, and features that have
-> been tried on a PC but not yet played on a Force. It has run on one Force and one firmware (MPC OS 3.10.1). There
-> is a DEV release line ([v0.10](https://kern.einblick.dev/), 2026-12-16, see the [changelog](CHANGELOG.md)) and no STABLE release yet. The status of
-> every feature is in [docs/BACKLOG.md](docs/BACKLOG.md).
+> been tried on a PC but not yet played on a Force (the [changelog](CHANGELOG.md) says which). It has run on one Force
+> and one firmware (MPC OS 3.10.1). There is a DEV release line ([v0.10](https://kern.einblick.dev/), 2026-12-16) and
+> no STABLE release yet. The status of every feature is in [docs/BACKLOG.md](docs/BACKLOG.md).
 
 > **No warranty, use at your own risk.** KERN is beta software from one author, tried on one Force. It comes with no
 > warranty or guarantee of any kind. Things can go wrong: KERN can crash, lose or corrupt projects and samples, damage
@@ -44,13 +44,16 @@
 1. **Download** the card zip and the starter zip from [kern.einblick.dev](https://kern.einblick.dev/) (the DEV
    line, *First install*). Both are signed with KERN's own key; the page lists their hashes.
 2. **Prepare the card.** An exFAT SD card labelled `KERN` (16 GB is plenty). Unpack the card zip onto it.
-3. **Install the starter once.** A small script, run over SSH with the Force's Developer mode on, adds a stub of about
-   1.4 KiB to the Force's root filesystem (and a few KiB under `/data/kern`) so that it can boot from the card. It is the only thing KERN writes to the
-   Force's internal storage, and `uninstall.sh` removes it.
-4. **Insert the card and power on.** To go back to MPC: power off, pull the card, power on.
+3. **Install the starter once.** With Developer mode on, put the card into the running Force and answer YES when MPC
+   offers the card's `autorun.sh`. It adds a stub of about 1.4 KiB to the Force's root filesystem (and a few KiB under
+   `/data/kern`) so that the Force can boot from the card, and writes `KERN-INSTALL-LOG.txt` to the card. It is the
+   only thing KERN writes to the Force's internal storage, and `uninstall.sh` removes it. The same installer runs
+   over SSH if you prefer.
+4. **Switch Developer mode off, insert the card and power on.** To go back to MPC: power off, pull the card, power on.
 
 Every step, including the Developer mode warning and what to do when something fails, is in
-[INSTALL.md](INSTALL.md). Later updates need no zip: from the unit, SETTINGS > CARD > CHECK.
+[INSTALL.md](INSTALL.md). The autorun route has installed the starter once, on the author's Force. Later updates need
+no zip: from the unit, SETTINGS > CARD > CHECK.
 On Linux, macOS or WSL, [INSTALL-SHELL.md](INSTALL-SHELL.md) installs over the network instead. Prefer to build the card
 yourself? [docs/guides/BUILD.md](docs/guides/BUILD.md) builds it from this repository.
 
@@ -77,8 +80,8 @@ project. Panic on STOP twice.
 <td width="33%" valign="top">
 
 **Sound**<br>
-22 machines: drums, VA, wavetable, FM, plucks, keys, ACID, sampler, loops, granular, and MIDI out for external
-gear. Over 500 factory presets. 37 effect types on inserts, returns, groups and master, with a CPU budget that
+23 machines: drums, VA, wavetable, FM, plucks, keys, ACID, sampler, loops, granular, and MIDI out for external
+gear. Over 500 factory presets. 56 effect types on inserts, returns, groups and master, with a CPU budget that
 refuses an edit that would not fit.
 
 </td>
@@ -88,7 +91,8 @@ refuses an edit that would not fit.
 
 **Sampling and files**<br>
 RESAMPLE the master, the input or a track straight into a sample. Input looper with overdub layers, sample edit
-on the unit, EXPORT a song or pattern to WAV faster than real time, stems, MIDI file.
+on the unit, EXPORT a song or pattern to WAV faster than real time, stems, MIDI file. Browse the sounds of expansion
+packs you already own, read in place.
 
 </td>
 <td valign="top">
@@ -137,21 +141,25 @@ each control does now; SHIFT shows its second function. A printable
 - Panic on STOP twice: notes off, tails cleared, the music keeps playing.
 
 **Sound**
-- 22 machines: KICK, SNARE, HAT, PERC; VA MONO, VA POLY, WAVE MONO, WAVE POLY, FM4, PLUCK, SUPERSAW; E-PIANO,
-  ORGAN, STRINGS, ACID; POLYWERK, SUBWERK; NOISE; SAMPLER (slices, multisamples, round robin), LOOP
-  (tempo-synced), GRAIN; MIDI for external gear over DIN and USB.
+- 23 machines: KICK, SNARE, HAT, PERC; VA MONO, VA POLY, WAVE MONO, WAVE POLY, FM4, PLUCK, SUPERSAW; E-PIANO,
+  ORGAN, STRINGS, ACID; POLYWERK, SUBWERK; NOISE; SAMPLER (slices, multisamples, keygroups, round robin), RACK (a
+  drum rack with a sample on every pad), LOOP (tempo-synced), GRAIN; MIDI for external gear over DIN and USB.
 - Over 500 factory presets across the machines, user presets on the card; a preset can carry the track's two
   inserts, and loading one while stopped plays a note so you can hear it.
-- Effects: 2 inserts a track, 4 return buses, 4 group buses, 2 master slots, with 37 effect types (reverbs, tape
+- Effects: 2 inserts a track, 4 return buses, 4 group buses, 2 master slots, with 56 effect types (reverbs, tape
   and digital delays, chorus, ensemble, phaser, flanger, drive, compression with sidechain, pitch shifting,
-  multitap and more) and 151 factory effect presets. Insert parameters take locks, scenes, macros and motion.
-  A CPU budget refuses an edit that would not fit.
+  multitap, the long ambient reverbs HUGE, SHIMMER and NIGHT with a freeze, MOSAIC, and more) and 198 factory
+  effect presets. TAPE STOP on the MASTER pads brakes the master and spins it back up. Insert parameters take
+  locks, scenes, macros and motion. A CPU budget refuses an edit that would not fit.
 - A machine SDK: a header, a template and a test harness that checks the audio-thread rules for every machine
   ([52](docs/concept/52-machine-sdk.md)).
 
 **Sampling and files**
 - RESAMPLE: takes of the master, the input or a track straight into a sample; an input looper with overdub
   layers; sample edit on the unit (trim, normalise, reverse, fades, chop, BPM).
+- Expansions: SHIFT + LOAD > EXPANSIONS on a SAMPLER or RACK track browses the drum, keygroup and WAV sounds of
+  plain expansion files you already own. KERN reads them in place, copies nothing, skips locked or encrypted
+  programs, and ships none ([sm32](docs/concept/sm32-expansions.md)). Only the file listing has run on a Force.
 - EXPORT: a song or pattern to WAV faster than real time, a stem for every track, a MIDI file.
 - USB storage and audio interfaces, MIDI to a computer, MIDI learn for an external controller, MIDI clock in and
   out with a delay to line it up.
@@ -169,7 +177,7 @@ each control does now; SHIFT shows its second function. A printable
 ## Screens
 
 `kern-ui` attached to the real engine playing NOCTURNE, as on the Force, 1280 × 800
-([kern/ui/tools/readme-media.py](kern/ui/tools/readme-media.py)), shot 2026-12-14 from the DEV build. More pages
+([kern/ui/tools/readme-media.py](kern/ui/tools/readme-media.py)), shot 2026-12-16 from the v0.10 code. More pages
 (the note grid, the effect and group pages, the sample editor) are described in
 [docs/concept/45-touch-screens.md](docs/concept/45-touch-screens.md) and [kern/ui/DESIGN.md](kern/ui/DESIGN.md).
 
@@ -188,7 +196,11 @@ each control does now; SHIFT shows its second function. A printable
 </tr>
 <tr>
 <td><img src="docs/media/07-clips.png" alt="CLIP matrix: every track's patterns as launchable clips"><br><b>CLIPS</b>: every track's patterns, launched on their own</td>
-<td><img src="docs/media/08-master.png" alt="MASTER: the live pad map of kills, loops, risers and generators"><br><b>MASTER</b>: kills, loops, risers, GEN SONG under the pads</td>
+<td><img src="docs/media/08-master.png" alt="MASTER: the live pad map of kills, loops, risers and generators"><br><b>MASTER</b>: kills, loops, risers, TAPE STOP, GEN SONG under the pads</td>
+</tr>
+<tr>
+<td><img src="docs/media/09-effects.png" alt="RETURN D's effect type sheet: delays, reverbs, modulation, filters and special effects"><br><b>EFFECTS</b>: the type sheet of a return, 56 types in all</td>
+<td><img src="docs/media/10-spectrum.png" alt="SPECTRUM: the master out as bars"><br><b>SPECTRUM</b>: the master out, also on the pads and OLEDs</td>
 </tr>
 </table>
 
@@ -212,8 +224,8 @@ KERN's own machines and effects, rendered by its engine from the project in
 - **Updates** are signed releases from `kern.einblick.dev`, fetched only when you push CHECK, never by itself. The
   old build stays on the card for PREVIOUS. SETTINGS > SYSTEM > UPDATES picks the STABLE or the DEV channel
   ([docs/concept/54-online-update.md](docs/concept/54-online-update.md),
-  [ADR-0013](docs/concept/adr/0013-online-update.md)). The updater has been tested on a PC only. An update that
-  needs a new starter is refused; that stays a manual step.
+  [ADR-0013](docs/concept/adr/0013-online-update.md)). It has updated the author's Force over the air several times.
+  An update that needs a new starter is refused; that stays a manual step.
 - **Built in C++20.** `kern-engine` runs audio, sequencing and the panel; `kern-ui` draws the touchscreen at 60
   frames a second (SDL3, OpenGL ES, NanoVG) and can crash without stopping the audio. They talk over shared memory.
   The audio thread does not allocate, lock or block. Rendering can use one to three cores (SETTINGS > AUDIO >

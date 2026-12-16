@@ -429,7 +429,7 @@ std::shared_ptr<ExpansionJob> SampleStore::prepare(const char* dir, const char* 
         return {};
     if (may_evict && estimate <= kBudgetBytes && bytes() + estimate > kBudgetBytes)
         reclaim(true);
-    if (bytes() + estimate > kBudgetBytes) {
+    if (bytes() + estimate > kBudgetBytes || bytes() + estimate > decode_limit_) {
         why = SampleLoad::OverBudget;
         return {};
     }

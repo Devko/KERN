@@ -1,6 +1,4 @@
-#define main samples_original_tests
-#include "test_engine_samples.cpp"
-#undef main
+#include "sample_fixture.hpp"
 
 int main() {
     // Original sample data cannot be retired to make room while CANCEL still promises it back.

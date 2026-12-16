@@ -14,6 +14,7 @@
 // project's key (FxEngine::key), set from the Mixer once a block.
 //
 // Real time: lines from the heap in init(); the tracker's arrays are members.
+#include <new>
 #include <cmath>
 #include <cstring>
 
@@ -274,11 +275,12 @@ float window_for(const PitchTracker &t, float rate) {
 // --- DOUBLER ----------------------------------------------------------------------------------------
 class DoublerFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(4096));
+        if (!arena_.reserve(2 * Line::floats_for(4096))) return false;
         for (Line &l : line_) l.attach(arena_, 4096);
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::doubler;
@@ -342,13 +344,14 @@ private:
 // --- TUNE -------------------------------------------------------------------------------------------
 class TuneFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(Shifter::kLine));
+        if (!arena_.reserve(2 * Line::floats_for(Shifter::kLine))) return false;
         for (Shifter &s : sh_) s.attach(arena_);
         trk_.set_rate(rate);
         trk_.stagger();
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::tune;
@@ -413,13 +416,14 @@ private:
 // --- HARMONY ----------------------------------------------------------------------------------------
 class HarmonyFx final : public FxEngine {
 public:
-    void init(float rate) override {
+    bool init(float rate) override {
         rate_ = rate;
-        arena_.reserve(2 * Line::floats_for(Shifter::kLine));
+        if (!arena_.reserve(2 * Line::floats_for(Shifter::kLine))) return false;
         for (Shifter &s : sh_) s.attach(arena_);
         trk_.set_rate(rate);
         trk_.stagger();
         reset_state();
+        return true;
     }
     void set(const uint8_t *b, float beat_s, bool) override {
         const FxType t = FxType::harmony;
@@ -491,10 +495,10 @@ int vocal_tracker_phase(const FxEngine *e) {
 
 FxEngine *make_vocal_fx(FxType type) {
     switch (type) {
-        case FxType::doubler: return new DoublerFx;
-        case FxType::tune:    return new TuneFx;
-        case FxType::harmony: return new HarmonyFx;
-        default:              return new DoublerFx;   // not reached: FxPool asks for these only
+        case FxType::doubler: return new (std::nothrow) DoublerFx;
+        case FxType::tune:    return new (std::nothrow) TuneFx;
+        case FxType::harmony: return new (std::nothrow) HarmonyFx;
+        default:              return new (std::nothrow) DoublerFx;   // not reached: FxPool asks for these only
     }
 }
 

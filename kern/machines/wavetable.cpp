@@ -62,14 +62,12 @@ struct Spectrum {
     }
 };
 
-// The builder's scratch, carved from memory it borrows for the build (WaveLibrary::init), or
-// from the heap when it is given none. Every piece is float-aligned; nothing is freed.
+// The builder borrows one aligned scratch allocation owned by WaveLibrary.
 struct Arena {
     uint8_t *at = nullptr;
     uint32_t left = 0;
     template <typename T>
     T *take(uint32_t count) {
-        if (at == nullptr) return new T[count];   // Enaga's new never returns null: OOM is fatal
         const uint32_t pad = uint32_t(-reinterpret_cast<uintptr_t>(at)) & uint32_t(alignof(T) - 1);
         const uint32_t bytes = uint32_t(sizeof(T)) * count;
         if (pad + bytes > left) return nullptr;
@@ -693,12 +691,13 @@ std::atomic<const WaveLibrary *> g_library{nullptr};
 bool WaveLibrary::reserve(int slots) {
     if (slots_ > 0) return true;
     slots = clampi(slots, 1, kMaxSlots);
-    // Plain new: Enaga's device runtime has no nothrow operator new[] or std::nothrow (the link
-    // fails), and its new stops the app with "out of memory" rather than returning null.
-    int16_t *data = new int16_t[uint32_t(slots) * kWaveTableBytes / sizeof(int16_t)];
-    if (data == nullptr) return false;
+    std::unique_ptr<int16_t[]> data(new (std::nothrow) int16_t[uint32_t(slots) * kWaveTableBytes / sizeof(int16_t)]);
+    if (!data) return false;
+    const auto size = wave_build_scratch_bytes();
+    std::unique_ptr<uint8_t[]> scratch(new (std::nothrow) uint8_t[size]);
+    if (!scratch) return false;
     static_assert(sizeof(Builder) <= sizeof(builder_), "WaveLibrary::builder_ is too small");
-    Arena heap;   // the builder's scratch, from the heap, kept for every build
+    Arena heap{scratch.get(), size};
     Builder *builder = new (builder_) Builder;
     if (!builder->init(heap)) return false;
     for (std::atomic<int8_t> &s : slot_of_) s.store(-1, std::memory_order_relaxed);
@@ -707,7 +706,8 @@ bool WaveLibrary::reserve(int slots) {
         last_wanted_[i] = 0;
         settling_[i] = false;
     }
-    data_ = data;
+    data_ = std::move(data);
+    scratch_ = std::move(scratch);
     slots_ = slots;
     building_ = -1;
     stage_ = Stage::idle;
@@ -796,7 +796,7 @@ bool WaveLibrary::start_next() {
 // a table is the same bit for bit whenever and in whichever slot it is built. True when done.
 bool WaveLibrary::build_piece() {
     Builder &builder = *reinterpret_cast<Builder *>(builder_);
-    int16_t *table = data_ + uint32_t(build_slot_) * (kWaveTableBytes / sizeof(int16_t));
+    int16_t *table = data_.get() + uint32_t(build_slot_) * (kWaveTableBytes / sizeof(int16_t));
     float *scales = scale_[build_slot_];
     switch (stage_) {
         case Stage::idle:
@@ -841,7 +841,7 @@ const int16_t *WaveLibrary::frame_at(int slot, int frame, int mip) const {
     slot = clampi(slot, 0, slots_ - 1);
     frame = clampi(frame, 0, kWaveFrames - 1);
     mip = clampi(mip, 0, kWaveMipLevels - 1);
-    return data_ + (slot * kWaveFrames + frame) * kWaveFrameStride + kWaveMipOffsets.at[mip];
+    return data_.get() + (slot * kWaveFrames + frame) * kWaveFrameStride + kWaveMipOffsets.at[mip];
 }
 
 float WaveLibrary::scale_at(int slot, int frame) const {
